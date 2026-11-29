@@ -9,11 +9,13 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Typeface
 import android.media.AudioManager
-import android.util.TypedValue
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,6 +62,7 @@ import com.singam.lionlibrary.presentation.player.engine.EnginePlaybackState
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import com.singam.lionlibrary.ui.theme.LionTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.videolan.libvlc.util.VLCVideoLayout
@@ -116,6 +119,14 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         }
     }
 
+    LaunchedEffect(activity, viewModel) {
+        if (viewModel.maxBrightnessOnEntry.first()) {
+            activity?.window?.let { window ->
+                window.attributes = window.attributes.apply { screenBrightness = 1f }
+            }
+        }
+    }
+
     // Pause on background.
     DisposableEffect(lifecycleOwner, viewModel) {
         val noisy =
@@ -130,9 +141,17 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
             IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        val mediaSession = PlayerMediaSession(context, viewModel::onAction)
+        val mediaState = scope.launch {
+            viewModel.state.collect { mediaSession.update(it, viewModel.positionMs.value) }
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> viewModel.onAction(PlayerAction.Pause)
+                Lifecycle.Event.ON_RESUME -> mediaSession.setForeground(true)
+                Lifecycle.Event.ON_PAUSE -> {
+                    mediaSession.setForeground(false)
+                    viewModel.onAction(PlayerAction.Pause)
+                }
                 Lifecycle.Event.ON_STOP ->
                     viewModel.onAction(PlayerAction.OnHostVisibilityChanged(false))
                 Lifecycle.Event.ON_START ->
@@ -143,6 +162,8 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            mediaState.cancel()
+            mediaSession.release()
             context.unregisterReceiver(noisy)
         }
     }
@@ -252,6 +273,8 @@ fun PlayerScreen(
                 private var dragVolume = 0f
                 private var dragBrightness = 0f
 
+                override fun onPictureTapped() = currentOnAction(PlayerAction.OnPictureTapped)
+
                 override fun onTap() =
                     currentOnAction(
                         PlayerAction.OnControlsVisibilityChanged(!currentState.showControls)
@@ -306,7 +329,8 @@ fun PlayerScreen(
                 }
 
                 override fun onLevelDrag(zone: GestureZone, deltaLevel: Float) {
-                    // Brightness on the left, volume on the right; each pill shows on the opposite edge.
+                    // Brightness on the left, volume on the right; each pill shows on the opposite
+                    // edge.
                     if (zone == GestureZone.LEFT) {
                         if (!brightnessDragging) dragBrightness = levels.brightness()
                         brightnessDragging = true
@@ -326,6 +350,11 @@ fun PlayerScreen(
                 override fun onLevelDragEnd(zone: GestureZone) {
                     if (zone == GestureZone.LEFT) brightnessDragging = false
                     else volumeDragging = false
+                }
+
+                override fun onSwipeUp() {
+                    if (currentState.isEpisode)
+                        currentOnAction(PlayerAction.OnPanelChange(PlayerPanel.EPISODES))
                 }
             }
         }
@@ -377,6 +406,11 @@ fun PlayerScreen(
         }
     }
 
+    // Back closes an open panel or sheet before it leaves the player.
+    BackHandler(enabled = state.panel != PlayerPanel.NONE) {
+        onAction(PlayerAction.OnPanelChange(PlayerPanel.NONE))
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(LionTheme.colors.playerBackground)) {
         videoSurface()
 
@@ -417,7 +451,8 @@ fun PlayerScreen(
                     unlocked &&
                     state.panel != PlayerPanel.INFO &&
                     state.panel != PlayerPanel.SUBTITLES &&
-                    state.panel != PlayerPanel.AUDIO,
+                    state.panel != PlayerPanel.AUDIO &&
+                    state.panel != PlayerPanel.EPISODES,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -498,6 +533,9 @@ fun PlayerScreen(
                     onAspectClick = { onAction(PlayerAction.OnAspectCycle) },
                     onInfoClick = { onAction(PlayerAction.OnPanelChange(PlayerPanel.INFO)) },
                     onNextClick = { onAction(PlayerAction.OnPlayNext) },
+                    onEpisodesClick = {
+                        onAction(PlayerAction.OnPanelChange(PlayerPanel.EPISODES))
+                    },
                     // Display only: skip buttons read the chapters in the ViewModel either way.
                     chapters = if (state.showChapters) state.chapters else emptyList(),
                     modifier =
@@ -528,7 +566,11 @@ fun PlayerScreen(
             var shown by remember { mutableStateOf(skipButton) }
             if (skipButton != null) shown = skipButton
             shown?.let {
-                PlayerSkipButton(it, onSkipClick = { onAction(PlayerAction.OnSkipSegment) })
+                PlayerSkipButton(
+                    it,
+                    countdown = state.skipCountdown,
+                    onSkipClick = { onAction(PlayerAction.OnSkipSegment) },
+                )
             }
         }
 
@@ -547,8 +589,43 @@ fun PlayerScreen(
                 Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 24.dp),
         )
 
-        if (unlocked && state.panel != PlayerPanel.NONE) {
+        if (unlocked && state.panel != PlayerPanel.NONE && state.panel != PlayerPanel.EPISODES) {
             PlayerPanelHost(state = state, onAction = onAction)
+        }
+
+        // Episodes slide up from the bottom over a light scrim; playback carries on behind.
+        val episodesOpen = unlocked && state.isEpisode && state.panel == PlayerPanel.EPISODES
+        val closePanel = { onAction(PlayerAction.OnPanelChange(PlayerPanel.NONE)) }
+        AnimatedVisibility(
+            visible = episodesOpen,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = .4f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = closePanel,
+                    )
+            )
+        }
+        AnimatedVisibility(
+            visible = episodesOpen,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            PlayerEpisodesSheet(
+                episodes = state.showEpisodes,
+                season = state.episodesSeason,
+                currentEpisodeId = state.episodeId,
+                onSeasonSelect = { onAction(PlayerAction.OnEpisodesSeasonSelect(it)) },
+                onEpisodeClick = { onAction(PlayerAction.OnEpisodeSelect(it)) },
+                onDismiss = closePanel,
+            )
         }
 
         // Slim bars at the edge opposite the finger, so the hand never covers the value.
@@ -653,6 +730,9 @@ private fun PlayerPanelHost(state: PlayerState, onAction: (PlayerAction) -> Unit
                     onScaleChange = { onAction(PlayerAction.OnSubtitleScaleChange(it)) },
                     onDismiss = dismiss,
                     modifier = panelModifier.align(Alignment.CenterEnd).sideSheet(),
+                    position = state.subtitlePosition,
+                    supportsPosition = state.supportsSubtitlePosition,
+                    onPositionChange = { onAction(PlayerAction.OnSubtitlePositionChange(it)) },
                 )
             PlayerPanel.AUDIO ->
                 AudioPanel(
@@ -676,7 +756,8 @@ private fun PlayerPanelHost(state: PlayerState, onAction: (PlayerAction) -> Unit
                         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     )
                 }
-            PlayerPanel.NONE -> Unit
+            PlayerPanel.NONE,
+            PlayerPanel.EPISODES -> Unit
         }
     }
 }
@@ -743,9 +824,8 @@ private fun PlayerVideoSurface(engineType: EngineType, onAttach: (ViewGroup) -> 
                                     Typeface.DEFAULT,
                                 )
                             )
-                            setBottomPaddingFraction(0.04f)
                             setApplyEmbeddedFontSizes(false)
-                            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                            // Size and height come from the engine (SubtitleLayout) on attach.
                         }
                         layoutParams =
                             ViewGroup.LayoutParams(

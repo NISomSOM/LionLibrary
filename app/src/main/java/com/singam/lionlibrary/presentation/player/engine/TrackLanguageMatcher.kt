@@ -37,6 +37,20 @@ object TrackLanguageMatcher {
         return tracks.firstOrNull { preferred(it.label) } ?: tracks.first()
     }
 
+    /**
+     * True when the selected audio track already fits [mediaType]'s language, or when no track fits
+     * it at all; either way switching would gain nothing and would cut the sound.
+     */
+    fun keepsSelectedAudio(tracks: List<EngineTrackInfo>, mediaType: MediaType): Boolean {
+        val selected = tracks.firstOrNull { it.isSelected } ?: return false
+        val preferred: (String) -> Boolean =
+            when (mediaType) {
+                MediaType.ANIME -> ::isJapanese
+                else -> ::isEnglish
+            }
+        return preferred(selected.label) || tracks.none { preferred(it.label) }
+    }
+
     // Best subtitle track.
     fun findBestSubtitleTrack(tracks: List<EngineTrackInfo>): EngineTrackInfo? {
         if (tracks.isEmpty()) return null

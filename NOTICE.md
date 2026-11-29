@@ -10,6 +10,9 @@ source code is licensed separately — see [LICENSE](./LICENSE).
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 API terms: https://www.themoviedb.org/documentation/api/terms-of-use
 
+**Letterboxd** — movie ratings and links (opened in your browser)
+https://letterboxd.com/
+
 **TheIntroDB** — intro and credits times (optional "Online skip times")
 Keyless reads from https://api.theintrodb.org/v4/. Data © TheIntroDB contributors.
 https://theintrodb.org/ — its terms of use must be confirmed before public release.
@@ -38,10 +41,15 @@ This application does not modify libVLC's source.
 Note: "VLC" and the VLC logo are trademarks of VideoLAN. LionLibrary is an
 independent application and is not affiliated with or endorsed by VideoLAN.
 
+## Fonts
+
+**Inter** — SIL Open Font License 1.1, Copyright 2016 The Inter Project Authors
+https://github.com/rsms/inter
+
 ## Core Framework & Architecture
 
 **Kotlin** — Apache License 2.0, JetBrains
-**Jetpack Compose / AndroidX / Material 3** — Apache License 2.0, Google LLC
+**Jetpack Compose / AndroidX / Material 3 / Navigation** — Apache License 2.0, Google LLC
 **Koin** (dependency injection) — Apache License 2.0
 **Room** (database) — Apache License 2.0, Google LLC
 **DataStore** (preferences) — Apache License 2.0, Google LLC
@@ -51,7 +59,7 @@ independent application and is not affiliated with or endorsed by VideoLAN.
 
 **Retrofit** — Apache License 2.0, Square, Inc.
 **OkHttp** — Apache License 2.0, Square, Inc.
-**Kotlinx Serialization** — Apache License 2.0, JetBrains
+**Kotlinx Serialization / Coroutines** — Apache License 2.0, JetBrains
 
 ## Images
 
@@ -63,6 +71,7 @@ independent application and is not affiliated with or endorsed by VideoLAN.
 
 ---
 
-Full license texts for Apache License 2.0 and LGPLv2.1 are available at:
+Full license texts ship inside the app (Settings > About) and are also available at:
 - Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 - LGPLv2.1: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+- SIL OFL 1.1: https://openfontlicense.org/

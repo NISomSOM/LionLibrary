@@ -26,4 +26,10 @@
     <string name="player_unit_fps">%1$s fps</string>
     <string name="player_unit_speed">%1$sx</string>
     <string name="player_unit_seconds">%1$s s</string>
+    <string name="ui_subtitle_position">Position</string>
+    <string name="ui_episodes">Episodes</string>
+    <string name="ui_now_playing">Now playing</string>
+    <string name="ui_episode_fallback_title">Episode %1$d</string>
+    <string name="ui_runtime_minutes">%1$dm</string>
+    <string name="max_player_brightness">Maximum brightness on player entry</string>
 </resources>

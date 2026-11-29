@@ -6,6 +6,7 @@ import assertk.assertions.*
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.model.SkipSegmentType.CREDITS
 import com.singam.lionlibrary.domain.model.SkipSegmentType.INTRO
+import com.singam.lionlibrary.domain.model.SkipSegmentType.RECAP
 import com.singam.lionlibrary.domain.repository.SkipSegmentRepository
 import com.singam.lionlibrary.domain.usecase.SkipSegmentSession
 import kotlinx.coroutines.CompletableDeferred
@@ -41,6 +42,7 @@ class SkipSegmentSessionTest {
             key: SkipLookupKey,
             durationMs: Long,
             types: Set<SkipSegmentType>,
+            chapters: () -> List<PlaybackChapter>,
         ): OperationResult<List<SkipSegment>, DataError> {
             val request = Request(durationMs, types, CompletableDeferred())
             requests += request
@@ -66,7 +68,7 @@ class SkipSegmentSessionTest {
             session.onPlayback(-1, emptyList())
             assertThat(repository.requests).isEmpty()
             session.onPlayback(hour, emptyList())
-            assertThat(repository.requests.single().types).isEqualTo(setOf(INTRO, CREDITS))
+            assertThat(repository.requests.single().types).isEqualTo(setOf(RECAP, INTRO, CREDITS))
         }
 
     @Test
@@ -95,11 +97,11 @@ class SkipSegmentSessionTest {
             val session = session(repository)
             session.start(key)
             session.onPlayback(hour, listOf(PlaybackChapter(30_000, 120_000, "Opening")))
-            assertThat(repository.requests.single().types).isEqualTo(setOf(CREDITS))
+            assertThat(repository.requests.single().types).isEqualTo(setOf(RECAP, CREDITS))
         }
 
     @Test
-    fun `chapters for both types need no online request at all`() =
+    fun `chapters for every type need no online request at all`() =
         runTest(UnconfinedTestDispatcher()) {
             val repository = FakeRepository()
             val session = session(repository)
@@ -107,6 +109,7 @@ class SkipSegmentSessionTest {
             session.onPlayback(
                 hour,
                 listOf(
+                    PlaybackChapter(0, 25_000, "Recap"),
                     PlaybackChapter(30_000, 120_000, "OP"),
                     PlaybackChapter(hour - 90_000, null, "ED"),
                 ),
@@ -172,6 +175,31 @@ class SkipSegmentSessionTest {
             stale.complete(OperationResult.Success(listOf(onlineIntro)))
             assertThat(session.segments.value).isEmpty()
             assertThat(repository.cancelled).isEqualTo(1)
+        }
+
+    @Test
+    fun `an intro without chapter edges is offered manually and improves when chapters arrive`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val repository = FakeRepository()
+            val session = session(repository)
+            session.start(key)
+            session.onPlayback(hour, emptyList())
+            val timedElsewhere =
+                onlineIntro.copy(endMs = 88_000, referenceDurationMs = hour - 10_000)
+            repository.requests
+                .single()
+                .answer
+                .complete(OperationResult.Success(listOf(timedElsewhere)))
+            assertThat(session.segments.value)
+                .containsExactly(onlineIntro.copy(endMs = 88_000, isApproximate = true))
+            val chapters =
+                listOf(
+                    PlaybackChapter(0, null, "Chapter 01"),
+                    PlaybackChapter(91_500, null, "Chapter 02"),
+                )
+            session.onPlayback(hour, chapters)
+            assertThat(session.segments.value)
+                .containsExactly(onlineIntro.copy(endMs = 91_500, isApproximate = true))
         }
 
     @Test

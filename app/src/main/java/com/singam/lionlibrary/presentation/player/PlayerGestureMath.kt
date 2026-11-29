@@ -90,6 +90,13 @@ internal object PlayerGestureMath {
             y < exclusion.topPx ||
             y > heightPx - exclusion.bottomPx
 
+    /** Upward travel, as a fraction of the height, that pulls up the episodes sheet. */
+    const val EPISODES_SWIPE_FRACTION = 0.12f
+
+    /** True once a centre drag has moved up far enough ([dyPx] is negative upward). */
+    fun isEpisodesSwipe(dyPx: Float, heightPx: Float): Boolean =
+        heightPx > 0f && !dyPx.isNaN() && dyPx <= -heightPx * EPISODES_SWIPE_FRACTION
+
     /** Level change (0..1 scale) for a vertical movement; dragging up raises the level. */
     fun levelDelta(dyPx: Float, heightPx: Float): Float =
         if (heightPx <= 0f || dyPx.isNaN()) 0f else -dyPx / heightPx * LEVEL_PER_HEIGHT

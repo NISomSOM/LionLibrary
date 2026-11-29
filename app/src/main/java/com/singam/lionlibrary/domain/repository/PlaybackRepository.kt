@@ -2,6 +2,7 @@ package com.singam.lionlibrary.domain.repository
 
 import com.singam.lionlibrary.domain.model.*
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.flow.Flow
 
 interface PlaybackRepository {
     suspend fun target(type: MediaType, id: Long): PlaybackTarget?
@@ -9,6 +10,12 @@ interface PlaybackRepository {
     suspend fun adjacent(target: PlaybackTarget, next: Boolean): PlaybackTarget?
 
     suspend fun progress(target: PlaybackTarget): WatchProgress?
+
+    /** Every local episode of a show, in season and episode order. */
+    fun episodes(showId: Long): Flow<List<Episode>>
+
+    /** Watch progress of a show's episodes. */
+    fun showProgress(showId: Long): Flow<List<WatchProgress>>
 
     /** App-lifetime FIFO: an exit write cannot overtake completion or an earlier episode. */
     fun save(snapshot: PlaybackSnapshot): Deferred<OperationResult<Unit, DataError>>

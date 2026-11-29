@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 /**
  * One token set for spacing, shape, opacity, hairlines and motion. Browsing surfaces share this
  * rhythm; values match what the screens used before tokens existed unless a change is recorded in
- * DESIGN.md (secondary text colour, hairline colour, card edge).
+ * References/modules/ui-design.md (secondary text colour, hairline colour, card edge).
  */
 internal object LionLayout {
     /**

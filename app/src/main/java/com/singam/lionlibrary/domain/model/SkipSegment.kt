@@ -6,6 +6,8 @@ package com.singam.lionlibrary.domain.model
 data class PlaybackChapter(val startMs: Long, val endMs: Long?, val title: String?)
 
 enum class SkipSegmentType {
+    /** "Previously on" at the start of an episode. */
+    RECAP,
     INTRO,
     CREDITS,
 }
@@ -20,6 +22,8 @@ enum class SkipSource {
 /**
  * A skippable part of the current file. [endMs] is null for credits that run to the end of the
  * file. [confidence] is the provider's 0–1 agreement score; chapters carry none.
+ * [referenceDurationMs] is the duration of the release the provider timed when it differs from the
+ * file beyond the tolerance. Mismatched release timings are marked approximate for manual use.
  */
 data class SkipSegment(
     val type: SkipSegmentType,
@@ -27,6 +31,8 @@ data class SkipSegment(
     val endMs: Long?,
     val source: SkipSource,
     val confidence: Double? = null,
+    val referenceDurationMs: Long? = null,
+    val isApproximate: Boolean = false,
 )
 
 /**

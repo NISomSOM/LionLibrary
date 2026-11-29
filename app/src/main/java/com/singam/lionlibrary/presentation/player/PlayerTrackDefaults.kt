@@ -47,16 +47,27 @@ internal class PlayerTrackDefaults {
                 ?.let {
                     select(engine, it, audio = false)
                 }
-        // Without a remembered match, fall back to the language defaults.
-        if (!audioApplied)
-            TrackLanguageMatcher.findBestAudioTrack(engine.getAudioTracks(), languageType)?.let {
-                select(engine, it, audio = true)
-            }
+        // Without a remembered match, fall back to the language defaults. The engine was told the
+        // preferred language before loading, so its own pick usually fits already; switching audio
+        // after playback has started cuts the sound, so a fitting pick is kept.
+        if (!audioApplied) {
+            val tracks = engine.getAudioTracks()
+            if (TrackLanguageMatcher.keepsSelectedAudio(tracks, languageType)) audioApplied = true
+            else
+                TrackLanguageMatcher.findBestAudioTrack(tracks, languageType)?.let {
+                    select(engine, it, audio = true)
+                }
+        }
         if (!subtitleApplied)
             TrackLanguageMatcher.findBestSubtitleTrack(engine.getSubtitleTracks())?.let {
                 select(engine, it, audio = false)
             }
     }
+
+    /** Audio language the engine should prefer when it loads the file (ISO 639-1). */
+    fun preferredAudioLanguage(languageType: MediaType): String =
+        preference?.audio?.language?.takeIf { it.isNotBlank() }
+            ?: if (languageType == MediaType.ANIME) "ja" else "en"
 
     /** A viewer's audio pick: decided for this file and remembered for the title. */
     fun audioChosen(chosen: EngineTrackInfo?): TrackPreference? {
@@ -80,7 +91,8 @@ internal class PlayerTrackDefaults {
 
     private fun select(engine: LionPlayerEngine, track: EngineTrackInfo, audio: Boolean) {
         if (audio) {
-            engine.selectAudioTrack(track.id)
+            // Re-selecting the playing track still makes an engine rebuild its audio output.
+            if (!track.isSelected) engine.selectAudioTrack(track.id)
             audioApplied = true
         } else {
             engine.selectSubtitleTrack(track.id)

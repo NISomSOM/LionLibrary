@@ -11,31 +11,38 @@ LionLibrary is an offline-first Android media manager and player. It organizes y
 
 ## Features
 
-* **Built-in Video Player:** Plays files directly in the app. Uses ExoPlayer by default, with a libVLC fallback for unsupported formats. You can also hand off playback to an external player.
+* **Built-in Video Player:** Plays files directly in the app. Uses ExoPlayer by default, with a libVLC fallback for unsupported formats. You can also hand off playback to an external player. Gestures cover seeking, 2x speed, volume and brightness. Headphone media buttons work while the player is open. Settings > Playback can start the player at maximum brightness.
+* **Skip Recaps, Intros and Credits:** Segments come from named chapters in the file, and optionally from the TheIntroDB and SkipDB services (Settings > Playback > Online skip times). Detected segments can skip automatically after a four-second countdown, including approximate online timings. Tap the picture to cancel the countdown, or use the skip button to skip immediately. Episodes are marked watched when playback reaches detected credits.
 * **Offline-First:** Once you scan your library, all metadata and images are cached locally. You don't need an internet connection to browse or play your media.
-* **Watch Progress:** Tracks what you've watched. The "Jump Back In" section lets you resume episodes right where you left off.
+* **Watch Progress and Watchlist:** Tracks what you've watched. The "Jump Back In" section lets you resume episodes right where you left off, and a separate watchlist keeps titles for later.
+* **Quick Actions:** Long-press a poster on Home or in Library to preview it, mark it as watched, add it to your watchlist or delete it from the device (always confirmed first).
 * **Smart Scanning:** Parses your folder names to group seasons and identify content using TMDB. Launch auto-scans and Scan Library retry unmatched files and recover missing artwork.
-* **Local-file Fallback:** Files without a confident metadata match remain visible and playable in Library, which includes search and filters.
+* **Local-file Fallback:** Files without a confident metadata match remain visible and playable in Library, which includes search, filters and sorting.
+* **Phones and Tablets:** Compact and two-pane layouts, with an optional poster animation into Details.
 
 ## Setup Instructions
 
 1. Open the app and go to the Settings screen.
-2. Enter your TMDB API Key. You can get a free key from the TMDB website.
-3. Select exactly two library roots: Movies for films (including anime films), and Shows for TV/anime series. Anime films appear in both Movies and Anime.
-4. Tap "Scan Library" to parse your files and download metadata.
+2. Choose your Movies folder for films and your Shows folder for TV and anime series. Anime films appear in both Movies and Anime.
+3. Tap **Scan Library** just below **Library Folders** to identify your files and download metadata.
+
+Release builds can include a built-in TMDB key. You can save your own v3 API key in Settings to use it instead. Remove your custom key to switch back to the built-in key. Builds without a built-in key require your own key to scan.
+
+To include a key in a local release build, create a `.env` file in the repository root with `LIONLIBRARY_TMDB_API_KEY=` followed by your TMDB v3 API key. The file is gitignored. For automated builds, set `LIONLIBRARY_TMDB_API_KEY` as a private environment variable to override the file. The release APK contains the built-in credential, so use a key dedicated to LionLibrary.
 
 ## Tech Stack
 
-LionLibrary uses Clean Architecture and MVI.
+LionLibrary uses Clean Architecture and MVI in a single `:app` module. It requires Android 7.0 (API 24) or later.
 
 * **Language:** Kotlin
 * **UI:** Jetpack Compose, Material 3
-* **Core:** Koin, Room, DataStore
-* **Networking & Media:** Retrofit 2, Coil, Media3 ExoPlayer, libVLC
+* **Core:** Koin, Room, DataStore, Navigation Compose
+* **Networking & Media:** Retrofit 3, OkHttp, Coil 3, Media3 ExoPlayer, libVLC
 
 ## Credits
 
 * This product uses the TMDB API but is not endorsed or certified by TMDB.
+* Movie ratings and links come from Letterboxd. Intro and credits times come from TheIntroDB and SkipDB (ODbL 1.0).
 * Video playback is powered by ExoPlayer and libVLC.
 * UI inspiration: [NuvioMobile](https://github.com/NuvioMedia/NuvioMobile), independently implemented with LionLibrary’s orange brand.
 * Bundled Inter font: SIL Open Font License 1.1; notice in the app’s About and credits.

@@ -1,7 +1,7 @@
 # Hand-written baseline profile (human-readable rules, installed by androidx.profileinstaller).
 # Compose, Room, Media3 and the other AndroidX libraries ship their own profiles; these rules add
 # the app's own startup, browsing and playback code. Replace with a Macrobenchmark-generated
-# profile when a device or emulator is available (see References/IMPROVEMENT_PROGRESS.md, R2).
+# profile when a device or emulator is available (see References/modules/release.md).
 HSPLcom/singam/lionlibrary/LionLibraryApp;->**(**)**
 HSPLcom/singam/lionlibrary/MainActivity;->**(**)**
 Lcom/singam/lionlibrary/LionLibraryApp;

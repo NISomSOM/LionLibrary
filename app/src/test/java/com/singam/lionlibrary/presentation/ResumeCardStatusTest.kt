@@ -44,7 +44,17 @@ class ResumeCardStatusTest {
         for (fraction in listOf(null, Float.NaN, Float.POSITIVE_INFINITY, -1f, 0f)) assertThat(
                 item.copy(progress = fraction).resumeCardStatus()
             )
-            .isEqualTo(ResumeCardStatus.NextUp)
+            .isEqualTo(ResumeCardStatus.Resume)
+    }
+
+    @Test
+    fun `saved time gives remaining minutes even when the stored fraction is zero`() {
+        assertThat(
+                item
+                    .copy(progress = 0f, positionMs = 300_000, durationMs = 1_500_000)
+                    .resumeCardStatus()
+            )
+            .isEqualTo(ResumeCardStatus.Remaining(20))
     }
 
     @Test

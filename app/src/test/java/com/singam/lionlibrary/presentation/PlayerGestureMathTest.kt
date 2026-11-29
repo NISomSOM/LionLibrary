@@ -17,6 +17,15 @@ class PlayerGestureMathTest {
     // inside the slop, zone boundaries, starts inside each system edge, and level direction.
 
     @Test
+    fun `episodes sheet needs a clear pull up, never a pull down`() {
+        assertThat(PlayerGestureMath.isEpisodesSwipe(-119f, 1_000f)).isFalse()
+        assertThat(PlayerGestureMath.isEpisodesSwipe(-120f, 1_000f)).isTrue()
+        assertThat(PlayerGestureMath.isEpisodesSwipe(400f, 1_000f)).isFalse()
+        assertThat(PlayerGestureMath.isEpisodesSwipe(-500f, 0f)).isFalse()
+        assertThat(PlayerGestureMath.isEpisodesSwipe(Float.NaN, 1_000f)).isFalse()
+    }
+
+    @Test
     fun `seek window steps at exactly thirty and sixty minutes`() {
         assertThat(PlayerGestureMath.seekWindowMs(29 * 60_000L + 59_999)).isEqualTo(60_000L)
         assertThat(PlayerGestureMath.seekWindowMs(30 * 60_000L)).isEqualTo(90_000L)

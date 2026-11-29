@@ -130,6 +130,7 @@ fun JumpBackInCard(
 private fun resumeStatusText(status: ResumeCardStatus): String =
     when (status) {
         ResumeCardStatus.NextUp -> stringResource(R.string.ui_next_up)
+        ResumeCardStatus.Resume -> stringResource(R.string.resume)
         is ResumeCardStatus.Watched ->
             stringResource(R.string.resume_percent_watched, status.percent)
         is ResumeCardStatus.Remaining ->

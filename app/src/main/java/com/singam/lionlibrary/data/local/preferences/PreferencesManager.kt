@@ -73,10 +73,6 @@ class PreferencesManager(context: Context) {
             }
     }
 
-    suspend fun setKeyVerified(value: Boolean) {
-        dataStore.edit { it[PreferencesKeys.KEY_VERIFIED] = value }
-    }
-
     suspend fun setSetupDismissed(value: Boolean) {
         dataStore.edit { it[PreferencesKeys.SETUP_DISMISSED] = value }
     }
@@ -107,10 +103,15 @@ class PreferencesManager(context: Context) {
         prefs[PreferencesKeys.LAST_SCAN_TIME] ?: 0L
     }
 
-    suspend fun setTmdbApiKey(key: String) {
+    suspend fun setTmdbApiKey(key: String, verified: Boolean) {
         dataStore.edit { prefs ->
-            prefs[PreferencesKeys.TMDB_API_KEY] = key
-            prefs[PreferencesKeys.KEY_VERIFIED] = false
+            if (key.isBlank()) {
+                prefs.remove(PreferencesKeys.TMDB_API_KEY)
+                prefs.remove(PreferencesKeys.KEY_VERIFIED)
+            } else {
+                prefs[PreferencesKeys.TMDB_API_KEY] = key
+                prefs[PreferencesKeys.KEY_VERIFIED] = verified
+            }
         }
     }
 
@@ -170,6 +171,14 @@ class PreferencesManager(context: Context) {
     }
 
     /** Chapter marks and name on the player's seek bar; on by default. Display only. */
+    val maxPlayerBrightness: Flow<Boolean> = portableData.map { prefs ->
+        prefs[PreferencesKeys.MAX_PLAYER_BRIGHTNESS] ?: false
+    }
+
+    suspend fun setMaxPlayerBrightness(enabled: Boolean) {
+        portable.edit { prefs -> prefs[PreferencesKeys.MAX_PLAYER_BRIGHTNESS] = enabled }
+    }
+
     val showChapters: Flow<Boolean> = portableData.map { prefs ->
         prefs[PreferencesKeys.SHOW_CHAPTERS] ?: true
     }

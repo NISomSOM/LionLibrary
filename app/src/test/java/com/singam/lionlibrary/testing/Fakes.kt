@@ -259,6 +259,7 @@ class FakeSettingsRepository : SettingsRepository {
     override val onlineSkipTimes = MutableStateFlow(true)
     override val posterTransitions = MutableStateFlow(true)
     override val detailsBlur = MutableStateFlow(true)
+    override val maxPlayerBrightness = MutableStateFlow(false)
     override val showChapters = MutableStateFlow(true)
 
     /** When set, every write throws it (a full or unreadable DataStore). */
@@ -269,15 +270,13 @@ class FakeSettingsRepository : SettingsRepository {
         target.value = value
     }
 
-    override suspend fun setKeyVerified(verified: Boolean) = write(keyVerified, verified)
-
     override suspend fun setSetupDismissed(dismissed: Boolean) = write(setupDismissed, dismissed)
 
     override suspend fun setScanSummary(summary: ScanSummary) = write(scanSummary, summary)
 
-    override suspend fun setTmdbApiKey(key: String) {
+    override suspend fun setTmdbApiKey(key: String, verified: Boolean) {
         write(tmdbApiKey, key)
-        keyVerified.value = false
+        keyVerified.value = key.isNotBlank() && verified
     }
 
     override suspend fun setMoviesFolderUri(uri: String) = write(moviesFolderUri, uri)
@@ -296,6 +295,9 @@ class FakeSettingsRepository : SettingsRepository {
     override suspend fun setPosterTransitions(enabled: Boolean) = write(posterTransitions, enabled)
 
     override suspend fun setDetailsBlur(enabled: Boolean) = write(detailsBlur, enabled)
+
+    override suspend fun setMaxPlayerBrightness(enabled: Boolean) =
+        write(maxPlayerBrightness, enabled)
 
     override suspend fun setShowChapters(enabled: Boolean) = write(showChapters, enabled)
 }

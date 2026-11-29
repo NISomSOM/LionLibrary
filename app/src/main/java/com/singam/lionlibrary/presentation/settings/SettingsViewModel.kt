@@ -25,7 +25,9 @@ import kotlinx.coroutines.launch
 
 @Stable
 data class SettingsState(
-    val apiKey: String = "",
+    val hasCustomTmdbApiKey: Boolean = false,
+    val hasBundledTmdbApiKey: Boolean = false,
+    val apiKeyLoaded: Boolean = true,
     val keyVerified: Boolean = false,
     val keyChecking: Boolean = false,
     val scanRun: ScanRunState = ScanRunState(),
@@ -42,8 +44,12 @@ data class SettingsState(
     val onlineSkipTimes: Boolean = true,
     val posterTransitions: Boolean = true,
     val detailsBlur: Boolean = true,
+    val maxPlayerBrightness: Boolean = false,
     val showChapters: Boolean = true,
-)
+) {
+    val hasTmdbApiKey: Boolean
+        get() = hasCustomTmdbApiKey || hasBundledTmdbApiKey
+}
 
 sealed interface SettingsAction {
     data class PlatformFailure(val error: DataError) : SettingsAction
@@ -51,6 +57,8 @@ sealed interface SettingsAction {
     data class OnApiKeyInputChange(val value: String) : SettingsAction
 
     data object OnSaveApiKey : SettingsAction
+
+    data object OnRemoveApiKey : SettingsAction
 
     data class OnMoviesFolderSelected(val uri: String) : SettingsAction
 
@@ -76,6 +84,8 @@ sealed interface SettingsAction {
 
     data class OnDetailsBlurToggle(val enabled: Boolean) : SettingsAction
 
+    data class OnMaxPlayerBrightnessToggle(val enabled: Boolean) : SettingsAction
+
     data class OnShowChaptersToggle(val enabled: Boolean) : SettingsAction
 }
 
@@ -91,7 +101,13 @@ class SettingsViewModel(
     private val folderAccess: FolderAccessRepository,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(SettingsState())
+    private val _state =
+        MutableStateFlow(
+            SettingsState(
+                hasBundledTmdbApiKey = settingsRepository.hasBundledTmdbApiKey,
+                apiKeyLoaded = false,
+            )
+        )
     val state = _state.asStateFlow()
 
     private val _events = Channel<SettingsEvent>()
@@ -108,10 +124,17 @@ class SettingsViewModel(
                 launchSetting { _events.send(SettingsEvent.ShowSnackbar(action.error.toUiText())) }
             is SettingsAction.OnApiKeyInputChange -> {
                 _state.update {
-                    it.copy(apiKeyInput = action.value, isApiKeySaved = false, keyVerified = false)
+                    if (it.apiKeyLoaded && !it.keyChecking)
+                        it.copy(
+                            apiKeyInput = action.value,
+                            isApiKeySaved = false,
+                            keyVerified = false,
+                        )
+                    else it
                 }
             }
             is SettingsAction.OnSaveApiKey -> saveApiKey()
+            is SettingsAction.OnRemoveApiKey -> removeApiKey()
             is SettingsAction.OnMoviesFolderSelected ->
                 setFolder(
                     uri = action.uri,
@@ -146,6 +169,11 @@ class SettingsViewModel(
             is SettingsAction.OnOnlineSkipTimesToggle -> toggleOnlineSkipTimes(action.enabled)
             is SettingsAction.OnPosterTransitionsToggle -> togglePosterTransitions(action.enabled)
             is SettingsAction.OnDetailsBlurToggle -> toggleDetailsBlur(action.enabled)
+            is SettingsAction.OnMaxPlayerBrightnessToggle ->
+                launchSetting {
+                    settingsRepository.setMaxPlayerBrightness(action.enabled)
+                    _state.update { it.copy(maxPlayerBrightness = action.enabled) }
+                }
             is SettingsAction.OnShowChaptersToggle -> toggleShowChapters(action.enabled)
         }
     }
@@ -164,7 +192,7 @@ class SettingsViewModel(
 
     private fun loadSettings() {
         launchSetting {
-            val apiKey = settingsRepository.tmdbApiKey.first()
+            val apiKey = settingsRepository.customTmdbApiKey.first()
             val moviesFolderUri = settingsRepository.moviesFolderUri.first()
             val showsFolderUri = settingsRepository.showsFolderUri.first()
 
@@ -173,7 +201,8 @@ class SettingsViewModel(
 
             _state.update {
                 it.copy(
-                    apiKey = apiKey,
+                    hasCustomTmdbApiKey = apiKey.isNotBlank(),
+                    apiKeyLoaded = true,
                     apiKeyInput = apiKey,
                     moviesFolderUri = moviesFolderUri,
                     showsFolderUri = showsFolderUri,
@@ -203,6 +232,10 @@ class SettingsViewModel(
                 _state.update { it.copy(detailsBlur = enabled) }
             }
 
+            settingsRepository.maxPlayerBrightness.first().let { enabled ->
+                _state.update { it.copy(maxPlayerBrightness = enabled) }
+            }
+
             settingsRepository.showChapters.first().let { enabled ->
                 _state.update { it.copy(showChapters = enabled) }
             }
@@ -210,44 +243,56 @@ class SettingsViewModel(
     }
 
     private fun saveApiKey() {
-        if (state.value.keyChecking) return
         val key = state.value.apiKeyInput.trim()
+        if (key.isEmpty()) return
+        changeApiKey {
+            val verified =
+                when (val result = metadataRepository.validateKey(key)) {
+                    is OperationResult.Success -> true
+                    is OperationResult.Failure -> {
+                        if (result.error != DataError.OFFLINE) {
+                            _events.send(SettingsEvent.ShowSnackbar(result.error.toUiText()))
+                            return@changeApiKey
+                        }
+                        false
+                    }
+                }
+            settingsRepository.setTmdbApiKey(key, verified)
+            _state.update {
+                it.copy(
+                    hasCustomTmdbApiKey = true,
+                    apiKeyInput = key,
+                    isApiKeySaved = true,
+                    keyVerified = verified,
+                )
+            }
+            val message = if (verified) R.string.key_verified else R.string.key_unverified
+            _events.send(SettingsEvent.ShowSnackbar(UiText.Resource(message)))
+        }
+    }
+
+    private fun removeApiKey() {
+        if (!state.value.hasCustomTmdbApiKey) return
+        changeApiKey {
+            settingsRepository.setTmdbApiKey("")
+            _state.update {
+                it.copy(
+                    hasCustomTmdbApiKey = false,
+                    apiKeyInput = "",
+                    isApiKeySaved = false,
+                    keyVerified = false,
+                )
+            }
+        }
+    }
+
+    private fun changeApiKey(change: suspend () -> Unit) {
+        val current = state.value
+        if (!current.apiKeyLoaded || current.keyChecking) return
         _state.update { it.copy(keyChecking = true) }
         launchSetting {
             try {
-                when (val result = metadataRepository.validateKey(key)) {
-                    is OperationResult.Success -> {
-                        settingsRepository.setTmdbApiKey(key)
-                        settingsRepository.setKeyVerified(true)
-                        _state.update {
-                            it.copy(
-                                apiKey = key,
-                                apiKeyInput = key,
-                                isApiKeySaved = true,
-                                keyVerified = true,
-                            )
-                        }
-                        _events.send(
-                            SettingsEvent.ShowSnackbar(UiText.Resource(R.string.key_verified))
-                        )
-                    }
-                    is OperationResult.Failure -> {
-                        if (result.error == DataError.OFFLINE) {
-                            settingsRepository.setTmdbApiKey(key)
-                            _state.update {
-                                it.copy(
-                                    apiKey = key,
-                                    apiKeyInput = key,
-                                    isApiKeySaved = true,
-                                    keyVerified = false,
-                                )
-                            }
-                            _events.send(
-                                SettingsEvent.ShowSnackbar(UiText.Resource(R.string.key_unverified))
-                            )
-                        } else _events.send(SettingsEvent.ShowSnackbar(result.error.toUiText()))
-                    }
-                }
+                change()
             } finally {
                 _state.update { it.copy(keyChecking = false) }
             }

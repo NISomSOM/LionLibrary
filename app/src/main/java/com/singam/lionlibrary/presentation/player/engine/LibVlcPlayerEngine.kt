@@ -5,13 +5,19 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
+import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
 import com.singam.lionlibrary.domain.model.EngineType
 import com.singam.lionlibrary.domain.model.PlaybackChapter
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.Locale
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import org.videolan.R as VlcR
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.interfaces.IMedia
@@ -30,18 +36,27 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
     private var surfaceReady = false
     private var mediaLoaded = false
     private var chaptersRead = false
-    // While hidden the native track is off; this keeps the chosen track (-1: none) to restore.
     private var subtitlesHidden = false
-    private var hiddenSpuTrack = -1
+    private var subtitleScale = 1f
+    private var subtitlePosition = 0
+    private var subtitleSurface: SurfaceView? = null
+    private val subtitleLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        applySubtitleLayout()
+    }
+    private val dispatchSeek = Runnable { applyPendingSeek() }
     private var released = false
     private var currentLayout: VLCVideoLayout? = null
     // While the host is stopped the views are detached; this is the layout to reattach on start.
     private var hostStopped = false
     private var stoppedLayout: VLCVideoLayout? = null
-    // Video track switched off on stop, re-enabled once the new surface exists (-2: none).
-    private var videoTrackToRestore = NO_VIDEO_RESTORE
-    // Set when the video track comes back after the app returns; see seekForRestoredVideo.
-    private var refreshAfterVideoRestore = false
+    private var resumePositionMs: Long? = null
+    private var prerolling = false
+    private var prerollBuffered = false
+    private var prerollPaused = false
+    private var selectedAudioId: Int? = null
+    private var selectedSubtitleId: Int? = null
+    private var restoreSubtitleOff = false
+    private var preferredAudioLanguage: String? = null
     private var pendingMedia: PreparedMedia? = null
     private var activeMedia: PreparedMedia? = null
     private var mediaGeneration = 0L
@@ -53,10 +68,9 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         object : IVLCVout.Callback {
             override fun onSurfacesCreated(vlcVout: IVLCVout) {
                 mainHandler.post {
-                    if (!released) {
+                    if (!released && !hostStopped && vlcVout.areViewsAttached()) {
                         surfaceReady = true
-                        restoreVideoTrack()
-                        loadPreparedMedia()
+                        if (resumePositionMs != null) restoreInput() else loadPreparedMedia()
                     }
                 }
             }
@@ -77,6 +91,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
             if (!released && mediaLoaded && generation == mediaGeneration) {
                 when (event.type) {
                     MediaPlayer.Event.Playing -> {
+                        if (prerolling) return@setEventListener
                         if (!commands.playRequested && mediaPlayer.isPlaying) mediaPlayer.pause()
                         mutableState.update {
                             it.copy(
@@ -94,7 +109,13 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
                             applyPendingSeek()
                             readChapters()
                         }
-                    MediaPlayer.Event.Paused -> mutableState.update { it.copy(isPlaying = false) }
+                    MediaPlayer.Event.Paused -> {
+                        mutableState.update { it.copy(isPlaying = false) }
+                        if (prerolling) {
+                            prerollPaused = true
+                            finishPreroll()
+                        }
+                    }
                     MediaPlayer.Event.Stopped ->
                         mutableState.update {
                             it.copy(isPlaying = false, playbackState = EnginePlaybackState.IDLE)
@@ -119,7 +140,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
                         mutableState.update {
                             it.copy(playbackState = EnginePlaybackState.BUFFERING)
                         }
-                    MediaPlayer.Event.Buffering ->
+                    MediaPlayer.Event.Buffering -> {
                         mutableState.update {
                             it.copy(
                                 playbackState =
@@ -127,6 +148,11 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
                                     else EnginePlaybackState.READY
                             )
                         }
+                        if (prerolling && event.buffering >= 100f) {
+                            prerollBuffered = true
+                            finishPreroll()
+                        }
+                    }
                     MediaPlayer.Event.TimeChanged ->
                         mutableState.update {
                             it.copy(
@@ -142,21 +168,20 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
                             }
                     MediaPlayer.Event.ESAdded,
                     MediaPlayer.Event.ESDeleted -> {
-                        keepSubtitlesHidden()
                         mutableState.update {
                             it.copy(trackRevision = it.trackRevision + 1)
                         }
                     }
                     MediaPlayer.Event.ESSelected -> {
-                        keepSubtitlesHidden()
-                        if (event.esChangedType == IMedia.Track.Type.Video) seekForRestoredVideo()
+                        if (restoreSubtitleOff && mediaPlayer.spuTrack >= 0)
+                            mediaPlayer.spuTrack = -1
                     }
                 }
             }
         }
     }
 
-    override suspend fun setMedia(uri: Uri, subtitleUri: Uri?) {
+    override suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long) {
         check(!released)
         stop()
         val generation = mediaGeneration
@@ -164,7 +189,10 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         var prepared: PreparedMedia? = null
         try {
             // Assign inside IO so cancellation on dispatcher return cannot lose owned resources.
-            withContext(Dispatchers.IO) { prepared = prepareMedia(uri, subtitleUri) }
+            val language = preferredAudioLanguage
+            withContext(Dispatchers.IO) {
+                prepared = prepareMedia(uri, subtitleUri, startPositionMs, language)
+            }
             currentCoroutineContext().ensureActive()
             if (released || generation != mediaGeneration) return
             pendingMedia = prepared
@@ -185,10 +213,15 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         }
     }
 
+    override fun setPreferredAudioLanguage(language: String?) {
+        preferredAudioLanguage = language?.takeIf { it.isNotBlank() }
+    }
+
     override fun play() {
         if (released) return
         commands.play()
-        if (mediaLoaded && surfaceReady) mediaPlayer.play()
+        if (mediaLoaded && surfaceReady && !hostStopped && !prerolling && !mediaPlayer.isPlaying)
+            mediaPlayer.play()
     }
 
     override fun pause() {
@@ -201,11 +234,13 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
     override fun seekTo(positionMs: Long) {
         if (released) return
         commands.seek(positionMs)
-        applyPendingSeek()
+        // Rapid taps are one discontinuity for the decoder and audio sink.
+        mainHandler.removeCallbacks(dispatchSeek)
+        mainHandler.postDelayed(dispatchSeek, 120)
     }
 
     private fun applyPendingSeek() {
-        if (!mediaLoaded) return
+        if (!mediaLoaded || prerolling || hostStopped) return
         commands.positionWhenSeekable(mediaPlayer.isSeekable)?.let { mediaPlayer.time = it }
     }
 
@@ -230,13 +265,15 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
     }
 
     override fun selectAudioTrack(id: String) {
-        mediaPlayer.audioTrack = id.toIntOrNull() ?: return
+        val track = id.toIntOrNull() ?: return
+        selectedAudioId = track
+        if (mediaLoaded && mediaPlayer.audioTrack != track) mediaPlayer.audioTrack = track
     }
 
     override fun getSubtitleTracks(): List<EngineTrackInfo> {
         if (!mediaLoaded) return emptyList()
         val tracks = mediaPlayer.spuTracks ?: return emptyList()
-        val selectedId = if (subtitlesHidden) hiddenSpuTrack else mediaPlayer.spuTrack
+        val selectedId = mediaPlayer.spuTrack
         val details = mediaTracks()
         val hasSidecar = activeMedia?.subtitleUri != null
         return tracks.mapNotNull { track ->
@@ -257,41 +294,55 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
     override fun resetToDefaultTrackSelection() {}
 
     override fun selectSubtitleTrack(id: String?) {
-        // null disables subs.
         val track = id?.toIntOrNull() ?: -1
-        if (subtitlesHidden) hiddenSpuTrack = track else mediaPlayer.spuTrack = track
+        selectedSubtitleId = track
+        restoreSubtitleOff = track == -1
+        if (mediaLoaded && mediaPlayer.spuTrack != track) mediaPlayer.spuTrack = track
     }
 
     override fun setSubtitlesHidden(hidden: Boolean) {
-        if (released || hidden == subtitlesHidden) return
-        if (!mediaLoaded) {
-            subtitlesHidden = false
-            return
-        }
         subtitlesHidden = hidden
-        if (hidden) {
-            hiddenSpuTrack = mediaPlayer.spuTrack
-            if (hiddenSpuTrack != -1) mediaPlayer.spuTrack = -1
-        } else if (hiddenSpuTrack != -1) {
-            mediaPlayer.spuTrack = hiddenSpuTrack
-        }
+        applySubtitleLayout()
     }
 
-    /**
-     * libVLC may select a subtitle track by itself (input start, a new stream) while hidden; that
-     * track becomes the one to restore and stays off until then.
-     */
-    private fun keepSubtitlesHidden() {
-        if (!subtitlesHidden) return
-        val selected = mediaPlayer.spuTrack
-        if (selected == -1) return
-        hiddenSpuTrack = selected
-        mediaPlayer.spuTrack = -1
+    override val supportsSubtitleScale = true
+
+    override val supportsSubtitlePosition = true
+
+    override fun setSubtitleScale(scale: Float) {
+        subtitleScale = scale
+        applySubtitleLayout()
+    }
+
+    override fun setSubtitlePosition(steps: Int) {
+        subtitlePosition = steps
+        applySubtitleLayout()
+    }
+
+    private fun applySubtitleLayout() {
+        val surface = subtitleSurface ?: return
+        // Moving the layer off-screen keeps its Surface alive and the current SPU cue decoded.
+        surface.pivotX = surface.width / 2f
+        surface.pivotY = surface.height / 2f
+        surface.scaleX = subtitleScale
+        surface.scaleY = subtitleScale
+        surface.translationY =
+            if (subtitlesHidden) (surface.height + (currentLayout?.height ?: 0)) * 2f
+            else -subtitlePosition * SubtitleLayout.STEP * surface.height
+    }
+
+    private fun detachViews() {
+        subtitleSurface?.removeOnLayoutChangeListener(subtitleLayoutListener)
+        subtitleSurface = null
+        mediaPlayer.detachViews()
+        surfaceReady = false
     }
 
     override fun setPlaybackSpeed(speed: Float) {
+        if (playbackSpeed == speed) return
         playbackSpeed = speed
-        if (!released && mediaLoaded) mediaPlayer.rate = speed
+        if (!released && mediaLoaded && mediaPlayer.isPlaying && mediaPlayer.rate != speed)
+            mediaPlayer.rate = speed
     }
 
     override fun setAspectMode(mode: AspectMode) {
@@ -361,10 +412,15 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         }
     }
 
-    // Rate and subtitle delay reset with each new input, so they are reapplied on Playing.
+    /**
+     * Rate and subtitle delay reset with each new input, so they are reapplied on Playing. Playing
+     * also fires on every resume from pause; setting an unchanged rate there restarted the audio
+     * output (a short dropout), so only differing values are written.
+     */
     private fun applyPlaybackOptions() {
-        mediaPlayer.rate = playbackSpeed
-        mediaPlayer.spuDelay = subtitleDelayMs * 1_000
+        if (mediaPlayer.rate != playbackSpeed) mediaPlayer.rate = playbackSpeed
+        val delayUs = subtitleDelayMs * 1_000
+        if (mediaPlayer.spuDelay != delayUs) mediaPlayer.spuDelay = delayUs
     }
 
     private fun AspectMode.toScaleType() =
@@ -384,70 +440,95 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
             return
         }
         if (layout === currentLayout) return
-        if (currentLayout != null) mediaPlayer.detachViews()
+        if (currentLayout != null) detachViews()
         surfaceReady = false
         currentLayout = layout
         // SurfaceView supports direct hardware output. Reattaching never resets position/autoplays.
         mediaPlayer.attachViews(layout, null, true, false)
+        subtitleSurface =
+            layout.findViewById<SurfaceView>(VlcR.id.surface_subtitles)?.also {
+                it.addOnLayoutChangeListener(subtitleLayoutListener)
+            }
+        applySubtitleLayout()
         mediaPlayer.videoScale = aspectMode.toScaleType()
     }
 
-    /**
-     * libVLC's video output dies with the SurfaceView's surface when the app is backgrounded and is
-     * not rebuilt on the new surface, leaving a frozen picture with no playback. Switch the video
-     * track off and detach while stopped; on start reattach, and re-enable the track once the new
-     * surface is created, which builds a fresh video output.
-     */
     override fun setHostVisible(visible: Boolean) {
         if (released || visible == !hostStopped) return
+        hostStopped = !visible
         if (!visible) {
-            hostStopped = true
             val layout = currentLayout ?: return
-            if (mediaLoaded && videoTrackToRestore == NO_VIDEO_RESTORE) {
-                // By ON_STOP libVLC may already have dropped the track with the dying surface
-                // (it reports -1), so fall back to the file's first video track.
-                videoTrackToRestore =
-                    mediaPlayer.videoTrack.takeIf { it >= 0 }
-                        ?: mediaPlayer.videoTracks?.firstOrNull { it.id >= 0 }?.id
-                        ?: -1
-                if (videoTrackToRestore != -1) {
-                    refreshAfterVideoRestore = true
-                    mediaPlayer.setVideoTrackEnabled(false)
+            if (mediaLoaded && (mediaPlayer.length > 0 || resumePositionMs != null)) {
+                // The old decoder cannot present into the destroyed Surface. Reopen the input
+                // at its checkpoint with a fresh decoder and preroll it before accepting Play.
+                resumePositionMs = currentPositionMs
+                selectedAudioId = mediaPlayer.audioTrack.takeIf { it >= 0 } ?: selectedAudioId
+                selectedSubtitleId = mediaPlayer.spuTrack.takeIf { it >= 0 } ?: selectedSubtitleId
+                mediaLoaded = false
+                prerolling = false
+                mediaGeneration++
+                mediaPlayer.setEventListener(null)
+                mediaPlayer.stop()
+                mediaPlayer.media = null
+                mutableState.update {
+                    it.copy(isPlaying = false, playbackState = EnginePlaybackState.BUFFERING)
                 }
             }
-            mediaPlayer.detachViews()
+            detachViews()
             currentLayout = null
             stoppedLayout = layout
-            surfaceReady = false
         } else {
-            hostStopped = false
             val layout = stoppedLayout ?: return
             stoppedLayout = null
             attachToView(layout)
         }
     }
 
-    private fun restoreVideoTrack() {
-        val track = videoTrackToRestore
-        if (track == NO_VIDEO_RESTORE) return
-        videoTrackToRestore = NO_VIDEO_RESTORE
-        if (!mediaLoaded || track == -1) return
-        if (mediaPlayer.videoTrack < 0 && !mediaPlayer.setVideoTrack(track))
-            mediaPlayer.setVideoTrackEnabled(true)
+    private fun restoreInput() {
+        if (prerolling) return
+        val position = resumePositionMs ?: return
+        val prepared = activeMedia ?: return
+        try {
+            prepared.descriptor?.let { Os.lseek(it.fileDescriptor, 0, OsConstants.SEEK_SET) }
+            val media = createMedia(prepared, position)
+            try {
+                media.addOption(":start-paused")
+                selectedAudioId?.let { media.addOption(":audio-track-id=$it") }
+                selectedSubtitleId
+                    ?.takeIf { it >= 0 }
+                    ?.let {
+                        media.addOption(":sub-track-id=$it")
+                    }
+                mediaPlayer.media = media
+            } finally {
+                media.release()
+            }
+        } catch (_: Exception) {
+            resumePositionMs = null
+            mutableState.update {
+                it.copy(
+                    playbackState = EnginePlaybackState.IDLE,
+                    error = PlaybackFailure.FILE_ACCESS,
+                )
+            }
+            return
+        }
+        mediaLoaded = true
+        prerolling = true
+        prerollBuffered = false
+        prerollPaused = false
+        restoreSubtitleOff = selectedSubtitleId == -1
+        listenForEvents()
+        mediaPlayer.play()
     }
 
-    /**
-     * A re-enabled video decoder starts at the next keyframe, which in long-GOP files is many
-     * seconds away (a black screen meanwhile). Once the video stream is selected again, a fast
-     * (keyframe) seek to the current time restarts audio and video together from the previous
-     * keyframe: a picture at once, at the cost of replaying up to a few seconds. A precise seek
-     * instead held a still frame for seconds while it decoded up to the exact time.
-     */
-    private fun seekForRestoredVideo() {
-        // The track also changes while stopping; only its return after start counts.
-        if (!refreshAfterVideoRestore || hostStopped || mediaPlayer.videoTrack < 0) return
-        refreshAfterVideoRestore = false
-        if (mediaPlayer.isSeekable) mediaPlayer.setTime(mediaPlayer.time.coerceAtLeast(0), true)
+    private fun finishPreroll() {
+        if (!prerollBuffered || !prerollPaused) return
+        prerolling = false
+        resumePositionMs = null
+        applyPlaybackOptions()
+        applyPendingSeek()
+        if (commands.playRequested) play()
     }
 
     override fun release() {
@@ -459,7 +540,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         mainHandler.removeCallbacksAndMessages(null)
         mediaPlayer.vlcVout.removeCallback(surfaceCallback)
         mediaPlayer.stop()
-        if (currentLayout != null) mediaPlayer.detachViews()
+        if (currentLayout != null) detachViews()
         mediaPlayer.release()
         mediaLoaded = false
         surfaceReady = false
@@ -470,7 +551,9 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
     }
 
     override val currentPositionMs: Long
-        get() = if (!released && mediaLoaded) mediaPlayer.time.coerceAtLeast(0) else 0
+        get() =
+            resumePositionMs
+                ?: if (!released && mediaLoaded) mediaPlayer.time.coerceAtLeast(0) else 0
 
     override val durationMs: Long
         get() = if (!released && mediaLoaded) mediaPlayer.length.coerceAtLeast(0) else 0
@@ -480,8 +563,12 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         mediaGeneration++
         commands.reset()
         mediaLoaded = false
-        videoTrackToRestore = NO_VIDEO_RESTORE
-        refreshAfterVideoRestore = false
+        mainHandler.removeCallbacks(dispatchSeek)
+        resumePositionMs = null
+        prerolling = false
+        selectedAudioId = null
+        selectedSubtitleId = null
+        restoreSubtitleOff = false
         mediaPlayer.setEventListener(null)
         mediaPlayer.stop()
         mediaPlayer.media = null
@@ -504,25 +591,24 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         activeMedia = prepared
         mediaLoaded = true
         chaptersRead = false
-        subtitlesHidden = false
-        hiddenSpuTrack = -1
+        applySubtitleLayout()
         listenForEvents()
         if (commands.playRequested) mediaPlayer.play()
     }
 
-    private fun prepareMedia(uri: Uri, subtitleUri: Uri?): PreparedMedia {
-        val result = PreparedMedia()
+    private fun prepareMedia(
+        uri: Uri,
+        subtitleUri: Uri?,
+        startPositionMs: Long,
+        audioLanguage: String?,
+    ): PreparedMedia {
+        val result = PreparedMedia(uri, audioLanguage)
         try {
-            result.media =
-                if (uri.scheme == "content") {
-                    val descriptor =
-                        context.contentResolver.openFileDescriptor(uri, "r")
-                            ?: throw FileNotFoundException("Video provider returned no descriptor")
-                    result.descriptor = descriptor
-                    Media(libVLC, descriptor.fileDescriptor)
-                } else Media(libVLC, uri)
-            // Prefer hardware on supported devices, retaining VLC's software fallback.
-            result.media?.setHWDecoderEnabled(true, false)
+            if (uri.scheme == "content") {
+                result.descriptor =
+                    context.contentResolver.openFileDescriptor(uri, "r")
+                        ?: throw FileNotFoundException("Video provider returned no descriptor")
+            }
             result.subtitleUri = subtitleUri?.let { subtitle ->
                 if (subtitle.scheme != "content") subtitle.toString()
                 else {
@@ -548,14 +634,34 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
                     }
                 }
             }
-            result.subtitleUri?.let {
-                // Register before input exists. MediaPlayer's String overload expects a
-                // filesystem path and would corrupt a file:// URI.
-                result.media?.addSlave(IMedia.Slave(IMedia.Slave.Type.Subtitle, 4, it))
-            }
+            result.media = createMedia(result, startPositionMs)
             return result
         } catch (error: Exception) {
             result.close()
+            throw error
+        }
+    }
+
+    private fun createMedia(prepared: PreparedMedia, positionMs: Long): Media {
+        val descriptor = prepared.descriptor
+        val media =
+            if (descriptor != null) Media(libVLC, descriptor.fileDescriptor)
+            else Media(libVLC, prepared.uri)
+        try {
+            media.setHWDecoderEnabled(true, false)
+            // Local SAF files do not need the default one-second decoder lead. Less queued
+            // audio means less silence when VLC discards the old-rate samples at a rate change.
+            media.addOption(":file-caching=300")
+            if (positionMs > 0) {
+                media.addOption(String.format(Locale.US, ":start-time=%.3f", positionMs / 1000.0))
+            }
+            prepared.audioLanguage?.let { media.addOption(":audio-language=$it") }
+            prepared.subtitleUri?.let {
+                media.addSlave(IMedia.Slave(IMedia.Slave.Type.Subtitle, 4, it))
+            }
+            return media
+        } catch (error: Exception) {
+            media.release()
             throw error
         }
     }
@@ -578,11 +684,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         }
     }
 
-    private companion object {
-        const val NO_VIDEO_RESTORE = -2
-    }
-
-    private class PreparedMedia : AutoCloseable {
+    private class PreparedMedia(val uri: Uri, val audioLanguage: String?) : AutoCloseable {
         var media: Media? = null
         var descriptor: ParcelFileDescriptor? = null
         var subtitleFile: File? = null

@@ -14,6 +14,7 @@ import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.Season
 import com.singam.lionlibrary.domain.model.WatchProgress
+import com.singam.lionlibrary.domain.model.WatchProgressPolicy
 
 fun TvDetailsDto.inferMediaType(): MediaType {
     val isAnimation = genres?.any { it.id == 16 } == true
@@ -38,7 +39,7 @@ fun MediaEntity.toMediaItem(): MediaItem =
         overview = overview,
         posterPath = posterPath,
         backdropPath = backdropPath,
-        genres = genres,
+        genres = storedGenresForDisplay(genres, mediaType),
         rating = rating,
         year = year,
         mediaType = MediaType.valueOf(mediaType),
@@ -174,7 +175,13 @@ fun JumpBackInEntity.toJumpBackInItem(): JumpBackInItem =
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,
         thumbnailPath = thumbnailPath,
-        progress = progress,
+        progress =
+            WatchProgressPolicy.thumbnailFraction(
+                lastPositionMs,
+                durationMs,
+                progress,
+                episodeRuntime.takeIf { episodeEndNumber == null },
+            ),
         filePath = filePath,
         lastWatched = lastWatched,
         durationMs = durationMs,
@@ -186,12 +193,34 @@ fun MovieDetailsDto.libraryGenres(): List<String> {
     val isJapanese = originCountry?.contains("JP") == true || originalLanguage == "ja"
     val isAnime = isAnimation && isJapanese
 
-    val finalGenres = genres?.map { it.name }?.toMutableList() ?: mutableListOf()
-    if (isAnime && !finalGenres.contains("Anime")) {
-        finalGenres.add("Anime")
-    }
+    return animeAwareGenres(genres?.map { it.name }.orEmpty(), isAnime)
+}
 
-    return finalGenres
+private const val ANIME_GENRE = "Anime"
+private const val ANIMATION_GENRE = "Animation"
+
+/**
+ * Anime keeps its other genres but swaps Animation for Anime, so anime never lands on the Animation
+ * shelf or filter. Western animation keeps Animation.
+ */
+internal fun animeAwareGenres(genres: List<String>, isAnime: Boolean): List<String> {
+    if (!isAnime) return genres
+    val kept = genres.filterNot { it.trim().equals(ANIMATION_GENRE, ignoreCase = true) }
+    return if (kept.any { it.trim().equals(ANIME_GENRE, ignoreCase = true) }) kept
+    else kept + ANIME_GENRE
+}
+
+/**
+ * Rows saved before anime dropped Animation still say "Animation,..."; they are corrected on read
+ * (an ANIME series, or a film carrying the Anime marker), so no migration or rescan is needed.
+ */
+internal fun storedGenresForDisplay(genres: String?, mediaType: String): String? {
+    if (genres.isNullOrBlank()) return genres
+    val list = genres.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    val isAnime =
+        mediaType == MediaType.ANIME.name || list.any { it.equals(ANIME_GENRE, ignoreCase = true) }
+    if (!isAnime || list.none { it.equals(ANIMATION_GENRE, ignoreCase = true) }) return genres
+    return animeAwareGenres(list, isAnime = true).joinToString(",")
 }
 
 fun MovieDetailsDto.toMediaEntity(
@@ -246,7 +275,11 @@ fun TvDetailsDto.toMediaEntity(
         overview = overview,
         posterPath = posterLocalPath,
         backdropPath = backdropLocalPath,
-        genres = genres?.joinToString(",") { it.name },
+        genres =
+            genres
+                ?.map { it.name }
+                ?.let { animeAwareGenres(it, isAnime = mediaType == MediaType.ANIME) }
+                ?.joinToString(","),
         rating = voteAverage,
         year = firstAirDate?.take(4)?.toIntOrNull(),
         mediaType = mediaType.name,

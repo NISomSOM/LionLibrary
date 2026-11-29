@@ -25,6 +25,7 @@ interface WatchProgressDao {
             e.seasonNumber, 
             e.episodeNumber, 
             e.episodeEndNumber,
+            e.runtime AS episodeRuntime,
             e.thumbnailPath,
             w.progress,
             w.completed,
@@ -51,6 +52,14 @@ interface WatchProgressDao {
 
     @Query("SELECT * FROM watch_progress WHERE mediaId = :mediaId AND episodeId = :episodeId")
     suspend fun getProgress(mediaId: Long, episodeId: Long): WatchProgressEntity?
+
+    @Query(
+        "SELECT * FROM watch_progress WHERE mediaId IN (:mediaIds) AND episodeId IN (:episodeIds) AND isHidden = 0"
+    )
+    suspend fun getVisibleEpisodeProgress(
+        mediaIds: List<Long>,
+        episodeIds: List<Long>,
+    ): List<WatchProgressEntity>
 
     @Query("SELECT * FROM watch_progress WHERE mediaId = :mediaId")
     fun getProgressForMedia(mediaId: Long): Flow<List<WatchProgressEntity>>

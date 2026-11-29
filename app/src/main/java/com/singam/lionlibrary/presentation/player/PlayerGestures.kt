@@ -15,6 +15,8 @@ import androidx.compose.ui.input.pointer.positionChange
 /** What the player does with a recognised gesture. Implemented by the player screen. */
 @Stable
 internal interface PlayerGestureHandler {
+    fun onPictureTapped() {}
+
     fun onTap()
 
     /** Double tap: the left/right thirds seek, the centre third pauses or resumes. */
@@ -36,6 +38,9 @@ internal interface PlayerGestureHandler {
     fun onLevelDrag(zone: GestureZone, deltaLevel: Float)
 
     fun onLevelDragEnd(zone: GestureZone)
+
+    /** A drag up in the centre third: pulls up the episodes sheet (shows only). */
+    fun onSwipeUp()
 }
 
 private sealed interface Start {
@@ -54,6 +59,7 @@ private sealed interface Start {
  *   centre (the second touch must itself be a tap: a swipe right after a tap still seeks);
  * - holding still plays at 2x until release (never while moving or locked);
  * - a horizontal drag seeks; a clearly vertical drag changes brightness (left) or volume (right);
+ *   in the centre third, a drag up pulls up the episodes sheet;
  * - drags that start inside system edges/bars ([exclusion]) are left to the system.
  *
  * When [locked], only taps are recognised (they reveal the unlock button).
@@ -75,6 +81,7 @@ internal fun Modifier.playerGestures(
                 follow(down, start, exclusion(), handler)
                 return@awaitEachGesture
             }
+            handler.onPictureTapped()
             // Every third waits briefly for a second tap: the sides seek, the centre
             // pauses/resumes. A lone tap then toggles the controls.
             val second =
@@ -140,7 +147,21 @@ private suspend fun AwaitPointerEventScope.follow(
                         handler.onSeekDragEnd()
                     }
                 }
-                zone == GestureZone.CENTER -> trackUntilUp(down.id) {}
+                zone == GestureZone.CENTER -> {
+                    var pulledUp = false
+                    trackUntilUp(down.id) { position ->
+                        if (
+                            !pulledUp &&
+                                PlayerGestureMath.isEpisodesSwipe(
+                                    position.y - down.position.y,
+                                    height,
+                                )
+                        ) {
+                            pulledUp = true
+                            handler.onSwipeUp()
+                        }
+                    }
+                }
                 else -> {
                     var last = start.origin.y
                     try {

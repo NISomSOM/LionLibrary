@@ -146,8 +146,42 @@ class PlayerCollaboratorsTest {
         assertThat(defaults.subtitleChosen(null, null)?.subtitlesOff).isEqualTo(true)
     }
 
+    @Test
+    fun `engine's own fitting audio pick is kept without switching tracks`() {
+        val defaults = PlayerTrackDefaults().apply { reset(null) }
+        val engine = TracksEngine().apply { audio = "en" }
+
+        defaults.apply(engine, MediaType.TV_SHOW)
+
+        // Re-selecting the playing track would restart the audio output.
+        assertThat(engine.audioSelections).isEqualTo(0)
+        assertThat(engine.audio).isEqualTo("en")
+    }
+
+    @Test
+    fun `wrong-language engine pick is switched to the preferred one`() {
+        val defaults = PlayerTrackDefaults().apply { reset(null) }
+        val engine = TracksEngine().apply { audio = "en" }
+
+        defaults.apply(engine, MediaType.ANIME)
+
+        assertThat(engine.audio).isEqualTo("ja")
+        assertThat(engine.audioSelections).isEqualTo(1)
+    }
+
+    @Test
+    fun `preferred audio language comes from the remembered track, else the media type`() {
+        val defaults = PlayerTrackDefaults()
+        defaults.reset(null)
+        assertThat(defaults.preferredAudioLanguage(MediaType.ANIME)).isEqualTo("ja")
+        assertThat(defaults.preferredAudioLanguage(MediaType.MOVIE)).isEqualTo("en")
+        defaults.reset(TrackPreference(audio = SavedTrack(language = "de", label = "German")))
+        assertThat(defaults.preferredAudioLanguage(MediaType.ANIME)).isEqualTo("de")
+    }
+
     private class TracksEngine : LionPlayerEngine {
         var audio: String? = null
+        var audioSelections = 0
         var subtitle: String? = null
         override val state = MutableStateFlow(EngineState())
         override val engineType = EngineType.EXOPLAYER
@@ -156,8 +190,8 @@ class PlayerCollaboratorsTest {
 
         override fun getAudioTracks() =
             listOf(
-                EngineTrackInfo("ja", "Japanese", false, language = "ja"),
-                EngineTrackInfo("en", "English", false, language = "en"),
+                EngineTrackInfo("ja", "Japanese", audio == "ja", language = "ja"),
+                EngineTrackInfo("en", "English", audio == "en", language = "en"),
             )
 
         override fun getSubtitleTracks() =
@@ -165,13 +199,14 @@ class PlayerCollaboratorsTest {
 
         override fun selectAudioTrack(id: String) {
             audio = id
+            audioSelections++
         }
 
         override fun selectSubtitleTrack(id: String?) {
             subtitle = id ?: "<off>"
         }
 
-        override suspend fun setMedia(uri: Uri, subtitleUri: Uri?) {}
+        override suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long) {}
 
         override fun play() {}
 

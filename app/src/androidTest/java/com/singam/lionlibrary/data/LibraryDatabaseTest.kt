@@ -100,6 +100,12 @@ class LibraryDatabaseTest {
             val resumed = history.getJumpBackInItems().first().single()
             assertEquals(3_600_000L, resumed.durationMs)
             assertEquals(600_000L, resumed.positionMs)
+            // Rewatching episode 20 makes its completion newer than episode 21's saved position.
+            db.watchProgressDao().upsert(WatchProgressEntity(3, 20, 1f, 0, 1_000, 3, true))
+            val resumedAfterRewatch = history.getJumpBackInItems().first().single()
+            assertEquals(21L, resumedAfterRewatch.episodeId)
+            assertFalse(resumedAfterRewatch.isNextUp)
+            assertEquals(600_000L, resumedAfterRewatch.positionMs)
 
             assertEquals(listOf(1L), repo.browse(LibraryQuery(text = "%_")).first().map { it.id })
             assertEquals(

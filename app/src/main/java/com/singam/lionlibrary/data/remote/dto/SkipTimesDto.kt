@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
 data class TheIntroDbMediaDto(
     @SerialName("group_duration_ms") val groupDurationMs: Double? = null,
     val intro: List<TheIntroDbSegmentDto>? = null,
+    val recap: List<TheIntroDbSegmentDto>? = null,
     val credits: List<TheIntroDbSegmentDto>? = null,
 )
 
@@ -28,6 +29,7 @@ data class TheIntroDbSegmentDto(
 @Serializable
 data class SkipDbSegmentsDto(
     val intro: SkipDbSegmentDto? = null,
+    val recap: SkipDbSegmentDto? = null,
     val outro: SkipDbSegmentDto? = null,
 )
 
@@ -37,6 +39,8 @@ data class SkipDbSegmentDto(
     @SerialName("end_ms") val endMs: Double? = null,
     val match: String? = null,
     val adjusted: Boolean? = null,
+    /** How far the requested duration is from SkipDB's reference release, in ms. */
+    @SerialName("offset_ms") val offsetMs: Double? = null,
     val confidence: Double? = null,
 )
 

@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+val tmdbApiKey = providers.environmentVariable("LIONLIBRARY_TMDB_API_KEY")
+    .map(String::trim)
+    .filter(String::isNotEmpty)
+    .orElse(providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.map { contents ->
+        val properties = Properties().apply { load(contents.removePrefix("\uFEFF").reader()) }
+        properties.getProperty("LIONLIBRARY_TMDB_API_KEY", "").trim()
+    })
+    .getOrElse("")
+require(tmdbApiKey.isEmpty() || tmdbApiKey.matches(Regex("[0-9a-fA-F]{32}"))) {
+    "LIONLIBRARY_TMDB_API_KEY must be a TMDB v3 API key (32 hexadecimal characters)."
 }
 
 android {
@@ -16,6 +30,7 @@ android {
         versionCode = 3
         versionName = "2.1.0"
 
+        buildConfigField("String", "TMDB_API_KEY", "\"\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -34,6 +49,7 @@ android {
     }
     buildTypes {
         release {
+            buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
             if (canSignRelease) signingConfig = signingConfigs.getByName("publicRelease")
             isMinifyEnabled = true
             isShrinkResources = true

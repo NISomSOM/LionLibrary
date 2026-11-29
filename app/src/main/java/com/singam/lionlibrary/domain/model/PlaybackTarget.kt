@@ -32,12 +32,14 @@ data class PlaybackSnapshot(
     val durationMs: Long,
     val ended: Boolean = false,
     val recordedAt: Long,
+    val reachedCredits: Boolean = false,
 ) {
     fun toProgress(): WatchProgress {
         val duration = durationMs.coerceAtLeast(0)
         val position =
             positionMs.coerceAtLeast(0).let { if (duration > 0) it.coerceAtMost(duration) else it }
-        val complete = ended || (duration > 0 && position.toDouble() / duration >= 0.95)
+        val complete =
+            ended || reachedCredits || (duration > 0 && position.toDouble() / duration >= 0.95)
         val ratio =
             if (complete) 1f
             else if (duration > 0) (position.toDouble() / duration).toFloat().coerceIn(0f, 1f)

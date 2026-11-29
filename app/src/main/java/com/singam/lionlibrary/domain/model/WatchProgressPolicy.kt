@@ -2,6 +2,24 @@ package com.singam.lionlibrary.domain.model
 
 /** Pure watch-history rules shared by screens, so each decision has one tested definition. */
 object WatchProgressPolicy {
+    /** For display only. An episode's listed runtime can fill in missing saved duration. */
+    fun thumbnailFraction(
+        positionMs: Long,
+        durationMs: Long,
+        storedFraction: Float?,
+        runtimeMinutes: Int? = null,
+    ): Float? {
+        if (positionMs > 0 && durationMs > 0)
+            return (positionMs.toDouble() / durationMs).toFloat().coerceIn(0f, 1f)
+        storedFraction
+            ?.takeIf { it.isFinite() && it > 0f }
+            ?.let {
+                return it.coerceAtMost(1f)
+            }
+        if (positionMs <= 0 || runtimeMinutes == null || runtimeMinutes <= 0) return null
+        return (positionMs.toDouble() / (runtimeMinutes * 60_000L)).toFloat().coerceIn(0f, 1f)
+    }
+
     /**
      * The episode a show's primary action should open. Regular seasons are preferred; specials are
      * used only when a show has nothing else. Within that pool: the most recently watched

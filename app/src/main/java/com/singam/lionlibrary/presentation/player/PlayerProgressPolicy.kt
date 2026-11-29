@@ -21,17 +21,19 @@ internal object PlayerProgressPolicy {
         lastDurationMs: Long,
         completed: Boolean,
         nowMs: Long,
+        reachedCredits: Boolean = false,
     ): PlaybackSnapshot? {
         val current = target ?: return null
         val position = (enginePositionMs ?: lastPositionMs).coerceAtLeast(0)
-        if (position == 0L && !completed) return null
+        if (position == 0L && !completed && !reachedCredits) return null
         return PlaybackSnapshot(
             current.mediaId,
             current.episodeId,
             position,
-            engineDurationMs ?: lastDurationMs,
+            engineDurationMs?.takeIf { it > 0 } ?: lastDurationMs,
             completed,
             nowMs,
+            reachedCredits,
         )
     }
 
@@ -46,6 +48,17 @@ internal object PlayerProgressPolicy {
         ended: Boolean,
         transitioning: Boolean,
     ): SkipSegmentType? =
+        skipSegment(segments, positionMs, durationMs, seekable, ended, transitioning)?.type
+
+    /** The segment behind [skipButton]. */
+    fun skipSegment(
+        segments: List<SkipSegment>,
+        positionMs: Long,
+        durationMs: Long,
+        seekable: Boolean,
+        ended: Boolean,
+        transitioning: Boolean,
+    ): SkipSegment? =
         if (!seekable || ended || transitioning) null
-        else SkipSegmentPolicy.active(segments, positionMs, durationMs)?.type
+        else SkipSegmentPolicy.active(segments, positionMs, durationMs)
 }

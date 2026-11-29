@@ -1,6 +1,7 @@
 *.iml
 .gradle
 /local.properties
+/.env
 /.idea/
 /.vscode/
 .DS_Store
@@ -19,3 +20,13 @@ release/
 *.keystore
 .kotlin/
 google-services.json
+
+# Private documentation and local tooling
+AGENTS.md
+CLAUDE.md
+/DESIGN.md
+.impeccable/
+.artifacts/
+debug.log
+/docs/*
+!/docs/PRIVACY.md

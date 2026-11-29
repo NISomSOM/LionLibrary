@@ -93,7 +93,8 @@ class SkipTimesHttpTest {
             .isEqualTo(
                 OperationResult.Success(
                     listOf(
-                        SkipSegment(SkipSegmentType.INTRO, 0, 61_000, SkipSource.THEINTRODB, 0.8)
+                        SkipSegment(SkipSegmentType.RECAP, 0, 20_000, SkipSource.THEINTRODB, 0.9),
+                        SkipSegment(SkipSegmentType.INTRO, 0, 61_000, SkipSource.THEINTRODB, 0.8),
                     )
                 )
             )
@@ -200,7 +201,8 @@ class SkipTimesHttpTest {
         respond(
             body =
                 """{"imdb_id":"tt0903747","season":1,"episode":1,"segments":{"intro":null,
-                "recap":{"start_ms":0,"end_ms":30000,"match":"exact","adjusted":false,"confidence":1},
+                "recap":{"start_ms":0,"end_ms":30000,"match":"exact","adjusted":false,"offset_ms":0,
+                "confidence":1},
                 "outro":{"start_ms":3500000,"end_ms":3599000,"adjusted":false,"offset_ms":0,
                 "match":"exact","confidence":0.7},"preview":null},"intro_length_estimate_ms":40000}"""
         )
@@ -216,13 +218,14 @@ class SkipTimesHttpTest {
             .isEqualTo(
                 OperationResult.Success(
                     listOf(
+                        SkipSegment(SkipSegmentType.RECAP, 0, 30_000, SkipSource.SKIPDB, 1.0),
                         SkipSegment(
                             SkipSegmentType.CREDITS,
                             3_500_000,
                             3_599_000,
                             SkipSource.SKIPDB,
                             0.7,
-                        )
+                        ),
                     )
                 )
             )
@@ -278,13 +281,11 @@ class SkipTimesHttpTest {
         override val forceExternalPlayer: Flow<Boolean> = flowOf(false)
         override val onlineSkipTimes: Flow<Boolean> = flowOf(true)
 
-        override suspend fun setKeyVerified(verified: Boolean) {}
-
         override suspend fun setSetupDismissed(dismissed: Boolean) {}
 
         override suspend fun setScanSummary(summary: ScanSummary) {}
 
-        override suspend fun setTmdbApiKey(key: String) {}
+        override suspend fun setTmdbApiKey(key: String, verified: Boolean) {}
 
         override suspend fun setMoviesFolderUri(uri: String) {}
 

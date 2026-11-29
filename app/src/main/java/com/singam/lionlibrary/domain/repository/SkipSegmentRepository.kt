@@ -2,6 +2,7 @@ package com.singam.lionlibrary.domain.repository
 
 import com.singam.lionlibrary.domain.model.DataError
 import com.singam.lionlibrary.domain.model.OperationResult
+import com.singam.lionlibrary.domain.model.PlaybackChapter
 import com.singam.lionlibrary.domain.model.SkipLookupKey
 import com.singam.lionlibrary.domain.model.SkipSegment
 import com.singam.lionlibrary.domain.model.SkipSegmentType
@@ -16,5 +17,6 @@ interface SkipSegmentRepository {
         key: SkipLookupKey,
         durationMs: Long,
         types: Set<SkipSegmentType>,
+        chapters: () -> List<PlaybackChapter> = { emptyList() },
     ): OperationResult<List<SkipSegment>, DataError>
 }

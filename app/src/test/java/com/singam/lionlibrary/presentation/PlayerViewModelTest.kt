@@ -11,6 +11,7 @@ import com.singam.lionlibrary.domain.repository.*
 import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.presentation.player.PlayerAction
 import com.singam.lionlibrary.presentation.player.PlayerEvent
+import com.singam.lionlibrary.presentation.player.PlayerPanel
 import com.singam.lionlibrary.presentation.player.PlayerViewModel
 import com.singam.lionlibrary.presentation.player.engine.*
 import com.singam.lionlibrary.testing.FakeSettingsRepository
@@ -36,8 +37,8 @@ import org.robolectric.annotation.Config
  * paused or failed; a speed picked during the hold being lost or applied too early; release without
  * hold; position ticks leaking into the main state; chapters not reaching the seek bar; anime
  * defaults; a manual subtitle choice not remembered; completion not saved before auto-next; and an
- * untouched file creating history on exit; the player staying open after a
- * movie or a show's final episode.
+ * untouched file creating history on exit; the player staying open after a movie or a show's final
+ * episode.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -76,6 +77,7 @@ class PlayerViewModelTest {
     private fun TestScope.start(
         type: MediaType = MediaType.TV_SHOW,
         settings: FakeSettingsRepository = FakeSettingsRepository(),
+        onlineSegments: List<SkipSegment> = emptyList(),
     ): EngineFake {
         vm =
             PlayerViewModel(
@@ -84,7 +86,7 @@ class PlayerViewModelTest {
                 object : LaunchPlayerUseCase {
                     override fun invoke(fileUri: Uri, positionMs: Long) = Intent()
                 },
-                settings.apply { onlineSkipTimes.value = false },
+                settings.apply { onlineSkipTimes.value = onlineSegments.isNotEmpty() },
                 factory,
                 object : PlaybackAudioFocus {
                     override fun request(onLoss: () -> Unit) = true
@@ -97,8 +99,9 @@ class PlayerViewModelTest {
                         key: SkipLookupKey,
                         durationMs: Long,
                         types: Set<SkipSegmentType>,
+                        chapters: () -> List<PlaybackChapter>,
                     ): OperationResult<List<SkipSegment>, DataError> =
-                        OperationResult.Success(emptyList())
+                        OperationResult.Success(onlineSegments)
                 },
             )
         runCurrent()
@@ -177,6 +180,143 @@ class PlayerViewModelTest {
         assertEquals(SkipSegmentType.INTRO, vm.state.value.skipButton)
     }
 
+    private fun TestScope.openingChapterAt(engine: EngineFake, positionMs: Long) {
+        engine.position = positionMs
+        engine.emit {
+            it.copy(
+                chapters =
+                    listOf(
+                        PlaybackChapter(0, 90_000, "Opening"),
+                        PlaybackChapter(90_000, null, "A"),
+                    ),
+                durationMs = 1_400_000,
+                isSeekable = true,
+                playbackState = EnginePlaybackState.READY,
+            )
+        }
+        advanceTimeBy(600)
+        runCurrent()
+    }
+
+    @Test
+    fun aLatePositionSampleDoesNotUndoASeekOrSaveAnUnconfirmedTarget() = playerTest {
+        val engine = start()
+        openingChapterAt(engine, 120_000)
+        engine.delaySeek = true
+        vm.onAction(PlayerAction.OnSeek(150_000))
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(150_000L, vm.positionMs.value)
+
+        vm.onAction(PlayerAction.Pause)
+        assertEquals(120_000L, repository.saved.last().positionMs)
+
+        engine.position = 149_990
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(150_000L, vm.positionMs.value)
+
+        engine.position = 150_100
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(150_100L, vm.positionMs.value)
+    }
+
+    @Test
+    fun theIntroSkipsItselfAfterFourSecondsOfPlayback() = playerTest {
+        val engine = start()
+        openingChapterAt(engine, 10_000)
+        assertEquals(SkipSegmentType.INTRO, vm.state.value.skipButton)
+        assertTrue(vm.state.value.skipCountdown?.isRunning == true)
+
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertEquals(10_000L, engine.position)
+
+        advanceTimeBy(1_200)
+        runCurrent()
+        assertEquals(90_000L, engine.position)
+        assertNull(vm.state.value.skipCountdown)
+    }
+
+    @Test
+    fun tappingThePictureBeforeExpiryKeepsTheManualSkipAvailable() = playerTest {
+        val engine = start()
+        openingChapterAt(engine, 10_000)
+        advanceTimeBy(3_200)
+        assertTrue(vm.state.value.skipCountdown?.isRunning == true)
+        vm.onAction(PlayerAction.OnPictureTapped)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(10_000L, engine.position)
+        assertNull(vm.state.value.skipCountdown)
+        assertEquals(SkipSegmentType.INTRO, vm.state.value.skipButton)
+
+        vm.onAction(PlayerAction.OnSkipSegment)
+        assertEquals(90_000L, engine.position)
+    }
+
+    @Test
+    fun theCountdownHoldsWhilePaused() = playerTest {
+        val engine = start()
+        openingChapterAt(engine, 10_000)
+        vm.onAction(PlayerAction.Pause)
+        runCurrent()
+        advanceTimeBy(10_000)
+        runCurrent()
+
+        assertEquals(10_000L, engine.position)
+        assertFalse(vm.state.value.skipCountdown?.isRunning ?: true)
+    }
+
+    // A seek while paused must neither skip early nor suppress the countdown on resume.
+    @Test
+    fun seekingIntoTheIntroStartsTheCountdownWhenPlaybackResumes() = playerTest {
+        val engine = start()
+        openingChapterAt(engine, 120_000)
+        vm.onAction(PlayerAction.Pause)
+        runCurrent()
+        vm.onAction(PlayerAction.OnSeek(20_000))
+        advanceTimeBy(6_000)
+        runCurrent()
+
+        assertEquals(20_000L, engine.position)
+        assertEquals(SkipSegmentType.INTRO, vm.state.value.skipButton)
+        assertFalse(vm.state.value.skipCountdown?.isRunning ?: true)
+
+        vm.onAction(PlayerAction.Play)
+        advanceTimeBy(4_200)
+        runCurrent()
+        assertEquals(90_000L, engine.position)
+        assertNull(vm.state.value.skipCountdown)
+    }
+
+    @Test
+    fun seekingIntoTerminalCreditsCountsDownAndAdvancesOnlyOnce() = playerTest {
+        val engine =
+            start(
+                onlineSegments =
+                    listOf(
+                        SkipSegment(
+                            SkipSegmentType.CREDITS,
+                            1_200_000,
+                            null,
+                            SkipSource.THEINTRODB,
+                            isApproximate = true,
+                        )
+                    )
+            )
+        engine.emit { it.copy(durationMs = 1_400_000, isSeekable = true) }
+        runCurrent()
+        vm.onAction(PlayerAction.OnSeek(1_220_000))
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals(12L, vm.state.value.episodeId)
+        assertEquals(2, factory.engines.size)
+        assertEquals(1, repository.saved.count { it.episodeId == 11L && it.ended })
+    }
+
     @Test
     fun chaptersReachTheState() = playerTest {
         val engine = start()
@@ -208,6 +348,81 @@ class PlayerViewModelTest {
         assertEquals("signs", engine.selectedSubtitle)
     }
 
+    // Approximate intros used to have no countdown; credits can start below the old
+    // percentage, and a later pause or rewind must not undo the completion already saved.
+    @Test
+    fun anApproximateIntroAlsoSkipsAfterFourSeconds() = playerTest {
+        val engine =
+            start(
+                onlineSegments =
+                    listOf(
+                        SkipSegment(
+                            SkipSegmentType.INTRO,
+                            5_000,
+                            50_000,
+                            SkipSource.THEINTRODB,
+                            isApproximate = true,
+                        )
+                    )
+            )
+        engine.position = 10_000
+        engine.emit { it.copy(durationMs = 120_000, isSeekable = true) }
+        advanceTimeBy(600)
+        runCurrent()
+        assertTrue(vm.state.value.skipCountdown?.isRunning == true)
+
+        advanceTimeBy(4_100)
+        runCurrent()
+        assertEquals(50_000L, engine.position)
+    }
+
+    @Test
+    fun enteringCreditsCompletesTheEpisodeBeforeTheCountdownCanAdvance() = playerTest {
+        val engine = start()
+        engine.emit {
+            it.copy(
+                chapters = listOf(PlaybackChapter(1_200_000, null, "Credits")),
+                durationMs = 1_400_000,
+                isSeekable = true,
+            )
+        }
+        engine.position = 1_199_000
+        advanceTimeBy(600)
+        runCurrent()
+        assertTrue(repository.saved.isEmpty())
+
+        engine.position = 1_200_000
+        advanceTimeBy(500)
+        runCurrent()
+        val completion = repository.saved.single()
+        assertTrue(completion.toProgress().completed)
+        assertFalse(completion.ended)
+        assertEquals(11L, vm.state.value.episodeId)
+        assertTrue(vm.state.value.isPlaying)
+
+        vm.onAction(PlayerAction.OnPictureTapped)
+        vm.onAction(PlayerAction.OnSeek(1_100_000))
+        advanceTimeBy(500)
+        runCurrent()
+        vm.onAction(PlayerAction.Pause)
+        assertTrue(repository.saved.last().toProgress().completed)
+        assertEquals(11L, vm.state.value.episodeId)
+    }
+
+    @Test
+    fun pausingWithAnUnavailableEngineDurationKeepsProgress() = playerTest {
+        val engine = start()
+        engine.emit { it.copy(durationMs = 120_000) }
+        runCurrent()
+        engine.position = 30_000
+        engine.emit { it.copy(durationMs = 0) }
+        runCurrent()
+        vm.onAction(PlayerAction.Pause)
+        val progress = repository.saved.single().toProgress()
+        assertEquals(120_000L, progress.durationMs)
+        assertEquals(.25f, progress.progress, 0f)
+    }
+
     @Test
     fun completionIsSavedBeforeTheNextEpisodeOpens() = playerTest {
         val engine = start()
@@ -237,6 +452,46 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun subtitlePositionIsClampedAndReachesTheEngine() = playerTest {
+        val engine = start()
+
+        repeat(40) { vm.onAction(PlayerAction.OnSubtitlePositionChange(1)) }
+        assertEquals(SubtitleLayout.MAX_POSITION, vm.state.value.subtitlePosition)
+        assertEquals(SubtitleLayout.MAX_POSITION, engine.lastSubtitlePosition)
+        repeat(40) { vm.onAction(PlayerAction.OnSubtitlePositionChange(-1)) }
+        assertEquals(SubtitleLayout.MIN_POSITION, engine.lastSubtitlePosition)
+    }
+
+    @Test
+    fun episodesSheetOpensOnThePlayingSeasonAndAPickPlaysThatEpisode() = playerTest {
+        start()
+
+        vm.onAction(PlayerAction.OnPanelChange(PlayerPanel.EPISODES))
+        assertEquals(PlayerPanel.EPISODES, vm.state.value.panel)
+        assertEquals(1, vm.state.value.episodesSeason)
+
+        vm.onAction(PlayerAction.OnEpisodeSelect(14))
+        runCurrent()
+
+        assertEquals(PlayerPanel.NONE, vm.state.value.panel)
+        assertEquals(14L, vm.state.value.episodeId)
+        assertEquals(2, factory.engines.size)
+        assertTrue(factory.engines.first().released)
+    }
+
+    @Test
+    fun pickingThePlayingEpisodeOnlyClosesTheSheet() = playerTest {
+        start()
+        vm.onAction(PlayerAction.OnPanelChange(PlayerPanel.EPISODES))
+
+        vm.onAction(PlayerAction.OnEpisodeSelect(11))
+        runCurrent()
+
+        assertEquals(PlayerPanel.NONE, vm.state.value.panel)
+        assertEquals(1, factory.engines.size)
+    }
+
+    @Test
     fun untouchedFileSavesNothingOnPause() = playerTest {
         start()
 
@@ -262,9 +517,12 @@ private class PlaybackFake : PlaybackRepository {
             "EXOPLAYER",
             season = 1,
             episode = 1,
+            tmdbId = 1,
         )
 
-    override suspend fun target(type: MediaType, id: Long) = first()
+    override suspend fun target(type: MediaType, id: Long) =
+        if (id == 11L) first()
+        else first().copy(episodeId = id, filePath = "content://fixture/$id", episode = id.toInt())
 
     override suspend fun adjacent(target: PlaybackTarget, next: Boolean) =
         if (next && hasNext && target.episodeId == 11L)
@@ -272,6 +530,11 @@ private class PlaybackFake : PlaybackRepository {
         else null
 
     override suspend fun progress(target: PlaybackTarget): WatchProgress? = null
+
+    override fun episodes(showId: Long) = kotlinx.coroutines.flow.flowOf(emptyList<Episode>())
+
+    override fun showProgress(showId: Long) =
+        kotlinx.coroutines.flow.flowOf(emptyList<WatchProgress>())
 
     override fun save(snapshot: PlaybackSnapshot): Deferred<OperationResult<Unit, DataError>> {
         saved += snapshot
@@ -290,9 +553,11 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
     private val mutable = MutableStateFlow(EngineState())
     override val state = mutable.asStateFlow()
     var position = 0L
+    var delaySeek = false
     var released = false
     var speed = 1f
     var speedChanges = 0
+    var lastSubtitlePosition = 0
     var selectedAudio: String? = null
     var selectedSubtitle: String? = null
     private var audio = emptyList<EngineTrackInfo>()
@@ -301,14 +566,15 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
     override val currentPositionMs
         get() = position
 
-    override val durationMs = 1_000L
+    override val durationMs
+        get() = state.value.durationMs
 
     fun emit(change: (EngineState) -> EngineState) {
         mutable.value = change(mutable.value)
     }
 
-    override suspend fun setMedia(uri: Uri, subtitleUri: Uri?) {
-        position = 0
+    override suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long) {
+        position = startPositionMs
         mutable.value = EngineState(playbackState = EnginePlaybackState.READY, durationMs = 1_000)
     }
 
@@ -325,7 +591,13 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
     }
 
     override fun seekTo(positionMs: Long) {
-        position = positionMs
+        if (!delaySeek) position = positionMs
+    }
+
+    override val supportsSubtitlePosition = true
+
+    override fun setSubtitlePosition(steps: Int) {
+        lastSubtitlePosition = steps
     }
 
     override fun setPlaybackSpeed(speed: Float) {

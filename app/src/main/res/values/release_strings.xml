@@ -39,6 +39,9 @@
     <string name="retry">Retry</string>
     <string name="cancel">Cancel</string>
     <string name="api_key">TMDB API key</string>
+    <string name="custom_tmdb_api_key">Your API key</string>
+    <string name="using_bundled_tmdb_key">Using the built-in key</string>
+    <string name="remove_custom_tmdb_key">Remove custom key</string>
     <string name="save_key">Save and check key</string>
     <string name="key_verified">Key verified</string>
     <string name="key_unverified">Key saved — verification needs a connection</string>
@@ -84,7 +87,7 @@
     <string name="ui_reset">Reset</string>
     <string name="ui_decrease">Decrease</string>
     <string name="ui_increase">Increase</string>
-    <string name="ui_style_engine_note">VLC can\'t resize subtitles during playback. Play this file with ExoPlayer to change the size.</string>
+    <string name="ui_style_engine_note">VLC can\'t resize or move subtitles during playback. Play this file with ExoPlayer to change them.</string>
     <string name="ui_no_tracks">No tracks found in this file.</string>
     <string name="ui_info_unknown">Not reported</string>
     <string name="ui_info_file">File</string>

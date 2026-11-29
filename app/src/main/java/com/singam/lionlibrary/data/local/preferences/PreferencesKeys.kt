@@ -20,5 +20,6 @@ object PreferencesKeys {
     val ONLINE_SKIP_TIMES = booleanPreferencesKey("online_skip_times")
     val POSTER_TRANSITIONS = booleanPreferencesKey("poster_transitions")
     val DETAILS_BLUR = booleanPreferencesKey("details_blur")
+    val MAX_PLAYER_BRIGHTNESS = booleanPreferencesKey("max_player_brightness")
     val SHOW_CHAPTERS = booleanPreferencesKey("show_chapters")
 }

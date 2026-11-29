@@ -10,6 +10,7 @@ import com.singam.lionlibrary.data.mapper.toJumpBackInItem
 import com.singam.lionlibrary.data.mapper.toWatchProgress
 import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.WatchProgress
+import com.singam.lionlibrary.domain.model.WatchProgressPolicy
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -29,15 +30,38 @@ class RoomWatchProgressRepository(
             val episodesByShow =
                 if (finishedShows.isEmpty()) emptyMap()
                 else episodeDao.getForShows(finishedShows.distinct()).groupBy { it.showId }
+            val nextByShow =
+                entities
+                    .filter { it.mediaId in episodesByShow }
+                    .associate { entity ->
+                        entity.mediaId to
+                            nextEpisodeAfter(
+                                episodesByShow[entity.mediaId].orEmpty(),
+                                entity.seasonNumber ?: 0,
+                                entity.episodeEndNumber ?: entity.episodeNumber ?: 0,
+                            )
+                    }
+            val candidateIds = nextByShow.values.mapNotNull { it?.id }
+            val candidateProgress =
+                if (candidateIds.isEmpty()) emptyMap()
+                else
+                    watchProgressDao
+                        .getVisibleEpisodeProgress(nextByShow.keys.toList(), candidateIds)
+                        .associateBy {
+                            it.episodeId
+                        }
             entities.mapNotNull { entity ->
                 if (entity.completed && entity.mediaType != "MOVIE") {
-                    val nextEp =
-                        nextEpisodeAfter(
-                            episodesByShow[entity.mediaId].orEmpty(),
-                            entity.seasonNumber ?: 0,
-                            entity.episodeEndNumber ?: entity.episodeNumber ?: 0,
-                        )
+                    val nextEp = nextByShow[entity.mediaId]
                     if (nextEp != null) {
+                        // The next episode can already have a resume point older than the latest
+                        // completion (for example after replaying an earlier episode).
+                        val resume =
+                            candidateProgress[nextEp.id]?.takeIf {
+                                it.mediaId == entity.mediaId &&
+                                    !it.completed &&
+                                    (it.lastPositionMs > 0 || it.progress > 0.01f)
+                            }
                         entity
                             .toJumpBackInItem()
                             .copy(
@@ -47,10 +71,20 @@ class RoomWatchProgressRepository(
                                 episodeNumber = nextEp.episodeNumber,
                                 thumbnailPath = nextEp.thumbnailPath,
                                 filePath = nextEp.filePath,
-                                progress = 0f,
-                                isNextUp = true,
-                                durationMs = 0L,
-                                positionMs = 0L,
+                                progress =
+                                    resume?.let {
+                                        WatchProgressPolicy.thumbnailFraction(
+                                            it.lastPositionMs,
+                                            it.durationMs,
+                                            it.progress,
+                                            nextEp.runtime.takeIf {
+                                                nextEp.episodeEndNumber == null
+                                            },
+                                        )
+                                    },
+                                isNextUp = resume == null,
+                                durationMs = resume?.durationMs ?: 0L,
+                                positionMs = resume?.lastPositionMs ?: 0L,
                             )
                     } else {
                         // Series done

@@ -119,6 +119,14 @@ internal object PlayerFormatting {
     }
 
     fun subtitleScale(scale: Float): String = "${(scale * 100).roundToInt()}%"
+
+    /** Subtitle height in steps from the default: "0", "+2", "−1". */
+    fun subtitlePosition(steps: Int): String =
+        when {
+            steps > 0 -> "+$steps"
+            steps < 0 -> "\u2212${-steps}"
+            else -> "0"
+        }
 }
 
 @Composable

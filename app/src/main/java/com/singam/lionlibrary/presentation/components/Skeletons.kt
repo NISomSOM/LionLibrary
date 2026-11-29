@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +30,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -120,16 +123,25 @@ private fun SkeletonPosterShelf(modifier: Modifier = Modifier) {
     Column(modifier.padding(bottom = LionLayout.SectionGap)) {
         SkeletonLine(140.dp, Modifier.padding(horizontal = LionLayout.Gutter))
         Spacer(Modifier.height(LionLayout.SpaceM))
+        // Like a real shelf, the posters run past the screen edge. Without the unbounded width the
+        // Row squeezed the last posters to zero width, and aspectRatio then fell back to the full
+        // remaining height: a large grey block drawn over the next column and the nav bar.
+        val posterWidth = LionLayout.posterCardWidth
         Row(
-            Modifier.padding(horizontal = LionLayout.Gutter),
+            Modifier.fillMaxWidth()
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .padding(horizontal = LionLayout.Gutter),
             horizontalArrangement = Arrangement.spacedBy(LionLayout.ItemGap),
         ) {
-            repeat(4) {
-                SkeletonBlock(Modifier.width(LionLayout.posterCardWidth).aspectRatio(2f / 3f))
+            repeat(SKELETON_SHELF_POSTERS) {
+                SkeletonBlock(Modifier.size(width = posterWidth, height = posterWidth * 1.5f))
             }
         }
     }
 }
+
+/** Enough placeholder posters to run past the edge of the widest screen. */
+private const val SKELETON_SHELF_POSTERS = 8
 
 /** Home while the library loads: hero block and two poster shelves. */
 @Composable

@@ -2,6 +2,7 @@ package com.singam.lionlibrary.presentation.player
 
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.core.net.toUri
 import androidx.lifecycle.*
@@ -43,8 +44,11 @@ data class PlayerState(
     val aspectMode: AspectMode = AspectMode.FIT,
     val subtitleDelayMs: Long = 0,
     val subtitleScale: Float = 1f,
+    /** Steps above (positive) or below (negative) the default subtitle height. */
+    val subtitlePosition: Int = 0,
     val supportsSubtitleDelay: Boolean = false,
     val supportsSubtitleScale: Boolean = false,
+    val supportsSubtitlePosition: Boolean = false,
     /** null shows every language; "" groups tracks without a language tag. */
     val subtitleLanguageFilter: String? = null,
     val info: PlayerInfoUi? = null,
@@ -52,12 +56,21 @@ data class PlayerState(
     val overview: String? = null,
     /** Skip button for the segment the position is inside; shown even while controls are hidden. */
     val skipButton: SkipSegmentType? = null,
+    /** The skip button's auto-skip countdown; null when it waits for a tap instead. */
+    val skipCountdown: SkipCountdown? = null,
     /** Chapters of the current file, drawn on the seek bar; empty when it has none. */
     val chapters: List<PlaybackChapter> = emptyList(),
     /** The Show chapters setting: off hides marks and names. Skip buttons still use [chapters]. */
     val showChapters: Boolean = true,
     /** Press-and-hold on the video is playing at 2x; release restores [playbackSpeed]. */
     val isHoldSpeedActive: Boolean = false,
+    /** The playing episode's id; 0 for a movie. */
+    val episodeId: Long = 0,
+    val season: Int? = null,
+    /** Every local episode of the show, for the swipe-up episodes sheet. */
+    val showEpisodes: PlayerShowEpisodes = PlayerShowEpisodes(),
+    /** Season tab open in the episodes sheet. */
+    val episodesSeason: Int? = null,
 ) {
     /** The paused "You're watching" card: subtitles and the skip button step aside for it. */
     val isPauseCardVisible: Boolean
@@ -71,12 +84,42 @@ data class PlayerState(
                 durationMs > 0
 }
 
+/**
+ * Auto-skip progress for the segment starting at [segmentStartMs]: [elapsedMs] of [totalMs] had
+ * passed when it last started or stopped counting. It counts only while [isRunning] (playing, with
+ * nothing covering the button); the button animates the rest itself.
+ */
+data class SkipCountdown(
+    val segmentStartMs: Long,
+    val elapsedMs: Long,
+    val isRunning: Boolean,
+    val totalMs: Long = AUTO_SKIP_DELAY_MS,
+)
+
+/** How long a skip button counts down before it skips by itself. */
+const val AUTO_SKIP_DELAY_MS = 4_000L
+private const val AUTO_SKIP_TICK_MS = 100L
+
 enum class PlayerPanel {
     NONE,
     SUBTITLES,
     AUDIO,
     SPEED,
     INFO,
+    /** Swipe-up row of the show's episodes; shows only. */
+    EPISODES,
+}
+
+/** The show's local episodes with their watch state, kept across episode changes. */
+data class PlayerShowEpisodes(
+    val showId: Long = 0,
+    val episodes: List<Episode> = emptyList(),
+    /** Fraction watched per episode id, 0..1. */
+    val progress: Map<Long, Float> = emptyMap(),
+    val watchedIds: Set<Long> = emptySet(),
+) {
+    val seasons: List<Int>
+        get() = episodes.map { it.seasonNumber }.distinct().sorted()
 }
 
 /** Snapshot for the info overlay, taken when it opens. */
@@ -89,6 +132,8 @@ data class PlayerInfoUi(
 )
 
 sealed interface PlayerAction {
+    data object Play : PlayerAction
+
     data object OnPlayPause : PlayerAction
 
     data object Pause : PlayerAction
@@ -137,12 +182,22 @@ sealed interface PlayerAction {
 
     data class OnSubtitleScaleChange(val delta: Float) : PlayerAction
 
+    /** +1 raises the subtitles one step, -1 lowers them. */
+    data class OnSubtitlePositionChange(val delta: Int) : PlayerAction
+
     data class OnSubtitleLanguageFilter(val language: String?) : PlayerAction
 
     data object OnSkipSegment : PlayerAction
 
+    data object OnPictureTapped : PlayerAction
+
     /** Finger held on the video (true) or released (false). Ignored while locked or failed. */
     data class OnHoldSpeedChange(val isHeld: Boolean) : PlayerAction
+
+    data class OnEpisodesSeasonSelect(val season: Int) : PlayerAction
+
+    /** An episode picked in the episodes sheet; the playing one just closes the sheet. */
+    data class OnEpisodeSelect(val episodeId: Long) : PlayerAction
 }
 
 sealed interface PlayerEvent {
@@ -174,6 +229,8 @@ class PlayerViewModel(
     val state = mutableState.asStateFlow()
 
     // Kept out of [state]: it ticks twice a second, and only the seek bar and time labels read it.
+    internal val maxBrightnessOnEntry = settings.maxPlayerBrightness
+
     private val mutablePosition = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = mutablePosition.asStateFlow()
     private val mutableEvents = Channel<PlayerEvent>(Channel.BUFFERED)
@@ -185,15 +242,25 @@ class PlayerViewModel(
     private var observer: Job? = null
     private var ticker: Job? = null
     private var scrubbing = false
+    private var pendingSeekMs: Long? = null
+    private var seekIssuedAt = 0L
+    private var confirmedPositionMs = 0L
     private val trackDefaults = PlayerTrackDefaults()
     private var trackRevision = -1L
     private var recovered = false
     private var ended = false
+    private var reachedCredits = false
     private var transitioning = false
     private var pausedByLifecycle = false
+    private var playRequested = false
     private val transition = Mutex()
     private val skipSession = SkipSegmentSession(skipSegments, viewModelScope)
+    private var countdownSegment: SkipSegment? = null
+    private var countdown: Job? = null
+    // Segments already skipped or explicitly dismissed keep only the manual button.
+    private val manualOnly = mutableSetOf<SkipSegment>()
     private var engineSeekable = false
+    private var episodesJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -246,15 +313,23 @@ class PlayerViewModel(
             observer?.cancelAndJoin()
             ticker?.cancelAndJoin()
             focus.abandon()
+            playRequested = false
             engine?.release()
             engine = null
             target = next
             ended = false
+            reachedCredits = false
             recovered = false
             trackRevision = -1L
             engineSeekable = false
+            scrubbing = false
+            pendingSeekMs = null
+            confirmedPositionMs = 0L
             skipSession.start(next.skipLookupKey())
+            cancelCountdown()
+            manualOnly.clear()
             trackDefaults.reset(trackPreferences.get(next.mediaId))
+            observeEpisodes(next)
             val preferred =
                 if (settings.forceLibVlc.first()) EngineType.LIBVLC
                 else
@@ -266,6 +341,12 @@ class PlayerViewModel(
             selected.setPlaybackSpeed(previous.playbackSpeed)
             selected.setAspectMode(previous.aspectMode)
             selected.setSubtitleScale(previous.subtitleScale)
+            val subtitlePosition =
+                SubtitleLayout.constrainPosition(preferred, previous.subtitlePosition)
+            selected.setSubtitlePosition(subtitlePosition)
+            selected.setPreferredAudioLanguage(
+                trackDefaults.preferredAudioLanguage(next.languageType())
+            )
             mutableState.value =
                 PlayerState(
                     title = next.title,
@@ -284,9 +365,16 @@ class PlayerViewModel(
                     playbackSpeed = previous.playbackSpeed,
                     aspectMode = previous.aspectMode,
                     subtitleScale = previous.subtitleScale,
+                    subtitlePosition = subtitlePosition,
                     showChapters = previous.showChapters,
                     supportsSubtitleDelay = selected.supportsSubtitleDelay,
                     supportsSubtitleScale = selected.supportsSubtitleScale,
+                    supportsSubtitlePosition = selected.supportsSubtitlePosition,
+                    episodeId = next.episodeId,
+                    season = next.season,
+                    showEpisodes =
+                        previous.showEpisodes.takeIf { it.showId == next.mediaId }
+                            ?: PlayerShowEpisodes(),
                 )
             mutablePosition.value = 0L
             if (next.episodeId != 0L) {
@@ -302,18 +390,19 @@ class PlayerViewModel(
                 return
             }
             val progress = repository.progress(next)
-            selected.setMedia(Uri.parse(path), next.subtitlePath?.let(Uri::parse))
-            if (progress != null && !progress.completed && progress.lastPositionMs > 0) {
-                selected.seekTo(progress.lastPositionMs)
-                mutablePosition.value = progress.lastPositionMs
-            }
+            // The engine opens the file at the resume point; no seek once playback has begun.
+            val resumeMs =
+                progress?.takeIf { !it.completed && it.lastPositionMs > 0 }?.lastPositionMs ?: 0L
+            confirmedPositionMs = resumeMs
+            mutablePosition.value = resumeMs
+            selected.setMedia(Uri.parse(path), next.subtitlePath?.let(Uri::parse), resumeMs)
             observe(selected)
             ticker = viewModelScope.launch {
                 var ticks = 0
                 while (isActive) {
                     delay(500)
                     if (!scrubbing) {
-                        mutablePosition.value = selected.currentPositionMs.coerceAtLeast(0)
+                        mutablePosition.value = confirmedPosition(selected)
                         refreshSkipButton()
                     }
                     if (state.value.isPlaying && ++ticks % 16 == 0)
@@ -331,6 +420,7 @@ class PlayerViewModel(
             selected.state.collect { value ->
                 // Completion is captured before exposing ENDED to lifecycle/UI observers.
                 val newlyEnded = value.playbackState == EnginePlaybackState.ENDED && !ended
+                if (newlyEnded || value.error != null) playRequested = false
                 val completion =
                     if (newlyEnded) {
                         ended = true
@@ -340,7 +430,7 @@ class PlayerViewModel(
                     it.copy(
                         isPlaying = value.isPlaying,
                         playbackState = value.playbackState,
-                        durationMs = value.durationMs.coerceAtLeast(0),
+                        durationMs = value.durationMs.takeIf { it > 0 } ?: it.durationMs,
                         chapters = value.chapters,
                     )
                 }
@@ -367,8 +457,8 @@ class PlayerViewModel(
                             selected.setMedia(
                                 Uri.parse(it),
                                 current.subtitlePath?.let(Uri::parse),
+                                position,
                             )
-                            selected.seekTo(position)
                             play()
                         }
                         mutableEvents.send(
@@ -419,8 +509,8 @@ class PlayerViewModel(
 
     private fun refreshSkipButton() {
         val current = state.value
-        val type =
-            PlayerProgressPolicy.skipButton(
+        val segment =
+            PlayerProgressPolicy.skipSegment(
                 skipSession.segments.value,
                 mutablePosition.value,
                 current.durationMs,
@@ -428,10 +518,90 @@ class PlayerViewModel(
                 ended,
                 transitioning,
             )
-        if (type != current.skipButton) mutableState.update { it.copy(skipButton = type) }
+        if (segment?.type != current.skipButton)
+            mutableState.update { it.copy(skipButton = segment?.type) }
+        refreshCountdown(segment)
+        if (
+            current.isPlaying &&
+                current.playbackState == EnginePlaybackState.READY &&
+                !ended &&
+                !transitioning &&
+                !scrubbing &&
+                pendingSeekMs == null &&
+                skipSession.segments.value.any {
+                    it.type == SkipSegmentType.CREDITS && confirmedPositionMs >= it.startMs
+                }
+        )
+            markCreditsReached()
     }
 
-    private fun skipSegment() {
+    private fun markCreditsReached() {
+        val current = target ?: return
+        if (current.episodeId == 0L || reachedCredits) return
+        reachedCredits = true
+        save()?.let { result -> viewModelScope.launch { checkSave(result.await()) } }
+    }
+
+    /** Each offered segment can skip itself once after [AUTO_SKIP_DELAY_MS] of playback. */
+    private fun refreshCountdown(segment: SkipSegment?) {
+        val eligible = segment?.takeIf { candidate ->
+            manualOnly.none { previous ->
+                previous.type == candidate.type &&
+                    previous.startMs < (candidate.endMs ?: Long.MAX_VALUE) &&
+                    candidate.startMs < (previous.endMs ?: Long.MAX_VALUE)
+            }
+        }
+        if (eligible == countdownSegment) return
+        cancelCountdown()
+        eligible ?: return
+        countdownSegment = eligible
+        countdown = viewModelScope.launch {
+            var elapsed = 0L
+            var running: Boolean? = null
+            while (elapsed < AUTO_SKIP_DELAY_MS) {
+                val counting = canCountDown()
+                if (counting != running) {
+                    running = counting
+                    mutableState.update {
+                        it.copy(skipCountdown = SkipCountdown(eligible.startMs, elapsed, counting))
+                    }
+                }
+                delay(AUTO_SKIP_TICK_MS)
+                if (counting && canCountDown()) elapsed += AUTO_SKIP_TICK_MS
+            }
+            // The offered segment can change while a seek or a provider update is in flight.
+            if (countdownSegment == eligible && canCountDown()) skipSegment(eligible)
+            if (countdownSegment == eligible) cancelCountdown()
+        }
+    }
+
+    // Only while the viewer can see the button count: playing, unlocked, nothing on top of it.
+    private fun canCountDown(): Boolean {
+        val current = state.value
+        return current.isPlaying &&
+            current.playbackState == EnginePlaybackState.READY &&
+            pendingSeekMs == null &&
+            !scrubbing &&
+            !current.isLocked &&
+            current.panel == PlayerPanel.NONE &&
+            current.failure == null &&
+            !current.isPauseCardVisible
+    }
+
+    private fun cancelCountdown() {
+        countdown?.cancel()
+        countdown = null
+        countdownSegment = null
+        if (state.value.skipCountdown != null) mutableState.update { it.copy(skipCountdown = null) }
+    }
+
+    private fun userSeek(position: Long) {
+        // Give the viewer a fresh countdown once playback resumes at the new position.
+        cancelCountdown()
+        seek(position)
+    }
+
+    private fun skipSegment(expected: SkipSegment? = null) {
         val current = state.value
         if (!engineSeekable || ended || transitioning) return
         val segment =
@@ -440,6 +610,12 @@ class PlayerViewModel(
                 mutablePosition.value,
                 current.durationMs,
             ) ?: return
+        if (expected != null && expected != segment) {
+            cancelCountdown()
+            return
+        }
+        manualOnly += segment
+        cancelCountdown()
         val end = segment.endMs
         if (end == null || SkipSegmentPolicy.isTerminal(segment, current.durationMs)) {
             // Finishing the file is not a seek to its end: complete it exactly like ENDED. A paused
@@ -449,27 +625,69 @@ class PlayerViewModel(
             refreshSkipButton()
             advanceAfterCompletion(save(true))
         } else {
+            if (segment.type == SkipSegmentType.CREDITS) markCreditsReached()
             seek(end)
         }
     }
 
     private fun play() {
-        if (focus.request { onAction(PlayerAction.Pause) }) engine?.play()
+        val selected = engine ?: return
+        if (!playRequested) playRequested = focus.request { onAction(PlayerAction.Pause) }
+        if (playRequested) selected.play()
+    }
+
+    private fun requestPlay() {
+        if (transitioning || state.value.failure != null) return
+        if (ended) {
+            onAction(PlayerAction.Retry)
+        } else {
+            pausedByLifecycle = false
+            play()
+        }
     }
 
     private fun pause() {
         pausedByLifecycle = true
+        playRequested = false
         engine?.pause()
+        setHoldSpeed(false)
         focus.abandon()
         save()
     }
 
     private fun applyDefaults() {
         val selected = engine ?: return
-        trackDefaults.apply(
-            selected,
-            if (target?.preferJapaneseAudio == true) MediaType.ANIME else target?.type ?: mediaType,
-        )
+        trackDefaults.apply(selected, target?.languageType() ?: mediaType)
+    }
+
+    /** Language rules for the file: anime (including anime films) prefers Japanese audio. */
+    private fun PlaybackTarget.languageType(): MediaType =
+        if (preferJapaneseAudio) MediaType.ANIME else type
+
+    /** Keeps the show's episodes and their progress current for the episodes sheet. */
+    private fun observeEpisodes(next: PlaybackTarget) {
+        if (next.episodeId == 0L) {
+            episodesJob?.cancel()
+            episodesJob = null
+            return
+        }
+        if (episodesJob?.isActive == true && state.value.showEpisodes.showId == next.mediaId) return
+        episodesJob?.cancel()
+        val showId = next.mediaId
+        episodesJob = viewModelScope.launch {
+            combine(repository.episodes(showId), repository.showProgress(showId)) {
+                    episodes,
+                    progress ->
+                    PlayerShowEpisodes(
+                        showId = showId,
+                        episodes = episodes,
+                        progress = progress.associate { it.episodeId to it.progress },
+                        watchedIds = progress.filter { it.completed }.map { it.episodeId }.toSet(),
+                    )
+                }
+                .catch { emit(PlayerShowEpisodes(showId = showId)) }
+                .collect { episodes -> mutableState.update { it.copy(showEpisodes = episodes) } }
+        }
     }
 
     private fun refreshTracks() {
@@ -483,21 +701,15 @@ class PlayerViewModel(
 
     fun onAction(action: PlayerAction) {
         when (action) {
+            PlayerAction.Play -> requestPlay()
             PlayerAction.OnPlayPause -> {
-                if (ended) {
-                    onAction(PlayerAction.Retry)
-                } else if (state.value.isPlaying) {
-                    pause()
-                } else {
-                    pausedByLifecycle = false
-                    play()
-                }
+                if (playRequested && !ended) pause() else requestPlay()
             }
             PlayerAction.Pause -> pause()
             is PlayerAction.OnHostVisibilityChanged -> engine?.setHostVisible(action.isVisible)
-            is PlayerAction.OnSeek -> seek(action.positionMs)
-            PlayerAction.OnSeekForward -> seek(mutablePosition.value + 10_000)
-            PlayerAction.OnSeekBackward -> seek(mutablePosition.value - 10_000)
+            is PlayerAction.OnSeek -> userSeek(action.positionMs)
+            PlayerAction.OnSeekForward -> userSeek(mutablePosition.value + 10_000)
+            PlayerAction.OnSeekBackward -> userSeek(mutablePosition.value - 10_000)
             is PlayerAction.OnScrub -> {
                 scrubbing = true
                 mutablePosition.value = action.positionMs.coerceAtLeast(0)
@@ -505,7 +717,7 @@ class PlayerViewModel(
             }
             PlayerAction.OnScrubEnd -> {
                 scrubbing = false
-                seek(mutablePosition.value)
+                userSeek(mutablePosition.value)
             }
             is PlayerAction.OnControlsVisibilityChanged ->
                 mutableState.update { it.copy(showControls = action.isVisible) }
@@ -544,7 +756,8 @@ class PlayerViewModel(
             is PlayerAction.OnPanelChange -> openPanel(action.panel)
             is PlayerAction.OnSpeedSelect -> {
                 val speed = action.speed.coerceIn(MIN_SPEED, MAX_SPEED)
-                if (!state.value.isHoldSpeedActive) engine?.setPlaybackSpeed(speed)
+                if (!state.value.isHoldSpeedActive && speed != state.value.playbackSpeed)
+                    engine?.setPlaybackSpeed(speed)
                 mutableState.update { it.copy(playbackSpeed = speed) }
             }
             is PlayerAction.OnHoldSpeedChange -> setHoldSpeed(action.isHeld)
@@ -564,9 +777,28 @@ class PlayerViewModel(
                 engine?.setSubtitleScale(bounded)
                 mutableState.update { it.copy(subtitleScale = bounded) }
             }
+            is PlayerAction.OnSubtitlePositionChange -> {
+                val current = state.value
+                val position =
+                    SubtitleLayout.constrainPosition(
+                        current.engineType,
+                        current.subtitlePosition + action.delta,
+                    )
+                engine?.setSubtitlePosition(position)
+                mutableState.update { it.copy(subtitlePosition = position) }
+            }
+            is PlayerAction.OnEpisodesSeasonSelect ->
+                mutableState.update { it.copy(episodesSeason = action.season) }
+            is PlayerAction.OnEpisodeSelect -> selectEpisode(action.episodeId)
             is PlayerAction.OnSubtitleLanguageFilter ->
                 mutableState.update { it.copy(subtitleLanguageFilter = action.language) }
             PlayerAction.OnSkipSegment -> skipSegment()
+            PlayerAction.OnPictureTapped -> {
+                if (state.value.skipCountdown?.isRunning == true) {
+                    countdownSegment?.let { manualOnly += it }
+                    cancelCountdown()
+                }
+            }
             PlayerAction.Retry -> {
                 if (!transitioning) {
                     transitioning = true
@@ -592,10 +824,10 @@ class PlayerViewModel(
         if (held) {
             if (current.isHoldSpeedActive || current.isLocked || current.failure != null) return
             if (!current.isPlaying) return
-            engine?.setPlaybackSpeed(HOLD_SPEED)
+            if (current.playbackSpeed != HOLD_SPEED) engine?.setPlaybackSpeed(HOLD_SPEED)
             mutableState.update { it.copy(isHoldSpeedActive = true) }
         } else if (current.isHoldSpeedActive) {
-            engine?.setPlaybackSpeed(current.playbackSpeed)
+            if (current.playbackSpeed != HOLD_SPEED) engine?.setPlaybackSpeed(current.playbackSpeed)
             mutableState.update { it.copy(isHoldSpeedActive = false) }
         }
     }
@@ -607,10 +839,15 @@ class PlayerViewModel(
     }
 
     private fun openPanel(panel: PlayerPanel) {
+        if (panel == PlayerPanel.EPISODES && !state.value.isEpisode) return
         if (panel == PlayerPanel.SUBTITLES || panel == PlayerPanel.AUDIO) refreshTracks()
         mutableState.update {
             it.copy(
                 panel = panel,
+                // The sheet opens on the playing episode's season.
+                episodesSeason =
+                    if (panel == PlayerPanel.EPISODES && it.panel != PlayerPanel.EPISODES) it.season
+                    else it.episodesSeason,
                 info = if (panel == PlayerPanel.INFO) infoSnapshot() else null,
                 // Keep controls up underneath so closing a panel returns to them.
                 showControls = it.showControls || panel != PlayerPanel.NONE,
@@ -640,10 +877,35 @@ class PlayerViewModel(
         mutableState.update { it.copy(subtitleDelayMs = bounded) }
     }
 
+    private fun confirmedPosition(selected: LionPlayerEngine): Long {
+        val observed = selected.currentPositionMs.coerceAtLeast(0)
+        val requested = pendingSeekMs
+        if (requested != null) {
+            val elapsed = SystemClock.elapsedRealtime() - seekIssuedAt
+            val advance = 500 + (elapsed * state.value.playbackSpeed).toLong()
+            if (observed >= requested - 400 && observed <= requested + advance) {
+                pendingSeekMs = null
+                // Decoders can land on the preceding frame. Keep the UI at the committed
+                // seek boundary so a skip does not immediately reappear while paused.
+                confirmedPositionMs = maxOf(requested, observed)
+            } else if (
+                elapsed >= 2_000 && selected.state.value.playbackState == EnginePlaybackState.READY
+            ) {
+                pendingSeekMs = null
+                confirmedPositionMs = observed
+            }
+        } else {
+            confirmedPositionMs = maxOf(confirmedPositionMs, observed)
+        }
+        return if (pendingSeekMs != null) requested ?: confirmedPositionMs else confirmedPositionMs
+    }
+
     private fun seek(position: Long) {
         val duration = state.value.durationMs
         val bounded =
             if (duration > 0) position.coerceIn(0, duration) else position.coerceAtLeast(0)
+        pendingSeekMs = bounded
+        seekIssuedAt = SystemClock.elapsedRealtime()
         engine?.seekTo(bounded)
         mutablePosition.value = bounded
         mutableState.update { it.copy(seekRevision = it.seekRevision + 1) }
@@ -663,6 +925,23 @@ class PlayerViewModel(
                     pausedByLifecycle = false
                     open(it)
                 }
+        }
+    }
+
+    /** Plays an episode picked in the sheet, saving the current one first like next/previous. */
+    private fun selectEpisode(episodeId: Long) {
+        mutableState.update { it.copy(panel = PlayerPanel.NONE) }
+        val current = target ?: return
+        if (episodeId == current.episodeId || transitioning) return
+        transitioning = true
+        val snapshot = save()
+        runTransition {
+            snapshot?.let { checkSave(it.await()) }
+            val showType = target?.type ?: return@runTransition
+            repository.target(showType, episodeId)?.let {
+                pausedByLifecycle = false
+                open(it)
+            }
         }
     }
 
@@ -714,15 +993,18 @@ class PlayerViewModel(
     }
 
     private fun save(completed: Boolean = ended): Deferred<OperationResult<Unit, DataError>>? {
+        val selected = engine
+        selected?.let(::confirmedPosition)
         val snapshot =
             PlayerProgressPolicy.snapshot(
                 target,
-                engine?.currentPositionMs,
+                confirmedPositionMs,
                 mutablePosition.value,
                 engine?.durationMs,
                 state.value.durationMs,
                 completed,
                 System.currentTimeMillis(),
+                reachedCredits = reachedCredits,
             ) ?: return null
         return repository.save(snapshot)
     }
@@ -743,6 +1025,7 @@ class PlayerViewModel(
 
     override fun onCleared() {
         save()
+        episodesJob?.cancel()
         observer?.cancel()
         ticker?.cancel()
         focus.abandon()

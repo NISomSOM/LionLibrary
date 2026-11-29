@@ -29,6 +29,14 @@ class WatchProgressPolicyTest {
     private val episodes = listOf(special, first, second)
 
     @Test
+    fun `thumbnail progress uses captured duration first and repairs a missing duration for display`() {
+        assertThat(WatchProgressPolicy.thumbnailFraction(300_000, 1_000_000, .8f, 20))
+            .isEqualTo(.3f)
+        assertThat(WatchProgressPolicy.thumbnailFraction(300_000, 0, 0f, 20)).isEqualTo(.25f)
+        assertThat(WatchProgressPolicy.thumbnailFraction(300_000, 0, Float.NaN)).isNull()
+    }
+
+    @Test
     fun `most recent unfinished regular episode wins and specials are ignored`() {
         val history = listOf(progress(2, 10), progress(3, 30), progress(1, 99))
         assertThat(WatchProgressPolicy.resumeEpisode(episodes, history)).isEqualTo(second)

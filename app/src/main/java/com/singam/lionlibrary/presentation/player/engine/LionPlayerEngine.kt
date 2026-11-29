@@ -68,8 +68,17 @@ interface LionPlayerEngine {
     // Engine type.
     val engineType: EngineType
 
-    // Load media.
-    suspend fun setMedia(uri: Uri, subtitleUri: Uri?)
+    /**
+     * Loads media that starts at [startPositionMs]. Starting there directly avoids playing the
+     * opening moments and then seeking away, which cut the audio and stuttered on resume.
+     */
+    suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long = 0L)
+
+    /**
+     * Audio language (ISO 639) to pick when the next media is loaded, so the first selection is
+     * already the right one and the defaults applied later do not switch tracks mid-playback.
+     */
+    fun setPreferredAudioLanguage(language: String?) {}
 
     fun play()
 
@@ -125,6 +134,12 @@ interface LionPlayerEngine {
         get() = false
 
     fun setSubtitleScale(scale: Float) {}
+
+    val supportsSubtitlePosition: Boolean
+        get() = false
+
+    /** Raises (positive) or lowers (negative) subtitles by [steps] of [SubtitleLayout.STEP]. */
+    fun setSubtitlePosition(steps: Int) {}
 
     /** Temporarily hides subtitles (e.g. behind the paused card) without changing the track. */
     fun setSubtitlesHidden(hidden: Boolean) {}

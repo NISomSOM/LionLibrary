@@ -5,6 +5,7 @@ import assertk.assertions.*
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.model.SkipSegmentType.CREDITS
 import com.singam.lionlibrary.domain.model.SkipSegmentType.INTRO
+import com.singam.lionlibrary.domain.model.SkipSegmentType.RECAP
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -39,6 +40,51 @@ class SkipSegmentPolicyTest {
     )
     fun `intro labels are recognised regardless of case and numbering`(label: String) {
         assertThat(SkipSegmentPolicy.chapterType(label)).isEqualTo(INTRO)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["Recap", "RECAP", "Previously On", "previously", "Recap 2"])
+    fun `recap labels are recognised`(label: String) {
+        assertThat(SkipSegmentPolicy.chapterType(label)).isEqualTo(RECAP)
+    }
+
+    @Test
+    fun `a Recap chapter becomes a recap segment alongside the intro`() {
+        val chapters =
+            listOf(
+                PlaybackChapter(0, 30_000, "Recap"),
+                PlaybackChapter(30_000, 90_000, "Cold open"),
+                PlaybackChapter(90_000, 120_000, "Opening"),
+            )
+        assertThat(SkipSegmentPolicy.fromChapters(chapters, hour))
+            .containsExactly(
+                SkipSegment(RECAP, 0, 30_000, SkipSource.CHAPTER),
+                SkipSegment(INTRO, 90_000, 120_000, SkipSource.CHAPTER),
+            )
+    }
+
+    @Test
+    fun `online recaps must sit near the start and be long enough`() {
+        fun recap(start: Long?, end: Long?) =
+            SkipSegmentPolicy.validateOnline(RECAP, start, end, hour, SkipSource.THEINTRODB, 0.6)
+        assertThat(recap(null, 30_000))
+            .isEqualTo(SkipSegment(RECAP, 0, 30_000, SkipSource.THEINTRODB, 0.6))
+        // TheIntroDB sends 0–0 for "no recap".
+        assertThat(recap(0, 0)).isNull()
+        assertThat(recap(0, 2_000)).isNull()
+        assertThat(recap(0, null)).isNull()
+        assertThat(recap(hour / 2, hour / 2 + 30_000)).isNull()
+    }
+
+    @Test
+    fun `SkipDB exact matches need a known offset, which chapter alignment resolves`() {
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", false, 0.0)).isTrue()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", false, -2_000.0)).isTrue()
+        // SkipDB still says "exact" for a release 7 s shorter or 13 s longer.
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", false, -7_000.0)).isTrue()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", false, 13_000.0)).isTrue()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", false, null)).isFalse()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", false, Double.NaN)).isFalse()
     }
 
     @ParameterizedTest
@@ -153,12 +199,79 @@ class SkipSegmentPolicyTest {
 
     @Test
     fun `SkipDB eligibility needs an exact unadjusted match`() {
-        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.5, "exact", false)).isTrue()
-        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "shifted", false)).isFalse()
-        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "EXACT", false)).isFalse()
-        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", true)).isFalse()
-        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", null)).isFalse()
-        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.49, "exact", false)).isFalse()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.5, "exact", false, 0.0)).isTrue()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "shifted", false, 0.0)).isFalse()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "EXACT", false, 0.0)).isFalse()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", true, 0.0)).isFalse()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", null, 0.0)).isFalse()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(0.49, "exact", false, 0.0)).isFalse()
+    }
+
+    // Young Sheldon S05E01 BluRay: generic "Chapter 01".."08" cut just after each real boundary.
+    private val s05e01Ms = 1_283_200L
+    private val s05e01Chapters =
+        listOf(0L, 40_540, 210_500, 474_900, 906_700, 1_207_500, 1_255_130, 1_283_100).mapIndexed {
+            index,
+            start ->
+            PlaybackChapter(start, null, "Chapter 0${index + 1}")
+        }
+
+    private fun referenced(
+        type: SkipSegmentType,
+        start: Long,
+        end: Long?,
+        reference: Long,
+        source: SkipSource = SkipSource.THEINTRODB,
+    ) = SkipSegment(type, start, end, source, 0.9, referenceDurationMs = reference)
+
+    @Test
+    fun `TheIntroDB times from a release 64 s shorter snap to the file's chapter edges`() {
+        fun align(segment: SkipSegment) =
+            SkipSegmentPolicy.alignToChapters(segment, s05e01Chapters, s05e01Ms)
+        assertThat(align(referenced(RECAP, 0, 38_000, 1_219_000)))
+            .isEqualTo(SkipSegment(RECAP, 0, 40_540, SkipSource.THEINTRODB, 0.9))
+        assertThat(align(referenced(INTRO, 190_000, 207_000, 1_219_000)))
+            .isEqualTo(SkipSegment(INTRO, 190_000, 210_500, SkipSource.THEINTRODB, 0.9))
+        assertThat(align(referenced(CREDITS, 1_244_000, null, 1_219_000)))
+            .isEqualTo(SkipSegment(CREDITS, 1_255_130, null, SkipSource.THEINTRODB, 0.9))
+    }
+
+    @Test
+    fun `SkipDB credits ending at its reference release's end run to the file's end`() {
+        val credits = referenced(CREDITS, 1_246_000, 1_271_000, 1_271_200, SkipSource.SKIPDB)
+        assertThat(SkipSegmentPolicy.alignToChapters(credits, s05e01Chapters, s05e01Ms))
+            .isEqualTo(SkipSegment(CREDITS, 1_255_130, null, SkipSource.SKIPDB, 0.9))
+    }
+
+    @Test
+    fun `a mismatched release without a chapter edge in the window is dropped`() {
+        val recap = referenced(RECAP, 0, 38_000, hour - 3_000)
+        assertThat(SkipSegmentPolicy.alignToChapters(recap, emptyList(), hour)).isNull()
+        val farEdge = listOf(PlaybackChapter(0, null, null), PlaybackChapter(60_000, null, null))
+        assertThat(SkipSegmentPolicy.alignToChapters(recap, farEdge, hour)).isNull()
+        val credits = referenced(CREDITS, 1_244_000, null, 1_219_000)
+        assertThat(SkipSegmentPolicy.alignToChapters(credits, emptyList(), s05e01Ms)).isNull()
+    }
+
+    @Test
+    fun `a gap beyond two minutes or an unknown duration drops the segment`() {
+        val intro = referenced(INTRO, 0, 40_540, s05e01Ms - 120_001)
+        assertThat(SkipSegmentPolicy.alignToChapters(intro, s05e01Chapters, s05e01Ms)).isNull()
+        assertThat(SkipSegmentPolicy.alignToChapters(intro, s05e01Chapters, 0)).isNull()
+    }
+
+    @Test
+    fun `segments timed on a matching release pass through unchanged`() {
+        val plain = SkipSegment(INTRO, 0, 23_000, SkipSource.THEINTRODB, 0.9)
+        assertThat(SkipSegmentPolicy.alignToChapters(plain, emptyList(), hour)).isEqualTo(plain)
+        assertThat(
+                SkipSegmentPolicy.alignToChapters(
+                    plain.copy(referenceDurationMs = hour - 2_000),
+                    emptyList(),
+                    hour,
+                )
+            )
+            .isEqualTo(plain)
     }
 
     private fun online(type: SkipSegmentType, start: Long?, end: Long?, duration: Long = hour) =

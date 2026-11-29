@@ -9,19 +9,26 @@ interface SettingsRepository {
     val setupDismissed: Flow<Boolean>
     val scanSummary: Flow<ScanSummary>
 
-    suspend fun setKeyVerified(verified: Boolean)
-
     suspend fun setSetupDismissed(dismissed: Boolean)
 
     suspend fun setScanSummary(summary: ScanSummary)
 
+    /** Key used for TMDB requests. A saved custom key takes precedence over the bundled key. */
     val tmdbApiKey: Flow<String>
+
+    val customTmdbApiKey: Flow<String>
+        get() = tmdbApiKey
+
+    val hasBundledTmdbApiKey: Boolean
+        get() = false
+
     val moviesFolderUri: Flow<String>
     val showsFolderUri: Flow<String>
 
     val lastScanTime: Flow<Long>
 
-    suspend fun setTmdbApiKey(key: String)
+    /** Saves the custom key and its verification status together. An empty key removes it. */
+    suspend fun setTmdbApiKey(key: String, verified: Boolean = false)
 
     suspend fun setMoviesFolderUri(uri: String)
 
@@ -64,6 +71,11 @@ interface SettingsRepository {
      * Whether the player draws chapter marks and the chapter name on the seek bar. Display only:
      * chapter-based skip buttons work either way.
      */
+    val maxPlayerBrightness: Flow<Boolean>
+        get() = flowOf(false)
+
+    suspend fun setMaxPlayerBrightness(enabled: Boolean) {}
+
     val showChapters: Flow<Boolean>
         get() = flowOf(true)
 

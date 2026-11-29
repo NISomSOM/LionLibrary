@@ -154,6 +154,10 @@ private class PlaybackFake(val single: Boolean = false) : PlaybackRepository {
 
     override suspend fun progress(target: PlaybackTarget): WatchProgress? = null
 
+    override fun episodes(showId: Long) = flowOf(emptyList<Episode>())
+
+    override fun showProgress(showId: Long) = flowOf(emptyList<WatchProgress>())
+
     override fun save(snapshot: PlaybackSnapshot): Deferred<OperationResult<Unit, DataError>> {
         saved += snapshot
         return CompletableDeferred(OperationResult.Success(Unit))
@@ -180,8 +184,8 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
 
     override val durationMs = 1000L
 
-    override suspend fun setMedia(uri: Uri, subtitleUri: Uri?) {
-        position = 0
+    override suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long) {
+        position = startPositionMs
         mutable.value = EngineState(playbackState = EnginePlaybackState.READY, durationMs = 1000)
     }
 
@@ -265,7 +269,7 @@ internal class SettingsFake : SettingsRepository {
     override val setupDismissed = flowOf(false)
     override val scanSummary = flowOf(ScanSummary())
 
-    override suspend fun setTmdbApiKey(key: String) {}
+    override suspend fun setTmdbApiKey(key: String, verified: Boolean) {}
 
     override suspend fun setMoviesFolderUri(uri: String) {}
 
@@ -278,8 +282,6 @@ internal class SettingsFake : SettingsRepository {
     override suspend fun setForceExternalPlayer(enabled: Boolean) {}
 
     override suspend fun setOnlineSkipTimes(enabled: Boolean) {}
-
-    override suspend fun setKeyVerified(verified: Boolean) {}
 
     override suspend fun setSetupDismissed(dismissed: Boolean) {}
 
@@ -306,5 +308,6 @@ private class SkipSegmentsFake : SkipSegmentRepository {
         key: SkipLookupKey,
         durationMs: Long,
         types: Set<SkipSegmentType>,
+        chapters: () -> List<PlaybackChapter>,
     ): OperationResult<List<SkipSegment>, DataError> = OperationResult.Success(emptyList())
 }

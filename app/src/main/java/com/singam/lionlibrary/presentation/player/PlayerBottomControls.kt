@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ internal fun PlayerBottomControls(
     onNextClick: () -> Unit,
     modifier: Modifier = Modifier,
     chapters: List<PlaybackChapter> = emptyList(),
+    onEpisodesClick: () -> Unit = {},
 ) {
     val formatLabels = rememberPlayerFormatLabels()
     Column(modifier.fillMaxWidth()) {
@@ -74,6 +76,8 @@ internal fun PlayerBottomControls(
             modifier = Modifier.fillMaxWidth(.6f),
         )
         if (subtitle.isNotBlank()) {
+            // Breathing room between the show name and the episode line.
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -157,6 +161,11 @@ internal fun PlayerBottomControls(
                         onClick = onInfoClick,
                     )
                     if (isEpisode) {
+                        PlayerActionIcon(
+                            icon = Icons.Outlined.VideoLibrary,
+                            contentDescription = stringResource(R.string.ui_episodes),
+                            onClick = onEpisodesClick,
+                        )
                         PlayerActionIcon(
                             icon = Icons.Outlined.SkipNext,
                             contentDescription = stringResource(R.string.next_episode),

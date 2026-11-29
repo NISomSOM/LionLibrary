@@ -18,4 +18,5 @@ data class JumpBackInEntity(
     val lastWatched: Long,
     val durationMs: Long = 0L,
     val lastPositionMs: Long = 0L,
+    val episodeRuntime: Int? = null,
 )

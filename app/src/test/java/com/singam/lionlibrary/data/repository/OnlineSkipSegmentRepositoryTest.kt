@@ -78,6 +78,25 @@ class OnlineSkipSegmentRepositoryTest {
     }
 
     @Test
+    fun `an approximate primary intro allows a duration matched fallback`() = runTest {
+        val approximate = intro.copy(referenceDurationMs = hour - 10_000)
+        val fakes =
+            Fakes().apply {
+                theIntroDb = OperationResult.Success(listOf(approximate, credits))
+                skipDb = OperationResult.Success(listOf(skipDbIntro, skipDbCredits))
+            }
+        val result = fakes.repository.onlineSegments(episode, hour, both)
+        assertThat(result)
+            .isEqualTo(OperationResult.Success(listOf(approximate, credits, skipDbIntro)))
+        val resolved =
+            listOf(approximate, credits, skipDbIntro).mapNotNull {
+                SkipSegmentPolicy.resolveOnline(it, emptyList(), hour)
+            }
+        assertThat(SkipSegmentPolicy.combine(emptyList(), resolved))
+            .containsExactly(skipDbIntro, credits)
+    }
+
+    @Test
     fun `types that were not requested are dropped`() = runTest {
         val fakes = Fakes().apply { theIntroDb = OperationResult.Success(listOf(intro, credits)) }
         assertThat(fakes.repository.onlineSegments(episode, hour, setOf(CREDITS)))

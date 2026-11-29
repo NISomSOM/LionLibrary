@@ -6,6 +6,7 @@ import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -42,6 +43,7 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
     private var subtitlesHidden = false
     private var aspectMode = AspectMode.FIT
     private var subtitleScale = 1f
+    private var subtitlePosition = 0
 
     private val renderersFactory = DelayableRenderersFactory(context)
 
@@ -53,6 +55,14 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
                     // Platform decoders are preferred; VLC supplies the alternate codec path.
                     setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 },
+            )
+            // Movie audio attributes for the AudioTrack. Focus stays with PlaybackAudioFocus.
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                false,
             )
             .build()
             .apply {
@@ -121,7 +131,7 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
                 )
             }
 
-    override suspend fun setMedia(uri: Uri, subtitleUri: Uri?) {
+    override suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long) {
         _state.value = EngineState(playbackState = EnginePlaybackState.BUFFERING)
         val mediaItemBuilder = MediaItem.Builder().setUri(uri)
 
@@ -144,7 +154,8 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
             mediaItemBuilder.setSubtitleConfigurations(listOf(subtitleConfig))
         }
 
-        exoPlayer.setMediaItem(mediaItemBuilder.build())
+        // Starting at the resume point: no decode of the opening seconds and no seek afterwards.
+        exoPlayer.setMediaItem(mediaItemBuilder.build(), startPositionMs.coerceAtLeast(0L))
         exoPlayer.prepare()
     }
 
@@ -154,6 +165,15 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
      */
     private fun Player.isPlayingOrSeeking(): Boolean =
         isPlaying || (playWhenReady && playbackState == Player.STATE_BUFFERING)
+
+    override fun setPreferredAudioLanguage(language: String?) {
+        if (released) return
+        exoPlayer.trackSelectionParameters =
+            exoPlayer.trackSelectionParameters
+                .buildUpon()
+                .setPreferredAudioLanguage(language)
+                .build()
+    }
 
     override fun play() {
         exoPlayer.play()
@@ -299,6 +319,7 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
         playerView.player = exoPlayer
         applyAspectMode()
         applySubtitleScale()
+        applySubtitlePosition()
         applySubtitlesHidden()
     }
 
@@ -324,6 +345,13 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
     override val supportsSubtitleScale = true
 
     override val supportsSubtitleDelay = true
+
+    override val supportsSubtitlePosition = true
+
+    override fun setSubtitlePosition(steps: Int) {
+        subtitlePosition = steps
+        applySubtitlePosition()
+    }
 
     override fun setSubtitleDelay(delayMs: Long) {
         if (released) return
@@ -360,9 +388,15 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
     }
 
     private fun applySubtitleScale() {
+        val view = attachedView ?: return
+        val base = SubtitleLayout.baseTextSp(view.resources.configuration.smallestScreenWidthDp)
+        view.subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, base * subtitleScale)
+    }
+
+    private fun applySubtitlePosition() {
         attachedView
             ?.subtitleView
-            ?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, BASE_SUBTITLE_SP * subtitleScale)
+            ?.setBottomPaddingFraction(SubtitleLayout.bottomFraction(subtitlePosition))
     }
 
     override fun release() {
@@ -419,7 +453,5 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
 
     private companion object {
         const val SIDECAR_SUBTITLE_ID = "lion-sidecar"
-        // Matches the size PlayerVideoSurface configures on the subtitle view.
-        const val BASE_SUBTITLE_SP = 18f
     }
 }

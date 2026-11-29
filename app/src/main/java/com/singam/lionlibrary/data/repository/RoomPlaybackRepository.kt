@@ -4,11 +4,14 @@ import androidx.room.withTransaction
 import com.singam.lionlibrary.data.local.db.MediaDatabase
 import com.singam.lionlibrary.data.local.db.dao.*
 import com.singam.lionlibrary.data.local.db.entity.*
+import com.singam.lionlibrary.data.mapper.toEpisode
 import com.singam.lionlibrary.data.mapper.toWatchProgress
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.repository.PlaybackRepository
 import com.singam.lionlibrary.domain.usecase.OrderedProgressWriter
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 class RoomPlaybackRepository(
     private val media: MediaDao,
@@ -108,6 +111,12 @@ class RoomPlaybackRepository(
 
     override suspend fun progress(target: PlaybackTarget) =
         history.getProgress(target.mediaId, target.episodeId)?.toWatchProgress()
+
+    override fun episodes(showId: Long): Flow<List<Episode>> =
+        episodes.getAllForShow(showId).map { list -> list.map { it.toEpisode() } }
+
+    override fun showProgress(showId: Long): Flow<List<WatchProgress>> =
+        history.getProgressForMedia(showId).map { list -> list.map { it.toWatchProgress() } }
 
     override fun save(snapshot: PlaybackSnapshot) = writer.submit(snapshot)
 }

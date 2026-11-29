@@ -5,8 +5,10 @@ import com.singam.lionlibrary.data.remote.SkipDbDataSource
 import com.singam.lionlibrary.data.remote.TheIntroDbDataSource
 import com.singam.lionlibrary.domain.model.DataError
 import com.singam.lionlibrary.domain.model.OperationResult
+import com.singam.lionlibrary.domain.model.PlaybackChapter
 import com.singam.lionlibrary.domain.model.SkipLookupKey
 import com.singam.lionlibrary.domain.model.SkipSegment
+import com.singam.lionlibrary.domain.model.SkipSegmentPolicy
 import com.singam.lionlibrary.domain.model.SkipSegmentType
 import com.singam.lionlibrary.domain.repository.SkipSegmentRepository
 import java.util.concurrent.ConcurrentHashMap
@@ -37,6 +39,7 @@ class OnlineSkipSegmentRepository(
         key: SkipLookupKey,
         durationMs: Long,
         types: Set<SkipSegmentType>,
+        chapters: () -> List<PlaybackChapter>,
     ): OperationResult<List<SkipSegment>, DataError> {
         if (durationMs <= 0 || types.isEmpty()) return OperationResult.Success(emptyList())
         val lookup = Lookup(key, durationMs, types)
@@ -49,7 +52,11 @@ class OnlineSkipSegmentRepository(
             is OperationResult.Success -> found += primary.data.filter { it.type in types }
             is OperationResult.Failure -> failure = primary.error
         }
-        val missing = types - found.map { it.type }.toSet()
+        // Cache raw candidates. The current file may report its chapters after the request starts.
+        val resolved = found.mapNotNull {
+            SkipSegmentPolicy.resolveOnline(it, chapters(), durationMs)
+        }
+        val missing = types - resolved.filterNot { it.isApproximate }.map { it.type }.toSet()
         if (missing.isNotEmpty()) {
             when (val imdb = imdbId(key)) {
                 is OperationResult.Failure -> failure = failure ?: imdb.error

@@ -18,7 +18,8 @@ import kotlinx.coroutines.launch
  * Skip segments for the file currently playing in one player. Chapters apply as soon as the engine
  * reports them; the online lookup starts once a positive duration is known and never delays
  * playback. A new file or turning online lookups off cancels and discards an in-flight lookup. A
- * duration change beyond the tolerance revalidates once per file.
+ * duration change beyond the tolerance revalidates once per file. Provider times from a release of
+ * another length are aligned to the file's chapters, and re-aligned whenever chapters arrive.
  *
  * Not thread-safe: call it from the [scope]'s (main) thread only.
  */
@@ -103,7 +104,7 @@ class SkipSegmentSession(
         if (types.isEmpty()) return
         val requested = generation
         lookup = scope.launch {
-            val result = repository.onlineSegments(current, duration, types)
+            val result = repository.onlineSegments(current, duration, types) { chapters }
             if (requested == generation && result is OperationResult.Success) {
                 online = result.data
                 publish()
@@ -118,6 +119,10 @@ class SkipSegmentSession(
     }
 
     private fun publish() {
-        mutableSegments.value = SkipSegmentPolicy.combine(chapterSegments, online)
+        mutableSegments.value =
+            SkipSegmentPolicy.combine(
+                chapterSegments,
+                online.mapNotNull { SkipSegmentPolicy.resolveOnline(it, chapters, durationMs) },
+            )
     }
 }

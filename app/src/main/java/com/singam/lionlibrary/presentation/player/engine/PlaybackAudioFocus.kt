@@ -15,13 +15,22 @@ interface PlaybackAudioFocus {
 class AndroidPlaybackAudioFocus(context: Context) : PlaybackAudioFocus {
     private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var onLoss: (() -> Unit)? = null
+    /**
+     * Pauses on a real loss (a call, another player). A short sound such as a notification only
+     * asks to duck: the system lowers the volume for it (API 26+) instead of the movie pausing.
+     */
     private val listener = AudioManager.OnAudioFocusChangeListener { change ->
-        if (change < 0) onLoss?.invoke()
+        if (
+            change == AudioManager.AUDIOFOCUS_LOSS ||
+                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+        )
+            onLoss?.invoke()
     }
     private var request: AudioFocusRequest? = null
 
     @Suppress("DEPRECATION")
     override fun request(onLoss: () -> Unit): Boolean {
+        abandon()
         this.onLoss = onLoss
         val result =
             if (Build.VERSION.SDK_INT >= 26) {
@@ -34,7 +43,7 @@ class AndroidPlaybackAudioFocus(context: Context) : PlaybackAudioFocus {
                                 .build()
                         )
                         .setOnAudioFocusChangeListener(listener)
-                        .setWillPauseWhenDucked(true)
+                        .setWillPauseWhenDucked(false)
                         .build()
                 request = focus
                 manager.requestAudioFocus(focus)
@@ -44,7 +53,9 @@ class AndroidPlaybackAudioFocus(context: Context) : PlaybackAudioFocus {
                     AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN,
                 )
-        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return true
+        abandon()
+        return false
     }
 
     @Suppress("DEPRECATION")

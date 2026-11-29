@@ -404,6 +404,7 @@ private data class DetailsContent(
 ) {
     fun withProgress(progressList: List<WatchProgress>): DetailsContent {
         val movieProgress = progressList.find { it.episodeId == 0L }
+        val progressByEpisode = progressList.associateBy { it.episodeId }
         return copy(
             isMovieWatched = movieProgress?.completed == true,
             moviePositionMs = movieProgress?.lastPositionMs ?: 0,
@@ -413,7 +414,20 @@ private data class DetailsContent(
                     .mapTo(HashSet()) { it.episodeId },
             watchedEpisodeIds =
                 progressList.filter { it.completed }.mapTo(HashSet()) { it.episodeId },
-            episodeProgressMap = progressList.associate { it.episodeId to it.progress },
+            episodeProgressMap =
+                episodes
+                    .mapNotNull { episode ->
+                        val record = progressByEpisode[episode.id] ?: return@mapNotNull null
+                        val fraction =
+                            WatchProgressPolicy.thumbnailFraction(
+                                record.lastPositionMs,
+                                record.durationMs,
+                                record.progress,
+                                episode.runtime.takeIf { episode.episodeEndNumber == null },
+                            ) ?: return@mapNotNull null
+                        episode.id to fraction
+                    }
+                    .toMap(),
         )
     }
 

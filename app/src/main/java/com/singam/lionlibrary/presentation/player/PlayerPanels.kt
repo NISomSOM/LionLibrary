@@ -50,6 +50,9 @@ internal fun SubtitlePanel(
     onScaleChange: (Float) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    position: Int = 0,
+    supportsPosition: Boolean = false,
+    onPositionChange: (Int) -> Unit = {},
 ) {
     val formatLabels = rememberPlayerFormatLabels()
     val languages = PlayerFormatting.subtitleLanguages(tracks)
@@ -134,7 +137,15 @@ internal fun SubtitlePanel(
                         onDecrease = { onScaleChange(-SUBTITLE_SCALE_STEP) },
                         onIncrease = { onScaleChange(SUBTITLE_SCALE_STEP) },
                     )
-                    if (!supportsDelay || !supportsScale) {
+                    // + raises the subtitles, − lowers them.
+                    StepperRow(
+                        label = stringResource(R.string.ui_subtitle_position),
+                        value = PlayerFormatting.subtitlePosition(position),
+                        enabled = supportsPosition,
+                        onDecrease = { onPositionChange(-1) },
+                        onIncrease = { onPositionChange(1) },
+                    )
+                    if (!supportsDelay || !supportsScale || !supportsPosition) {
                         Text(
                             stringResource(R.string.ui_style_engine_note),
                             style = MaterialTheme.typography.bodySmall,
@@ -417,7 +428,22 @@ private fun SubtitlePanelVlcPreview() {
 @Composable
 private fun SubtitlePanelExoPreview() {
     LionLibraryTheme {
-        SubtitlePanel(previewSubtitles, "en", 0, 1.2f, false, true, {}, {}, {}, {}, {}, {})
+        SubtitlePanel(
+            previewSubtitles,
+            "en",
+            0,
+            1.2f,
+            false,
+            true,
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            position = 2,
+            supportsPosition = true,
+        )
     }
 }
 

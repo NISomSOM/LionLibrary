@@ -78,7 +78,11 @@ class ComposeComponentsRobolectricTest {
         var clicks = 0
         compose.setContent {
             LionLibraryTheme {
-                PlayerSkipButton(SkipSegmentType.CREDITS, onSkipClick = { clicks++ })
+                PlayerSkipButton(
+                    SkipSegmentType.CREDITS,
+                    countdown = null,
+                    onSkipClick = { clicks++ },
+                )
             }
         }
 

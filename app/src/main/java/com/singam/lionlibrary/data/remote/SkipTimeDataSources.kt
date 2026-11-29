@@ -59,7 +59,7 @@ class RetrofitSkipDbDataSource(
             .map { it?.toSkipSegments(durationMs).orEmpty() }
 }
 
-/** Uses the user's TMDB key; movies use their own id, episodes the show-level IMDb id. */
+/** Uses the active TMDB key. Movies use their own IMDb ID and episodes use the show's IMDb ID. */
 class TmdbImdbIdDataSource(
     private val api: TmdbApiService,
     private val settings: SettingsRepository,

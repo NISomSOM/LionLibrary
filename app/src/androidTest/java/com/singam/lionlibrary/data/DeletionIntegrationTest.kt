@@ -407,7 +407,7 @@ private class DeletionSettings : SettingsRepository {
         shows.value = uri
     }
 
-    override suspend fun setTmdbApiKey(key: String) {}
+    override suspend fun setTmdbApiKey(key: String, verified: Boolean) {}
 
     override suspend fun setLastScanTime(time: Long) {
         lastScanWrites++
@@ -418,8 +418,6 @@ private class DeletionSettings : SettingsRepository {
     override suspend fun setForceExternalPlayer(enabled: Boolean) {}
 
     override suspend fun setOnlineSkipTimes(enabled: Boolean) {}
-
-    override suspend fun setKeyVerified(verified: Boolean) {}
 
     override suspend fun setSetupDismissed(dismissed: Boolean) {}
 

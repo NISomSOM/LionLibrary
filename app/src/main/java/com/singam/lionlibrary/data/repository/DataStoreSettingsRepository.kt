@@ -1,9 +1,11 @@
 package com.singam.lionlibrary.data.repository
 
+import com.singam.lionlibrary.BuildConfig
 import com.singam.lionlibrary.data.local.preferences.PreferencesManager
 import com.singam.lionlibrary.domain.model.ScanSummary
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 class DataStoreSettingsRepository(private val preferencesManager: PreferencesManager) :
     SettingsRepository {
@@ -12,22 +14,24 @@ class DataStoreSettingsRepository(private val preferencesManager: PreferencesMan
     override val setupDismissed = preferencesManager.setupDismissed
     override val scanSummary = preferencesManager.scanSummary
 
-    override suspend fun setKeyVerified(verified: Boolean) =
-        preferencesManager.setKeyVerified(verified)
-
     override suspend fun setSetupDismissed(dismissed: Boolean) =
         preferencesManager.setSetupDismissed(dismissed)
 
     override suspend fun setScanSummary(summary: ScanSummary) =
         preferencesManager.setScanSummary(summary)
 
-    override val tmdbApiKey: Flow<String> = preferencesManager.tmdbApiKey
+    override val hasBundledTmdbApiKey = BuildConfig.TMDB_API_KEY.isNotBlank()
+    override val customTmdbApiKey: Flow<String> = preferencesManager.tmdbApiKey
+    override val tmdbApiKey: Flow<String> = customTmdbApiKey.map {
+        it.ifBlank { BuildConfig.TMDB_API_KEY }
+    }
     override val moviesFolderUri: Flow<String> = preferencesManager.moviesFolderUri
     override val showsFolderUri: Flow<String> = preferencesManager.showsFolderUri
 
     override val lastScanTime: Flow<Long> = preferencesManager.lastScanTime
 
-    override suspend fun setTmdbApiKey(key: String) = preferencesManager.setTmdbApiKey(key)
+    override suspend fun setTmdbApiKey(key: String, verified: Boolean) =
+        preferencesManager.setTmdbApiKey(key, verified)
 
     override suspend fun setMoviesFolderUri(uri: String) =
         preferencesManager.setMoviesFolderUri(uri)
@@ -60,6 +64,11 @@ class DataStoreSettingsRepository(private val preferencesManager: PreferencesMan
 
     override suspend fun setDetailsBlur(enabled: Boolean) =
         preferencesManager.setDetailsBlur(enabled)
+
+    override val maxPlayerBrightness: Flow<Boolean> = preferencesManager.maxPlayerBrightness
+
+    override suspend fun setMaxPlayerBrightness(enabled: Boolean) =
+        preferencesManager.setMaxPlayerBrightness(enabled)
 
     override val showChapters: Flow<Boolean> = preferencesManager.showChapters
 

@@ -154,15 +154,19 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = state.apiKeyInput,
                     onValueChange = { onAction(SettingsAction.OnApiKeyInputChange(it)) },
+                    label = { Text(stringResource(R.string.custom_tmdb_api_key)) },
                     singleLine = true,
                     visualTransformation =
                         if (revealKey) VisualTransformation.None
                         else PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !state.keyChecking,
+                    enabled = state.apiKeyLoaded && !state.keyChecking,
                     shape = RoundedCornerShape(12.dp),
                     trailingIcon = {
-                        IconButton(onClick = { revealKey = !revealKey }) {
+                        IconButton(
+                            onClick = { revealKey = !revealKey },
+                            enabled = state.apiKeyLoaded && !state.keyChecking,
+                        ) {
                             Icon(
                                 if (revealKey) Icons.Default.VisibilityOff
                                 else Icons.Default.Visibility,
@@ -173,25 +177,46 @@ fun SettingsScreen(
                         }
                     },
                 )
+                val keyStatus =
+                    when {
+                        state.isApiKeySaved ->
+                            if (state.keyVerified) R.string.key_verified
+                            else R.string.key_unverified
+                        state.apiKeyLoaded &&
+                            state.hasBundledTmdbApiKey &&
+                            !state.hasCustomTmdbApiKey -> R.string.using_bundled_tmdb_key
+                        else -> null
+                    }
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (state.isApiKeySaved)
+                    if (keyStatus != null)
                         Text(
-                            stringResource(
-                                if (state.keyVerified) R.string.key_verified
-                                else R.string.key_unverified
-                            ),
+                            stringResource(keyStatus),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     Button(
                         onClick = { onAction(SettingsAction.OnSaveApiKey) },
-                        enabled = !state.keyChecking && state.apiKeyInput.isNotBlank(),
+                        enabled =
+                            state.apiKeyLoaded &&
+                                !state.keyChecking &&
+                                state.apiKeyInput.isNotBlank(),
                     ) {
                         Text(stringResource(R.string.save_key))
+                    }
+                }
+                if (state.hasCustomTmdbApiKey) {
+                    TextButton(
+                        onClick = {
+                            revealKey = false
+                            onAction(SettingsAction.OnRemoveApiKey)
+                        },
+                        enabled = !state.keyChecking,
+                    ) {
+                        Text(stringResource(R.string.remove_custom_tmdb_key))
                     }
                 }
                 if (state.keyChecking) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -203,57 +228,6 @@ fun SettingsScreen(
                     onMovies,
                 )
                 FolderSetting(stringResource(R.string.shows_folder), state.showsFolderUri, onShows)
-            }
-            SettingsSection(stringResource(R.string.playback)) {
-                PlaybackSetting(
-                    stringResource(R.string.force_vlc),
-                    state.forceLibVlc,
-                    { onAction(SettingsAction.OnForceLibVlcToggle(it)) },
-                    enabled = !state.forceExternalPlayer,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                PlaybackSetting(
-                    stringResource(R.string.force_external),
-                    state.forceExternalPlayer,
-                    { onAction(SettingsAction.OnForceExternalPlayerToggle(it)) },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                PlaybackSetting(
-                    stringResource(R.string.online_skip_times),
-                    state.onlineSkipTimes,
-                    { onAction(SettingsAction.OnOnlineSkipTimesToggle(it)) },
-                    description = stringResource(R.string.online_skip_times_description),
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                PlaybackSetting(
-                    stringResource(R.string.show_chapters),
-                    state.showChapters,
-                    { onAction(SettingsAction.OnShowChaptersToggle(it)) },
-                    description = stringResource(R.string.show_chapters_description),
-                )
-            }
-            SettingsSection(stringResource(R.string.appearance)) {
-                // Tablets never fly the poster (banner hero and crossfade in every orientation),
-                // so the switch is greyed out there; the saved choice is kept for phones.
-                val posterAnimationAvailable = !LionLayout.isTablet
-                PlaybackSetting(
-                    stringResource(R.string.poster_animation),
-                    state.posterTransitions && posterAnimationAvailable,
-                    { onAction(SettingsAction.OnPosterTransitionsToggle(it)) },
-                    enabled = posterAnimationAvailable,
-                    description =
-                        stringResource(
-                            if (posterAnimationAvailable) R.string.poster_animation_description
-                            else R.string.not_available_on_tablets
-                        ),
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                PlaybackSetting(
-                    stringResource(R.string.details_blur),
-                    state.detailsBlur,
-                    { onAction(SettingsAction.OnDetailsBlurToggle(it)) },
-                    description = stringResource(R.string.details_blur_description),
-                )
             }
             SettingsSection(stringResource(R.string.scan_library)) {
                 if (state.isScanning) {
@@ -288,7 +262,7 @@ fun SettingsScreen(
                         onClick = { onAction(SettingsAction.OnScanLibrary) },
                         modifier = Modifier.fillMaxWidth(),
                         enabled =
-                            state.apiKey.isNotBlank() &&
+                            state.hasTmdbApiKey &&
                                 (state.moviesFolderUri.isNotBlank() ||
                                     state.showsFolderUri.isNotBlank()),
                     ) {
@@ -313,6 +287,63 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+            }
+            SettingsSection(stringResource(R.string.playback)) {
+                PlaybackSetting(
+                    stringResource(R.string.force_vlc),
+                    state.forceLibVlc,
+                    { onAction(SettingsAction.OnForceLibVlcToggle(it)) },
+                    enabled = !state.forceExternalPlayer,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                PlaybackSetting(
+                    stringResource(R.string.force_external),
+                    state.forceExternalPlayer,
+                    { onAction(SettingsAction.OnForceExternalPlayerToggle(it)) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                PlaybackSetting(
+                    stringResource(R.string.online_skip_times),
+                    state.onlineSkipTimes,
+                    { onAction(SettingsAction.OnOnlineSkipTimesToggle(it)) },
+                    description = stringResource(R.string.online_skip_times_description),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                PlaybackSetting(
+                    stringResource(R.string.show_chapters),
+                    state.showChapters,
+                    { onAction(SettingsAction.OnShowChaptersToggle(it)) },
+                    description = stringResource(R.string.show_chapters_description),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                PlaybackSetting(
+                    stringResource(R.string.max_player_brightness),
+                    state.maxPlayerBrightness,
+                    { onAction(SettingsAction.OnMaxPlayerBrightnessToggle(it)) },
+                )
+            }
+            SettingsSection(stringResource(R.string.appearance)) {
+                // Tablets never fly the poster (banner hero and crossfade in every orientation),
+                // so the switch is greyed out there; the saved choice is kept for phones.
+                val posterAnimationAvailable = !LionLayout.isTablet
+                PlaybackSetting(
+                    stringResource(R.string.poster_animation),
+                    state.posterTransitions && posterAnimationAvailable,
+                    { onAction(SettingsAction.OnPosterTransitionsToggle(it)) },
+                    enabled = posterAnimationAvailable,
+                    description =
+                        stringResource(
+                            if (posterAnimationAvailable) R.string.poster_animation_description
+                            else R.string.not_available_on_tablets
+                        ),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                PlaybackSetting(
+                    stringResource(R.string.details_blur),
+                    state.detailsBlur,
+                    { onAction(SettingsAction.OnDetailsBlurToggle(it)) },
+                    description = stringResource(R.string.details_blur_description),
+                )
             }
             OutlinedButton(
                 onClick = { onAction(SettingsAction.OnClearHistoryClick) },
@@ -522,6 +553,15 @@ private fun PlaybackSetting(
 @Composable
 private fun SettingsPreview() {
     LionLibraryTheme { SettingsScreen(SettingsState(), {}, {}, {}) }
+}
+
+@Preview(name = "Built-in TMDB key", widthDp = 360)
+@Preview(name = "Built-in TMDB key, large text", widthDp = 360, fontScale = 2f)
+@Composable
+private fun SettingsBundledKeyPreview() {
+    LionLibraryTheme {
+        SettingsScreen(SettingsState(hasBundledTmdbApiKey = true), {}, {}, {})
+    }
 }
 
 @Preview(name = "Tablet: poster animation unavailable", widthDp = 840, heightDp = 1200)

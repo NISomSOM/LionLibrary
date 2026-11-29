@@ -8,6 +8,7 @@ import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.DataError
 import com.singam.lionlibrary.domain.model.OperationResult
 import com.singam.lionlibrary.domain.model.ScanSummary
+import com.singam.lionlibrary.domain.repository.SettingsRepository
 import com.singam.lionlibrary.domain.usecase.ScanRunState
 import com.singam.lionlibrary.domain.usecase.ScanTrigger
 import com.singam.lionlibrary.presentation.common.UiText
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.*
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -28,8 +30,10 @@ import org.junit.jupiter.api.Test
 /**
  * Break vectors: whitespace or emoji around a pasted key, a double tap starting two verifications,
  * offline treated as invalid (or as verified), an invalid key being saved, editing the key keeping
- * the verified badge, a manual scan started while one runs, a cancelled/failed scan moving the
- * "last scan" time, and a failing DataStore write flipping a switch that was never saved.
+ * the verified badge, the bundled key leaking into the editable field, removing a custom key
+ * disabling scans or needing a connection, a manual scan started while one runs, a cancelled/failed
+ * scan moving the "last scan" time, and a failing DataStore write flipping a switch that was never
+ * saved.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -44,7 +48,8 @@ class SettingsViewModelTest {
 
     @AfterEach fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = SettingsViewModel(settings, history, metadata, scans, folders)
+    private fun viewModel(repository: SettingsRepository = settings) =
+        SettingsViewModel(repository, history, metadata, scans, folders)
 
     @Test
     fun `stored settings are loaded into state`() =
@@ -63,6 +68,45 @@ class SettingsViewModelTest {
             assertThat(state.moviesFolderUri).isEqualTo("content://tree/movies")
             assertThat(state.forceLibVlc).isTrue()
             assertThat(state.onlineSkipTimes).isFalse()
+        }
+
+    @Test
+    fun `bundled key enables scans without appearing in the custom key field`() =
+        runTest(dispatcher) {
+            val repository =
+                object : SettingsRepository by settings {
+                    override val hasBundledTmdbApiKey = true
+                    override val tmdbApiKey = flowOf("bundled")
+                }
+
+            val state = viewModel(repository).also { it.viewModelScope.cancel() }.state.value
+
+            assertThat(state.hasTmdbApiKey).isTrue()
+            assertThat(state.hasCustomTmdbApiKey).isFalse()
+            assertThat(state.apiKeyInput).isEmpty()
+        }
+
+    @Test
+    fun `removing an existing custom key returns to the bundled key without verification`() =
+        runTest(dispatcher) {
+            settings.tmdbApiKey.value = "custom"
+            settings.keyVerified.value = true
+            val repository =
+                object : SettingsRepository by settings {
+                    override val hasBundledTmdbApiKey = true
+                }
+            val vm = viewModel(repository)
+            assertThat(vm.state.value.hasCustomTmdbApiKey).isTrue()
+
+            vm.onAction(SettingsAction.OnRemoveApiKey)
+
+            assertThat(settings.tmdbApiKey.value).isEmpty()
+            assertThat(settings.keyVerified.value).isFalse()
+            assertThat(vm.state.value.apiKeyInput).isEmpty()
+            assertThat(vm.state.value.hasCustomTmdbApiKey).isFalse()
+            assertThat(vm.state.value.hasTmdbApiKey).isTrue()
+            assertThat(metadata.validated).isEmpty()
+            vm.viewModelScope.cancel()
         }
 
     @Test

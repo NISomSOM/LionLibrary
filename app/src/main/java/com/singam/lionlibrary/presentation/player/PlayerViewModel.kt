@@ -45,7 +45,7 @@ data class PlayerState(
     val subtitleDelayMs: Long = 0,
     val subtitleScale: Float = 1f,
     /** Steps above (positive) or below (negative) the default subtitle height. */
-    val subtitlePosition: Int = 0,
+    val subtitlePosition: Float = 0f,
     val supportsSubtitleDelay: Boolean = false,
     val supportsSubtitleScale: Boolean = false,
     val supportsSubtitlePosition: Boolean = false,
@@ -183,7 +183,7 @@ sealed interface PlayerAction {
     data class OnSubtitleScaleChange(val delta: Float) : PlayerAction
 
     /** +1 raises the subtitles one step, -1 lowers them. */
-    data class OnSubtitlePositionChange(val delta: Int) : PlayerAction
+    data class OnSubtitlePositionChange(val delta: Float) : PlayerAction
 
     data class OnSubtitleLanguageFilter(val language: String?) : PlayerAction
 
@@ -304,6 +304,11 @@ class PlayerViewModel(
     /** Binds the current engine's video output to the surface the screen created for it. */
     fun attachVideoSurface(view: ViewGroup) {
         engine?.attachToView(view)
+    }
+
+    fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (Int?) -> Unit) {
+        val active = engine
+        if (active == null) onResult(null) else active.testSubtitleTouch(windowX, windowY, onResult)
     }
 
     private suspend fun open(next: PlaybackTarget) {
@@ -784,8 +789,10 @@ class PlayerViewModel(
                         current.engineType,
                         current.subtitlePosition + action.delta,
                     )
-                engine?.setSubtitlePosition(position)
-                mutableState.update { it.copy(subtitlePosition = position) }
+                if (position != current.subtitlePosition) {
+                    engine?.setSubtitlePosition(position)
+                    mutableState.update { it.copy(subtitlePosition = position) }
+                }
             }
             is PlayerAction.OnEpisodesSeasonSelect ->
                 mutableState.update { it.copy(episodesSeason = action.season) }

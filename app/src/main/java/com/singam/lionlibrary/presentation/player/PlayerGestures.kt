@@ -34,6 +34,10 @@ internal interface PlayerGestureHandler {
 
     fun onSeekDragEnd()
 
+    fun testSubtitleTouch(position: Offset, onResult: (Int?) -> Unit)
+
+    fun onSubtitleDrag(deltaY: Float, subtitleHeightPx: Int)
+
     /** Vertical drag in the left or right third; [deltaLevel] is the change since the last call. */
     fun onLevelDrag(zone: GestureZone, deltaLevel: Float)
 
@@ -41,6 +45,21 @@ internal interface PlayerGestureHandler {
 
     /** A drag up in the centre third: pulls up the episodes sheet (shows only). */
     fun onSwipeUp()
+}
+
+private class SubtitleTouch(down: Offset, handler: PlayerGestureHandler) {
+    var pending = true
+        private set
+
+    var hitHeight: Int? = null
+        private set
+
+    init {
+        handler.testSubtitleTouch(down) {
+            hitHeight = it
+            pending = false
+        }
+    }
 }
 
 private sealed interface Start {
@@ -58,7 +77,8 @@ private sealed interface Start {
  * - tap toggles controls; double tap seeks on the left/right thirds and pauses/resumes in the
  *   centre (the second touch must itself be a tap: a swipe right after a tap still seeks);
  * - holding still plays at 2x until release (never while moving or locked);
- * - a horizontal drag seeks; a clearly vertical drag changes brightness (left) or volume (right);
+ * - a vertical drag starting on a subtitle moves it;
+ * - a horizontal drag seeks; elsewhere, vertical drags change brightness (left) or volume (right);
  *   in the centre third, a drag up pulls up the episodes sheet;
  * - drags that start inside system edges/bars ([exclusion]) are left to the system.
  *
@@ -76,9 +96,10 @@ internal fun Modifier.playerGestures(
                 if (waitForUpOrCancellation() != null) handler.onTap()
                 return@awaitEachGesture
             }
+            val subtitle = SubtitleTouch(down.position, handler)
             val start = start(down)
             if (start != Start.Tap) {
-                follow(down, start, exclusion(), handler)
+                follow(down, start, exclusion(), handler, subtitle)
                 return@awaitEachGesture
             }
             handler.onPictureTapped()
@@ -94,10 +115,11 @@ internal fun Modifier.playerGestures(
             }
             // Only a second tap makes a double tap. A swipe or hold that starts right after a
             // tap is its own gesture, so seeking never pauses or jumps 10 s instead.
+            val secondSubtitle = SubtitleTouch(second.position, handler)
             val secondStart = start(second)
             if (secondStart == Start.Tap)
                 handler.onDoubleTap(PlayerGestureMath.zoneOf(down.position.x, size.width.toFloat()))
-            else follow(second, secondStart, exclusion(), handler)
+            else follow(second, secondStart, exclusion(), handler, secondSubtitle)
         }
     }
 
@@ -113,6 +135,7 @@ private suspend fun AwaitPointerEventScope.follow(
     start: Start,
     exclusion: GestureExclusion,
     handler: PlayerGestureHandler,
+    subtitle: SubtitleTouch,
 ) {
     val width = size.width.toFloat()
     val height = size.height.toFloat()
@@ -147,6 +170,7 @@ private suspend fun AwaitPointerEventScope.follow(
                         handler.onSeekDragEnd()
                     }
                 }
+                dragSubtitle(down, start.origin, subtitle, handler) -> Unit
                 zone == GestureZone.CENTER -> {
                     var pulledUp = false
                     trackUntilUp(down.id) { position ->
@@ -178,6 +202,40 @@ private suspend fun AwaitPointerEventScope.follow(
                 }
             }
     }
+}
+
+/** Returns true once this drag belongs to the subtitles (or ended while the sample was pending). */
+private suspend fun AwaitPointerEventScope.dragSubtitle(
+    down: PointerInputChange,
+    dragOrigin: Offset,
+    subtitle: SubtitleTouch,
+    handler: PlayerGestureHandler,
+): Boolean {
+    var current = dragOrigin
+    if (subtitle.pending) {
+        // A native subtitle surface reports its pixels asynchronously. Keep the latest movement
+        // while it completes, with a short deadline so an ordinary swipe isn't held up.
+        val active =
+            withTimeoutOrNull(40L) {
+                while (subtitle.pending) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                    if (change == null || !change.pressed || change.isConsumed)
+                        return@withTimeoutOrNull false
+                    current = change.position
+                    change.consume()
+                }
+                true
+            }
+        if (active == false) return true
+    }
+    val height = subtitle.hitHeight ?: return false
+    handler.onSubtitleDrag(current.y - down.position.y, height)
+    var lastY = current.y
+    trackUntilUp(down.id) { position ->
+        handler.onSubtitleDrag(position.y - lastY, height)
+        lastY = position.y
+    }
+    return true
 }
 
 /** Waits until the pointer lifts (tap) or moves past the slop with a clear direction (drag). */

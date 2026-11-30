@@ -23,10 +23,10 @@ object SubtitleLayout {
     const val MIN_POSITION = -2
     const val MAX_POSITION = 15
 
-    fun constrainPosition(engine: EngineType, steps: Int): Int {
+    fun constrainPosition(engine: EngineType, steps: Float): Float {
         // VLC also renders cues authored near the top, which need room to move downward.
         val minimum = if (engine == EngineType.LIBVLC) -MAX_POSITION else MIN_POSITION
-        return steps.coerceIn(minimum, MAX_POSITION)
+        return steps.coerceIn(minimum.toFloat(), MAX_POSITION.toFloat())
     }
 
     /** Text size in sp at 100% for a screen whose shorter side is [smallestWidthDp]. */
@@ -36,7 +36,7 @@ object SubtitleLayout {
         return (BASE_SP * growth * 10).roundToInt() / 10f
     }
 
-    /** Bottom padding fraction for a position in steps; never below the view's bottom edge. */
-    fun bottomFraction(steps: Int): Float =
-        (BASE_BOTTOM_FRACTION + steps.coerceIn(MIN_POSITION, MAX_POSITION) * STEP).coerceAtLeast(0f)
+    fun translationY(steps: Float, heightPx: Int): Float = -steps * STEP * heightPx
+
+    fun dragSteps(deltaY: Float, heightPx: Int): Float = -deltaY / (STEP * heightPx)
 }

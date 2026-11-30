@@ -31,9 +31,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -59,8 +62,10 @@ import com.singam.lionlibrary.domain.model.EngineType
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.player.engine.AspectMode
 import com.singam.lionlibrary.presentation.player.engine.EnginePlaybackState
+import com.singam.lionlibrary.presentation.player.engine.SubtitleLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import com.singam.lionlibrary.ui.theme.LionTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -215,6 +220,7 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         onBack = onBack,
         snackbarHostState = snackbarHostState,
         levels = levels,
+        subtitleHitTest = viewModel::testSubtitleTouch,
     )
 }
 
@@ -228,6 +234,7 @@ fun PlayerScreen(
     onBack: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     levels: PlayerLevelController = remember { InMemoryPlayerLevelController() },
+    subtitleHitTest: (Float, Float, (Int?) -> Unit) -> Unit = { _, _, onResult -> onResult(null) },
 ) {
     val context = LocalContext.current
 
@@ -235,6 +242,8 @@ fun PlayerScreen(
     val currentState by rememberUpdatedState(state)
     val currentOnAction by rememberUpdatedState(onAction)
     val currentPosition by rememberUpdatedState(positionMs)
+    val currentSubtitleHitTest by rememberUpdatedState(subtitleHitTest)
+    var gestureCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Compose-internal gesture feedback; the values they show come from the engine/controller.
     var brightnessLevel by remember { mutableStateOf<Float?>(null) }
     var brightnessDragging by remember { mutableStateOf(false) }
@@ -267,7 +276,7 @@ fun PlayerScreen(
 
     val haptics = LocalHapticFeedback.current
     val gestureHandler =
-        remember(levels, haptics) {
+        remember(levels, haptics, state.session) {
             object : PlayerGestureHandler {
                 private var seekStartMs = 0L
                 private var dragVolume = 0f
@@ -326,6 +335,31 @@ fun PlayerScreen(
                 override fun onSeekDragEnd() {
                     currentOnAction(PlayerAction.OnScrubEnd)
                     seekDrag = null
+                }
+
+                override fun testSubtitleTouch(position: Offset, onResult: (Int?) -> Unit) {
+                    val coordinates = gestureCoordinates
+                    if (
+                        coordinates == null ||
+                            !coordinates.isAttached ||
+                            !currentState.supportsSubtitlePosition ||
+                            currentState.panel != PlayerPanel.NONE ||
+                            currentState.failure != null ||
+                            currentState.isPauseCardVisible
+                    ) {
+                        onResult(null)
+                    } else {
+                        val point = coordinates.localToWindow(position)
+                        currentSubtitleHitTest(point.x, point.y, onResult)
+                    }
+                }
+
+                override fun onSubtitleDrag(deltaY: Float, subtitleHeightPx: Int) {
+                    currentOnAction(
+                        PlayerAction.OnSubtitlePositionChange(
+                            SubtitleLayout.dragSteps(deltaY, subtitleHeightPx)
+                        )
+                    )
                 }
 
                 override fun onLevelDrag(zone: GestureZone, deltaLevel: Float) {
@@ -417,6 +451,7 @@ fun PlayerScreen(
         Box(
             Modifier.fillMaxSize()
                 .testTag("player-gestures")
+                .onGloballyPositioned { gestureCoordinates = it }
                 .playerGestures(state.isLocked, exclusion, gestureHandler)
         )
 
@@ -730,9 +765,11 @@ private fun PlayerPanelHost(state: PlayerState, onAction: (PlayerAction) -> Unit
                     onScaleChange = { onAction(PlayerAction.OnSubtitleScaleChange(it)) },
                     onDismiss = dismiss,
                     modifier = panelModifier.align(Alignment.CenterEnd).sideSheet(),
-                    position = state.subtitlePosition,
+                    position = state.subtitlePosition.roundToInt(),
                     supportsPosition = state.supportsSubtitlePosition,
-                    onPositionChange = { onAction(PlayerAction.OnSubtitlePositionChange(it)) },
+                    onPositionChange = {
+                        onAction(PlayerAction.OnSubtitlePositionChange(it.toFloat()))
+                    },
                 )
             PlayerPanel.AUDIO ->
                 AudioPanel(

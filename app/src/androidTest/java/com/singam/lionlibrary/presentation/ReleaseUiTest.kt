@@ -385,6 +385,71 @@ class ReleaseUiTest {
     }
 
     @Test
+    fun verticalDragMovesVisibleSubtitlesWithoutTakingOverOtherSwipes() {
+        var locked by androidx.compose.runtime.mutableStateOf(false)
+        var cueVisible = true
+        var subtitleSteps = 0f
+        var episodeSwipes = 0
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state =
+                        PlayerState(
+                            showControls = false,
+                            isEpisode = true,
+                            isLocked = locked,
+                            supportsSubtitlePosition = true,
+                        ),
+                    positionMs = { 0L },
+                    videoSurface = {},
+                    onAction = { action ->
+                        when (action) {
+                            is PlayerAction.OnSubtitlePositionChange ->
+                                subtitleSteps += action.delta
+                            PlayerAction.OnPanelChange(PlayerPanel.EPISODES) -> episodeSwipes++
+                            else -> Unit
+                        }
+                    },
+                    onBack = {},
+                    subtitleHitTest = { _, _, result -> result(600.takeIf { cueVisible }) },
+                )
+            }
+        }
+
+        val video = compose.onNodeWithTag("player-gestures")
+        video.performTouchInput {
+            swipe(start = center, end = center.copy(y = center.y - height * .2f))
+        }
+        compose.runOnIdle {
+            assertTrue(subtitleSteps > 0f)
+            assertEquals(0, episodeSwipes)
+        }
+        video.performTouchInput {
+            swipe(start = center, end = center.copy(y = center.y + height * .2f))
+        }
+        compose.runOnIdle {
+            assertEquals(0f, subtitleSteps, .01f)
+            cueVisible = false
+        }
+        video.performTouchInput {
+            swipe(start = center, end = center.copy(y = center.y - height * .2f))
+        }
+        compose.runOnIdle {
+            assertEquals(1, episodeSwipes)
+            assertEquals(0f, subtitleSteps, .01f)
+            cueVisible = true
+            locked = true
+        }
+        video.performTouchInput {
+            swipe(start = center, end = center.copy(y = center.y - height * .2f))
+        }
+        compose.runOnIdle {
+            assertEquals(1, episodeSwipes)
+            assertEquals(0f, subtitleSteps, .01f)
+        }
+    }
+
+    @Test
     fun playbackFailureHasRetryAndExternalRecovery() {
         var action: PlayerAction? = null
         compose.setContent {

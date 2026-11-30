@@ -139,7 +139,12 @@ interface LionPlayerEngine {
         get() = false
 
     /** Raises (positive) or lowers (negative) subtitles by [steps] of [SubtitleLayout.STEP]. */
-    fun setSubtitlePosition(steps: Int) {}
+    fun setSubtitlePosition(steps: Float) {}
+
+    /**
+     * Reports the subtitle layer's height when a touch in window coordinates hits a visible cue.
+     */
+    fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (Int?) -> Unit) = onResult(null)
 
     /** Temporarily hides subtitles (e.g. behind the paused card) without changing the track. */
     fun setSubtitlesHidden(hidden: Boolean) {}

@@ -2,6 +2,7 @@ package com.singam.lionlibrary.presentation
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import com.singam.lionlibrary.domain.model.EngineType
 import com.singam.lionlibrary.presentation.player.engine.SubtitleLayout
 import org.junit.jupiter.api.Test
 
@@ -20,12 +21,13 @@ class SubtitleLayoutTest {
     }
 
     @Test
-    fun `position steps move the bottom gap and stay inside the limits`() {
-        assertThat(SubtitleLayout.bottomFraction(0)).isEqualTo(SubtitleLayout.BASE_BOTTOM_FRACTION)
-        assertThat(SubtitleLayout.bottomFraction(3)).isEqualTo(0.04f + 3 * 0.02f)
-        assertThat(SubtitleLayout.bottomFraction(-2)).isEqualTo(0f)
-        assertThat(SubtitleLayout.bottomFraction(-10)).isEqualTo(0f)
-        assertThat(SubtitleLayout.bottomFraction(100))
-            .isEqualTo(SubtitleLayout.bottomFraction(SubtitleLayout.MAX_POSITION))
+    fun `drag positions follow the finger at sub-step distances and respect engine limits`() {
+        val height = 500
+        assertThat(SubtitleLayout.dragSteps(-5f, height)).isEqualTo(0.5f)
+        assertThat(SubtitleLayout.dragSteps(5f, height)).isEqualTo(-0.5f)
+        assertThat(SubtitleLayout.translationY(0.5f, height)).isEqualTo(-5f)
+        assertThat(SubtitleLayout.constrainPosition(EngineType.EXOPLAYER, -8f)).isEqualTo(-2f)
+        assertThat(SubtitleLayout.constrainPosition(EngineType.LIBVLC, -8f)).isEqualTo(-8f)
+        assertThat(SubtitleLayout.constrainPosition(EngineType.LIBVLC, 25f)).isEqualTo(15f)
     }
 }

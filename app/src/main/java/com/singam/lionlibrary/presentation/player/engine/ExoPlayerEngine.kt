@@ -43,7 +43,10 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
     private var subtitlesHidden = false
     private var aspectMode = AspectMode.FIT
     private var subtitleScale = 1f
-    private var subtitlePosition = 0
+    private var subtitlePosition = 0f
+    private val subtitleLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        applySubtitlePosition()
+    }
 
     private val renderersFactory = DelayableRenderersFactory(context)
 
@@ -314,9 +317,14 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
     override fun attachToView(container: ViewGroup) {
         if (released) return
         val playerView = container as PlayerView
-        if (attachedView !== playerView) attachedView?.player = null
+        if (attachedView === playerView) return
+        detachView()
         attachedView = playerView
         playerView.player = exoPlayer
+        playerView.subtitleView?.apply {
+            setBottomPaddingFraction(SubtitleLayout.BASE_BOTTOM_FRACTION)
+            addOnLayoutChangeListener(subtitleLayoutListener)
+        }
         applyAspectMode()
         applySubtitleScale()
         applySubtitlePosition()
@@ -348,9 +356,18 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
 
     override val supportsSubtitlePosition = true
 
-    override fun setSubtitlePosition(steps: Int) {
+    override fun setSubtitlePosition(steps: Float) {
         subtitlePosition = steps
         applySubtitlePosition()
+    }
+
+    override fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (Int?) -> Unit) {
+        val view = attachedView?.subtitleView
+        if (view == null || released || subtitlesHidden || exoPlayer.currentCues.cues.isEmpty()) {
+            onResult(null)
+        } else {
+            onResult(view.height.takeIf { view.hitsSubtitle(windowX, windowY) })
+        }
     }
 
     override fun setSubtitleDelay(delayMs: Long) {
@@ -394,16 +411,21 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
     }
 
     private fun applySubtitlePosition() {
-        attachedView
-            ?.subtitleView
-            ?.setBottomPaddingFraction(SubtitleLayout.bottomFraction(subtitlePosition))
+        attachedView?.subtitleView?.let { view ->
+            view.translationY = SubtitleLayout.translationY(subtitlePosition, view.height)
+        }
+    }
+
+    private fun detachView() {
+        attachedView?.subtitleView?.removeOnLayoutChangeListener(subtitleLayoutListener)
+        attachedView?.player = null
+        attachedView = null
     }
 
     override fun release() {
         if (released) return
         released = true
-        attachedView?.player = null
-        attachedView = null
+        detachView()
         exoPlayer.release()
     }
 

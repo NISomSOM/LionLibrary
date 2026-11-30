@@ -17,7 +17,7 @@ class HomeContentTest {
     // Break vectors: anime movie excluded from Movies, series turned into a movie,
     // animation alone treated as anime, no genres, and mismatched original language/country.
     @Test
-    fun `anime film appears in both categories while retaining movie identity`() = runTest {
+    fun `anime film stays in Movies and in the single Anime category`() = runTest {
         val film =
             MediaItem(
                 id = 7,
@@ -27,7 +27,7 @@ class HomeContentTest {
                 overview = null,
                 posterPath = null,
                 backdropPath = null,
-                genres = "Animation,Anime",
+                genres = "Drama, Anime ",
                 rating = null,
                 year = 2023,
                 mediaType = MediaType.MOVIE,
@@ -37,7 +37,13 @@ class HomeContentTest {
                 filePath = "content://fixture/Movies/film.mkv",
             )
         val series =
-            film.copy(id = 8, title = "Series", mediaType = MediaType.ANIME, filePath = null)
+            film.copy(
+                id = 8,
+                title = "Series",
+                genres = "Action, aNiMe",
+                mediaType = MediaType.ANIME,
+                filePath = null,
+            )
         val repo =
             FakeMediaRepository().apply {
                 byType = mapOf(MediaType.MOVIE to listOf(film), MediaType.ANIME to listOf(series))
@@ -51,6 +57,7 @@ class HomeContentTest {
         assertThat(content.anime.map { it.id }).isEqualTo(listOf(7L, 8L))
         assertThat(content.anime.first().mediaType).isEqualTo(MediaType.MOVIE)
         assertThat(content.anime.first().filePath).isEqualTo(film.filePath)
+        assertThat(content.genres.keys.toList()).isEqualTo(listOf("Action", "Drama"))
     }
 
     @Test

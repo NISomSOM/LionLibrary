@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 
+private const val ANIME_GENRE = "Anime"
+
 // Dispatcher is injected because this unit-tested class leaves the main thread.
 class GetHomeContentUseCase(
     private val mediaRepository: MediaRepository,
@@ -29,7 +31,7 @@ class GetHomeContentUseCase(
                 watchProgressRepository.getJumpBackInItems().distinctUntilChanged(),
             ) { movies, tvShows, anime, recentlyAdded, jumpBackInItems ->
                 val animeMovies = movies.filter {
-                    it.genres?.contains("Anime", ignoreCase = true) == true
+                    it.genres?.contains(ANIME_GENRE, ignoreCase = true) == true
                 }
 
                 val allMedia = (movies + tvShows + anime).distinctBy { it.id }
@@ -56,8 +58,8 @@ internal fun List<MediaItem>.sortedByTitle(): List<MediaItem> =
     )
 
 /**
- * Groups titles by their comma-separated genres (trimmed, blanks dropped), shelves sorted by name
- * and the titles in each shelf alphabetical.
+ * Groups titles by their comma-separated genres, with shelves sorted by name and titles sorted
+ * alphabetically. The dedicated Anime shelf already covers the Anime genre.
  */
 internal fun genreShelves(items: List<MediaItem>): Map<String, List<MediaItem>> {
     val shelves = sortedMapOf<String, MutableList<MediaItem>>()
@@ -65,7 +67,7 @@ internal fun genreShelves(items: List<MediaItem>): Map<String, List<MediaItem>> 
         item.genres
             ?.split(",")
             ?.map { it.trim() }
-            ?.filter { it.isNotEmpty() }
+            ?.filter { it.isNotEmpty() && !it.equals(ANIME_GENRE, ignoreCase = true) }
             ?.distinct()
             ?.forEach { genre -> shelves.getOrPut(genre) { mutableListOf() }.add(item) }
     }

@@ -141,6 +141,8 @@ interface LionPlayerEngine {
     /** Raises (positive) or lowers (negative) subtitles by [steps] of [SubtitleLayout.STEP]. */
     fun setSubtitlePosition(steps: Float) {}
 
+    fun minimumSubtitlePosition(): Float = SubtitleLayout.minimumPosition(engineType)
+
     /**
      * Reports the subtitle layer's height when a touch in window coordinates hits a visible cue.
      */

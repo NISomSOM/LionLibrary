@@ -784,10 +784,14 @@ class PlayerViewModel(
             }
             is PlayerAction.OnSubtitlePositionChange -> {
                 val current = state.value
+                val minimum =
+                    engine?.minimumSubtitlePosition()
+                        ?: SubtitleLayout.minimumPosition(current.engineType)
                 val position =
                     SubtitleLayout.constrainPosition(
                         current.engineType,
-                        current.subtitlePosition + action.delta,
+                        current.subtitlePosition.coerceAtLeast(minimum) + action.delta,
+                        minimum,
                     )
                 if (position != current.subtitlePosition) {
                     engine?.setSubtitlePosition(position)

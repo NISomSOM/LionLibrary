@@ -30,4 +30,11 @@ class SubtitleLayoutTest {
         assertThat(SubtitleLayout.constrainPosition(EngineType.LIBVLC, -8f)).isEqualTo(-8f)
         assertThat(SubtitleLayout.constrainPosition(EngineType.LIBVLC, 25f)).isEqualTo(15f)
     }
+
+    @Test
+    fun `letterboxing adds exactly the available distance below the video`() {
+        assertThat(SubtitleLayout.letterboxSteps(500, 100)).isEqualTo(10f)
+        assertThat(SubtitleLayout.letterboxSteps(500, -100)).isEqualTo(0f)
+        assertThat(SubtitleLayout.letterboxSteps(0, 100)).isEqualTo(0f)
+    }
 }

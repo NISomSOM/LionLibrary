@@ -23,11 +23,18 @@ object SubtitleLayout {
     const val MIN_POSITION = -2
     const val MAX_POSITION = 15
 
-    fun constrainPosition(engine: EngineType, steps: Float): Float {
-        // VLC also renders cues authored near the top, which need room to move downward.
-        val minimum = if (engine == EngineType.LIBVLC) -MAX_POSITION else MIN_POSITION
-        return steps.coerceIn(minimum.toFloat(), MAX_POSITION.toFloat())
-    }
+    // VLC also renders cues authored near the top, which need room to move downward.
+    fun minimumPosition(engine: EngineType): Float =
+        (if (engine == EngineType.LIBVLC) -MAX_POSITION else MIN_POSITION).toFloat()
+
+    fun constrainPosition(
+        engine: EngineType,
+        steps: Float,
+        minimum: Float = minimumPosition(engine),
+    ): Float = steps.coerceIn(minimum, MAX_POSITION.toFloat())
+
+    fun letterboxSteps(videoHeightPx: Int, spaceBelowVideoPx: Int): Float =
+        if (videoHeightPx > 0) spaceBelowVideoPx.coerceAtLeast(0) / (STEP * videoHeightPx) else 0f
 
     /** Text size in sp at 100% for a screen whose shorter side is [smallestWidthDp]. */
     fun baseTextSp(smallestWidthDp: Int): Float {

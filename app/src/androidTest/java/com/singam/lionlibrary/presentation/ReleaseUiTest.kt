@@ -333,6 +333,58 @@ class ReleaseUiTest {
     }
 
     @Test
+    fun playerLockAndUnlockUseTheSameTopRightSlot() {
+        var state by androidx.compose.runtime.mutableStateOf(PlayerState(showControls = true))
+        var externalRequests = 0
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state = state,
+                    positionMs = { 0L },
+                    videoSurface = {},
+                    onAction = { action ->
+                        when (action) {
+                            is PlayerAction.OnLockChange ->
+                                state =
+                                    state.copy(
+                                        isLocked = action.isLocked,
+                                        showControls = !action.isLocked,
+                                    )
+                            is PlayerAction.OnControlsVisibilityChanged ->
+                                state = state.copy(showControls = action.isVisible)
+                            PlayerAction.OnExternalFallback -> externalRequests++
+                            else -> Unit
+                        }
+                    },
+                    onBack = {},
+                )
+            }
+        }
+
+        val lock = compose.onNodeWithContentDescription("Lock controls")
+        val unlock = compose.onNodeWithContentDescription("Unlock")
+        val external = compose.onNodeWithContentDescription("Open External")
+        val video = compose.onNodeWithTag("player-gestures")
+        val lockBounds = lock.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val videoCenter = video.fetchSemanticsNode().boundsInRoot.center
+        assertTrue(lockBounds.center.x > videoCenter.x)
+        assertTrue(lockBounds.center.y < videoCenter.y)
+        assertTrue(external.fetchSemanticsNode().boundsInRoot.right <= lockBounds.left)
+        external.performClick()
+        compose.runOnIdle { assertEquals(1, externalRequests) }
+
+        lock.performClick()
+        unlock.assertDoesNotExist()
+        video.performTouchInput { click(center) }
+        assertEquals(lockBounds, unlock.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        external.assertDoesNotExist()
+
+        unlock.performClick()
+        lock.assertIsDisplayed()
+        external.assertIsDisplayed()
+    }
+
+    @Test
     fun playbackFailureHasRetryAndExternalRecovery() {
         var action: PlayerAction? = null
         compose.setContent {

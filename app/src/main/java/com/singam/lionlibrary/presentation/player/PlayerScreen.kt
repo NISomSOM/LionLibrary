@@ -430,6 +430,13 @@ fun PlayerScreen(
         )
 
         val unlocked = !state.isLocked
+        val showPlaybackControls =
+            showControls &&
+                unlocked &&
+                state.panel != PlayerPanel.INFO &&
+                state.panel != PlayerPanel.SUBTITLES &&
+                state.panel != PlayerPanel.AUDIO &&
+                state.panel != PlayerPanel.EPISODES
         AnimatedVisibility(
             visible = state.isPauseCardVisible,
             enter = fadeIn(),
@@ -446,13 +453,7 @@ fun PlayerScreen(
         }
 
         AnimatedVisibility(
-            visible =
-                showControls &&
-                    unlocked &&
-                    state.panel != PlayerPanel.INFO &&
-                    state.panel != PlayerPanel.SUBTITLES &&
-                    state.panel != PlayerPanel.AUDIO &&
-                    state.panel != PlayerPanel.EPISODES,
+            visible = showPlaybackControls,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -491,15 +492,6 @@ fun PlayerScreen(
                         Modifier.align(Alignment.TopStart)
                             .safeDrawingPadding()
                             .padding(top = 12.dp, start = 20.dp),
-                )
-                PlayerTopActions(
-                    isExternalLoading = state.isExternalFallbackLoading,
-                    onLockClick = { onAction(PlayerAction.OnLockChange(true)) },
-                    onExternalClick = { onAction(PlayerAction.OnExternalFallback) },
-                    modifier =
-                        Modifier.align(Alignment.TopEnd)
-                            .safeDrawingPadding()
-                            .padding(top = 12.dp, end = 20.dp),
                 )
                 PlayerCenterControls(
                     isPlaying = state.isPlaying,
@@ -575,12 +567,20 @@ fun PlayerScreen(
         }
 
         AnimatedVisibility(
-            visible = showControls && state.isLocked,
+            visible = showPlaybackControls || (showControls && state.isLocked),
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center),
+            modifier =
+                Modifier.align(Alignment.TopEnd)
+                    .safeDrawingPadding()
+                    .padding(top = 12.dp, end = 20.dp),
         ) {
-            PlayerUnlockButton(onUnlockClick = { onAction(PlayerAction.OnLockChange(false)) })
+            PlayerTopActions(
+                isLocked = state.isLocked,
+                isExternalLoading = state.isExternalFallbackLoading,
+                onLockClick = { onAction(PlayerAction.OnLockChange(!state.isLocked)) },
+                onExternalClick = { onAction(PlayerAction.OnExternalFallback) },
+            )
         }
 
         AspectFeedback(

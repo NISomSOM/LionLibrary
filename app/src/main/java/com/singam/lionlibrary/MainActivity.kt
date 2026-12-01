@@ -2,6 +2,7 @@ package com.singam.lionlibrary
 
 import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -63,6 +64,36 @@ private const val ARTWORK_SAMPLE_MS = 300L
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class, FlowPreview::class)
 class MainActivity : ComponentActivity() {
+
+    internal var adjustPlayerVolume: ((Int) -> Boolean)? = null
+    private val playerVolumeKeys = mutableSetOf<Pair<Int, Int>>()
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val step =
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_UP -> 1
+                KeyEvent.KEYCODE_VOLUME_DOWN -> -1
+                else -> return super.dispatchKeyEvent(event)
+            }
+        val key = event.deviceId to event.keyCode
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    playerVolumeKeys.remove(key)
+                    if (adjustPlayerVolume?.invoke(step) == true) {
+                        playerVolumeKeys.add(key)
+                        return true
+                    }
+                } else if (key in playerVolumeKeys) {
+                    adjustPlayerVolume?.invoke(step)
+                    return true
+                }
+            }
+            // A key pressed in the player still belongs to it if playback pauses before release.
+            KeyEvent.ACTION_UP -> if (playerVolumeKeys.remove(key)) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     private val artworkRepository: ArtworkRepository by inject()
     private val scanCoordinator: ScanCoordinator by inject()

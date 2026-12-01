@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.singam.lionlibrary.MainActivity
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.EngineType
 import com.singam.lionlibrary.presentation.common.UiText
@@ -66,7 +67,11 @@ import com.singam.lionlibrary.presentation.player.engine.SubtitleLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import com.singam.lionlibrary.ui.theme.LionTheme
 import kotlin.math.roundToInt
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -208,6 +213,26 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
                 context.getSystemService(Context.AUDIO_SERVICE) as AudioManager,
             )
         }
+    val buttonVolumeLevels = remember {
+        MutableSharedFlow<Float>(
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    }
+    val host = activity as? MainActivity
+    DisposableEffect(host, lifecycleOwner, viewModel, levels) {
+        val adjust: (Int) -> Boolean = { step ->
+            if (
+                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    viewModel.state.value.isPlaying
+            ) {
+                buttonVolumeLevels.tryEmit(levels.stepVolume(step))
+                true
+            } else false
+        }
+        host?.adjustPlayerVolume = adjust
+        onDispose { if (host?.adjustPlayerVolume === adjust) host.adjustPlayerVolume = null }
+    }
     PlayerScreen(
         state = state,
         positionMs = { position },
@@ -221,6 +246,7 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         snackbarHostState = snackbarHostState,
         levels = levels,
         subtitleHitTest = viewModel::testSubtitleTouch,
+        buttonVolumeLevels = buttonVolumeLevels,
     )
 }
 
@@ -235,6 +261,7 @@ fun PlayerScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     levels: PlayerLevelController = remember { InMemoryPlayerLevelController() },
     subtitleHitTest: (Float, Float, (Int?) -> Unit) -> Unit = { _, _, onResult -> onResult(null) },
+    buttonVolumeLevels: Flow<Float> = emptyFlow(),
 ) {
     val context = LocalContext.current
 
@@ -249,6 +276,8 @@ fun PlayerScreen(
     var brightnessDragging by remember { mutableStateOf(false) }
     var volumeLevel by remember { mutableStateOf<Float?>(null) }
     var volumeDragging by remember { mutableStateOf(false) }
+    var dragVolume by remember { mutableFloatStateOf(0f) }
+    var volumeButtonCount by remember { mutableIntStateOf(0) }
     var seekDrag by remember { mutableStateOf<SeekDragFeedback?>(null) }
     var doubleTap by remember { mutableStateOf<DoubleTapFeedback?>(null) }
     var doubleTapCount by remember { mutableIntStateOf(0) }
@@ -260,7 +289,14 @@ fun PlayerScreen(
             brightnessLevel = null
         }
     }
-    LaunchedEffect(volumeDragging) {
+    LaunchedEffect(buttonVolumeLevels) {
+        buttonVolumeLevels.collect { level ->
+            dragVolume = level
+            volumeLevel = level
+            volumeButtonCount++
+        }
+    }
+    LaunchedEffect(volumeDragging, volumeButtonCount) {
         if (!volumeDragging) {
             delay(700)
             volumeLevel = null
@@ -279,7 +315,6 @@ fun PlayerScreen(
         remember(levels, haptics, state.session) {
             object : PlayerGestureHandler {
                 private var seekStartMs = 0L
-                private var dragVolume = 0f
                 private var dragBrightness = 0f
 
                 override fun onPictureTapped() = currentOnAction(PlayerAction.OnPictureTapped)

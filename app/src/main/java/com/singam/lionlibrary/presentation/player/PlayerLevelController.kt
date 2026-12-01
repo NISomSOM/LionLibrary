@@ -60,6 +60,13 @@ internal class AndroidPlayerLevelController(
         return steps / maxVolume.toFloat()
     }
 
+    fun stepVolume(step: Int): Float {
+        if (maxVolume <= 0) return 0f
+        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        setVolume((current + step) / maxVolume.toFloat())
+        return volume()
+    }
+
     private companion object {
         const val DEFAULT_BRIGHTNESS = 0.5f
     }

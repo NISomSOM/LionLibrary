@@ -21,6 +21,7 @@ import com.singam.lionlibrary.presentation.library.*
 import com.singam.lionlibrary.presentation.player.*
 import com.singam.lionlibrary.presentation.settings.*
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -446,6 +447,39 @@ class ReleaseUiTest {
         compose.runOnIdle {
             assertEquals(1, episodeSwipes)
             assertEquals(0f, subtitleSteps, .01f)
+        }
+    }
+
+    @Test
+    fun playerVolumeFeedbackStaysVisibleWhenButtonsRepeatAtTheLimit() {
+        val volumeButtons = MutableSharedFlow<Float>(extraBufferCapacity = 1)
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state = PlayerState(isPlaying = true, showControls = false),
+                    positionMs = { 0L },
+                    videoSurface = {},
+                    onAction = {},
+                    onBack = {},
+                    buttonVolumeLevels = volumeButtons,
+                )
+            }
+        }
+
+        val indicator = compose.onNodeWithText("100%")
+        indicator.assertDoesNotExist()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { assertTrue(volumeButtons.tryEmit(1f)) }
+        compose.mainClock.advanceTimeBy(500)
+        indicator.assertIsDisplayed()
+
+        compose.runOnIdle { assertTrue(volumeButtons.tryEmit(1f)) }
+        compose.mainClock.advanceTimeBy(400)
+        indicator.assertIsDisplayed()
+
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(2_000) {
+            compose.onAllNodesWithText("100%").fetchSemanticsNodes().isEmpty()
         }
     }
 

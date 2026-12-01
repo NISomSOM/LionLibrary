@@ -8,6 +8,7 @@ import com.singam.lionlibrary.data.remote.UserAgentInterceptor
 import com.singam.lionlibrary.data.remote.api.SkipDbApiService
 import com.singam.lionlibrary.data.remote.api.TheIntroDbApiService
 import com.singam.lionlibrary.data.remote.api.TmdbApiService
+import com.singam.lionlibrary.data.remote.api.TmdbCreditsApiService
 import com.singam.lionlibrary.util.Constants
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
@@ -73,6 +74,7 @@ val networkModule = module {
         val retrofit: Retrofit = get()
         retrofit.create(TmdbApiService::class.java)
     }
+    single<TmdbCreditsApiService> { get<Retrofit>().create(TmdbCreditsApiService::class.java) }
 
     // Skip-time providers share the connection pool but not the TMDB client's long timeouts.
     single(SkipTimesClient) {

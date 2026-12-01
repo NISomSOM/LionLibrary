@@ -122,6 +122,7 @@ import com.singam.lionlibrary.presentation.components.DetailsSkeleton
 import com.singam.lionlibrary.presentation.components.EpisodeCard
 import com.singam.lionlibrary.presentation.components.ImdbBadge
 import com.singam.lionlibrary.presentation.components.ImdbYellow
+import com.singam.lionlibrary.presentation.components.LeadCreditLine
 import com.singam.lionlibrary.presentation.components.LetterboxdGreen
 import com.singam.lionlibrary.presentation.components.LetterboxdMark
 import com.singam.lionlibrary.presentation.components.LocalArtwork
@@ -670,6 +671,11 @@ private fun DetailsContent(
                             isLandscapeMode,
                             onAction,
                             bannerHero = bannerHero,
+                            creditNames = state.credits?.leadNames.orEmpty(),
+                        )
+                        CastCreditsRow(
+                            state.credits?.cast.orEmpty(),
+                            Modifier.padding(bottom = LionLayout.SectionGap),
                         )
                         // Two panes: related titles fill the space under the banner and synopsis.
                         RelatedMediaRow(
@@ -722,7 +728,17 @@ private fun DetailsContent(
                             motionEnabled = motionEnabled,
                             showArtwork = !externalHero,
                             bannerHero = bannerHero,
+                            creditNames = state.credits?.leadNames.orEmpty(),
                         )
+                    }
+                    val cast = state.credits?.cast.orEmpty()
+                    if (cast.isNotEmpty()) {
+                        item(key = "cast", contentType = "cast") {
+                            CastCreditsRow(
+                                cast,
+                                Modifier.padding(bottom = LionLayout.SectionGap).bodyRevealGroup(1),
+                            )
+                        }
                     }
                     seasonSelectorAndEpisodes(
                         media,
@@ -840,6 +856,7 @@ private fun HeroHeaderSection(
     showArtwork: Boolean = true,
     // The title's banner with its logo and genres over it, instead of the full poster.
     bannerHero: Boolean = false,
+    creditNames: List<String> = emptyList(),
 ) {
     val haptics = LocalHapticFeedback.current
     Column(modifier = modifier.fillMaxWidth()) {
@@ -860,7 +877,7 @@ private fun HeroHeaderSection(
             // same picture and shape as its card. Landscape keeps the centred 16:9 backdrop; a
             // title without a poster crops its backdrop around the subject as before.
             if (showArtwork && bannerHero) {
-                BannerHeroArtwork(media, isLandscapeMode, motionEnabled, scrollOffset)
+                BannerHeroArtwork(media, isLandscapeMode, motionEnabled, scrollOffset, creditNames)
             } else if (showArtwork) {
                 val posterHero = !isLandscapeMode && media.posterPath != null
                 LocalArtwork(
@@ -886,7 +903,8 @@ private fun HeroHeaderSection(
                     .padding(top = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!bannerHero && !media.genres.isNullOrBlank()) {
+            val showGenres = !bannerHero && !media.genres.isNullOrBlank()
+            if (showGenres) {
                 Text(
                     modifier = Modifier.bodyRevealGroup(0),
                     text = media.genres.split(",").take(3).joinToString(" • ") { it.trim() },
@@ -897,7 +915,17 @@ private fun HeroHeaderSection(
                     textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+            }
+            if (!bannerHero || !showArtwork) {
+                LeadCreditLine(
+                    creditNames,
+                    media.mediaType == MediaType.MOVIE,
+                    Modifier.bodyRevealGroup(0)
+                        .padding(top = if (showGenres) LionLayout.SpaceXs else 0.dp),
+                )
+                if (showGenres || creditNames.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(LionLayout.SpaceL))
+                }
             }
             Row(
                 Modifier.fillMaxWidth().bodyRevealGroup(0),
@@ -1140,6 +1168,7 @@ private fun BannerHeroArtwork(
     isLandscapeMode: Boolean,
     motionEnabled: Boolean,
     scrollOffset: () -> Float,
+    creditNames: List<String>,
 ) {
     val focus = rememberBackdropAlignment(media.backdropPath ?: media.posterPath)
     LocalArtwork(
@@ -1187,6 +1216,12 @@ private fun BannerHeroArtwork(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            LeadCreditLine(
+                creditNames,
+                media.mediaType == MediaType.MOVIE,
+                Modifier.padding(top = LionLayout.SpaceXs),
+                maxLines = 2,
+            )
         }
     }
 }

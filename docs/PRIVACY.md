@@ -9,8 +9,11 @@ app storage.
 A small private list of artwork file sizes/modification times (`artwork_signatures.tsv`) lets
 refreshes skip re-checking unchanged images; it contains only local file paths, stays on the device
 and is not backed up.
-Opening movie details may fetch a Letterboxd rating; opening its link launches your
-browser. External playback grants temporary read access to the selected player.
+Displaying a featured title on Home or opening an identified title may send its TMDB ID
+to fetch cast and director or creator credits.
+Credits are stored in the app's local cache for offline viewing. Opening movie details may
+also fetch a Letterboxd rating. Its link launches your browser. External playback grants
+temporary read access to the selected player.
 
 Recap, intro and credits skips come first from named chapters inside the file, which
 needs no network. With **Online skip times** on (Settings > Playback, on by default),

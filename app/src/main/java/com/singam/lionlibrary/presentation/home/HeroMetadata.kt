@@ -29,7 +29,9 @@ import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.presentation.components.ImdbBadge
 import com.singam.lionlibrary.presentation.components.ImdbYellow
+import com.singam.lionlibrary.presentation.components.LeadCreditLine
 import com.singam.lionlibrary.presentation.components.LetterboxdMark
+import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 
 /** First non-blank genre from the stored comma-separated list. */
@@ -65,6 +67,7 @@ internal fun HeroMetadata(
     letterboxdRating: Float?,
     language: String?,
     modifier: Modifier = Modifier,
+    creditNames: List<String> = emptyList(),
 ) {
     val runtime =
         heroRuntimeParts(durationMinutes)?.let { (hours, minutes) ->
@@ -112,6 +115,12 @@ internal fun HeroMetadata(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        LeadCreditLine(
+            names = creditNames,
+            isMovie = mediaType == MediaType.MOVIE,
+            modifier = Modifier.padding(top = LionLayout.SpaceXs),
+            maxLines = 1,
+        )
         if (tmdb != null || letterboxd != null || languageCode != null) {
             val ratingStyle =
                 MaterialTheme.typography.labelLarge.copy(

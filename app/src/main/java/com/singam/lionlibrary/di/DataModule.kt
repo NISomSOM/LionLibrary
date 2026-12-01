@@ -17,6 +17,7 @@ import com.singam.lionlibrary.data.repository.RoomPlaybackRepository
 import com.singam.lionlibrary.data.repository.RoomWatchProgressRepository
 import com.singam.lionlibrary.data.repository.SafMediaDeletionRepository
 import com.singam.lionlibrary.data.repository.TmdbMetadataRepository
+import com.singam.lionlibrary.data.repository.TmdbTitleCreditsRepository
 import com.singam.lionlibrary.data.repository.WebLetterboxdRepository
 import com.singam.lionlibrary.data.scanner.AndroidMediaScanner
 import com.singam.lionlibrary.data.scanner.AndroidScanCoordinator
@@ -35,6 +36,7 @@ import com.singam.lionlibrary.domain.repository.MetadataRepository
 import com.singam.lionlibrary.domain.repository.PlaybackRepository
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import com.singam.lionlibrary.domain.repository.SkipSegmentRepository
+import com.singam.lionlibrary.domain.repository.TitleCreditsRepository
 import com.singam.lionlibrary.domain.repository.TrackPreferenceRepository
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
@@ -69,6 +71,15 @@ val dataModule = module {
             get(),
         )
     } bind MetadataRepository::class
+
+    single {
+        TmdbTitleCreditsRepository(
+            get(),
+            get(),
+            get(),
+            androidContext().cacheDir.resolve("title_credits"),
+        )
+    } bind TitleCreditsRepository::class
 
     singleOf(::RoomPlaybackRepository) bind PlaybackRepository::class
     singleOf(::RoomMediaRepository) bind MediaRepository::class

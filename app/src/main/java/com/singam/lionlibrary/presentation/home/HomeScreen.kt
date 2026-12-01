@@ -96,6 +96,8 @@ import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.MediaFilter
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
+import com.singam.lionlibrary.domain.model.TitleCreditsKey
+import com.singam.lionlibrary.domain.model.titleCreditsKey
 import com.singam.lionlibrary.presentation.components.ArtworkTitle
 import com.singam.lionlibrary.presentation.components.DeletionDialog
 import com.singam.lionlibrary.presentation.components.HomeSkeleton
@@ -174,6 +176,7 @@ fun HomeRoot(
         },
         onLibraryClick = onNavigateToLibrary,
         onGenreClick = onNavigateToGenre,
+        onFeaturedTitle = viewModel::selectFeaturedTitle,
     )
 }
 
@@ -188,6 +191,7 @@ fun HomeScreen(
     onMediaClick: (Long, MediaType) -> Unit = { _, _ -> },
     onLibraryClick: (MediaFilter) -> Unit = {},
     onGenreClick: (String) -> Unit = {},
+    onFeaturedTitle: (MediaItem) -> Unit = {},
 ) {
     val selectedJumpBackInItem = state.selectedJumpBackInItem
     DeletionDialog(
@@ -277,6 +281,8 @@ fun HomeScreen(
                     pullPx = { heroPull.floatValue },
                     onInfoClick = { id, type -> onMediaClick(id, type) },
                     onItemLongClick = { onAction(HomeAction.MediaOptions(it)) },
+                    featuredCredits = state.featuredCredits,
+                    onFeaturedTitle = onFeaturedTitle,
                 )
             }
         } else {
@@ -457,6 +463,8 @@ internal fun HeroBannerCarousel(
     // Extra height in pixels while the page is pulled down past its top.
     pullPx: () -> Float = { 0f },
     onItemLongClick: (MediaItem) -> Unit = {},
+    featuredCredits: Map<TitleCreditsKey, List<String>> = emptyMap(),
+    onFeaturedTitle: (MediaItem) -> Unit = {},
 ) {
     if (mediaItems.isEmpty()) return
     val pagerState = rememberPagerState(pageCount = { mediaItems.size })
@@ -484,6 +492,10 @@ internal fun HeroBannerCarousel(
     LaunchedEffect(dragging) { if (dragging) interacted = true }
     val lifecycle = LocalLifecycleOwner.current
     val lifecycleState by lifecycle.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val current = mediaItems[pagerState.settledPage.coerceIn(mediaItems.indices)]
+    LaunchedEffect(current.titleCreditsKey(), lifecycleState) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.STARTED)) onFeaturedTitle(current)
+    }
     // Read once per lifecycle change rather than every recomposition; returning from system
     // settings resumes the screen, so a changed animation scale is still picked up.
     val motionEnabled =
@@ -650,6 +662,8 @@ internal fun HeroBannerCarousel(
                                 tmdbRating = media.rating,
                                 letterboxdRating = media.letterboxdRating,
                                 language = media.originalLanguage,
+                                creditNames =
+                                    media.titleCreditsKey()?.let(featuredCredits::get).orEmpty(),
                             )
                         }
                     }
@@ -661,7 +675,6 @@ internal fun HeroBannerCarousel(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Wait until a swipe settles so the action always opens the title currently on screen.
-            val current = mediaItems[pagerState.settledPage.coerceIn(mediaItems.indices)]
             Button(
                 onClick = {
                     interacted = true

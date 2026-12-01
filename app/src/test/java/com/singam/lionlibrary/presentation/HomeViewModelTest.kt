@@ -7,6 +7,10 @@ import assertk.assertions.*
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.MediaType
+import com.singam.lionlibrary.domain.model.TitleCredits
+import com.singam.lionlibrary.domain.model.TitleCreditsKey
+import com.singam.lionlibrary.domain.model.titleCreditsKey
+import com.singam.lionlibrary.domain.repository.TitleCreditsRepository
 import com.singam.lionlibrary.domain.usecase.GetHomeContentUseCase
 import com.singam.lionlibrary.domain.usecase.MarkMediaWatchedUseCase
 import com.singam.lionlibrary.presentation.common.UiText
@@ -18,6 +22,7 @@ import com.singam.lionlibrary.testing.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.junit.jupiter.api.AfterEach
@@ -36,6 +41,14 @@ class HomeViewModelTest {
     private val media = FakeMediaRepository()
     private val history = FakeWatchProgressRepository()
     private val settings = FakeSettingsRepository()
+    private val creditRequests = mutableListOf<TitleCreditsKey>()
+    private val credits =
+        object : TitleCreditsRepository {
+            override fun observeCredits(tmdbId: Int, isMovie: Boolean) =
+                flowOf(null, TitleCredits(listOf("Director"), emptyList())).also {
+                    creditRequests += TitleCreditsKey(tmdbId, isMovie)
+                }
+        }
 
     @BeforeEach fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -50,7 +63,23 @@ class HomeViewModelTest {
             media,
             MarkMediaWatchedUseCase(media, history),
             FakeDeletionRepository(),
+            credits,
         )
+
+    @Test
+    fun `featured credits load once before navigating from Home`() =
+        runTest(dispatcher) {
+            val item = media(7)
+            media.put(item)
+            val vm = viewModel()
+            backgroundScope.launch { vm.state.collect {} }
+            vm.selectFeaturedTitle(item)
+            vm.selectFeaturedTitle(item.copy(isWatchlisted = true))
+            val key = requireNotNull(item.titleCreditsKey())
+            assertThat(creditRequests).containsExactly(key)
+            assertThat(vm.state.value.featuredCredits[key]).isEqualTo(listOf("Director"))
+            vm.viewModelScope.cancel()
+        }
 
     private fun jump(mediaId: Long, type: MediaType, episodeId: Long?) =
         JumpBackInItem(

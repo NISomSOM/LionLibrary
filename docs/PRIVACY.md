@@ -46,9 +46,9 @@ their entries. Unrelated files and library records stay untouched.
 Delete from device is a separate, explicitly confirmed action. The long-press preview on
 Home and Library posters and the Jump Back In options offer deletion of a movie's video
 file or a safely identified show's entire folder; episode menus in Details offer deletion
-of that episode's video file. The confirmation names the exact path
-and warns that deletion is permanent. Show-folder deletion includes its contents;
-movie/episode deletion leaves neighboring files and sidecar subtitles in place.
+of that episode's video file. The confirmation shows the exact path and identifies
+the deletion as permanent. Deleting a show folder also deletes everything in it.
+Deleting a movie or episode leaves neighboring files and sidecar subtitles in place.
 Shared, ambiguous, changed or protected targets are refused. If one physical file
 contains several episodes, deleting it removes that entire episode range.
 Clear watch history removes progress only; uninstalling removes private app data.

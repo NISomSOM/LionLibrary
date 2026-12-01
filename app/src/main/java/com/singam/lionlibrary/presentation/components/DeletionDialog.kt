@@ -53,11 +53,7 @@ fun DeletionDialog(
             ) {
                 Text(preview.title, style = MaterialTheme.typography.titleMedium)
                 Text(preview.location, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    if (preview.isFolder)
-                        stringResource(R.string.delete_folder_warning, preview.fileCount)
-                    else stringResource(R.string.delete_file_warning)
-                )
+                if (!preview.isFolder) Text(stringResource(R.string.delete_file_warning))
                 if (preview.combinedEpisode) Text(stringResource(R.string.delete_combined_warning))
                 if (state.deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
             }

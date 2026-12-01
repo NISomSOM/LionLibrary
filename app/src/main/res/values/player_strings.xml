@@ -31,5 +31,5 @@
     <string name="ui_now_playing">Now playing</string>
     <string name="ui_episode_fallback_title">Episode %1$d</string>
     <string name="ui_runtime_minutes">%1$dm</string>
-    <string name="max_player_brightness">Maximum brightness on player entry</string>
+    <string name="max_player_brightness">Max brightness in player</string>
 </resources>

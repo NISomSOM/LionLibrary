@@ -6,7 +6,6 @@
     <string name="delete_folder_confirm">Delete show folder permanently?</string>
     <string name="delete_file_warning">Only this video file will be deleted. Other files in its folder will stay. This cannot be undone.</string>
     <string name="delete_combined_warning">This file contains more than one episode. Deleting it removes every episode in the displayed range.</string>
-    <string name="delete_folder_warning">This entire folder and all its contents (%1$d files), including subtitles and artwork stored there, will be permanently deleted. This cannot be undone.</string>
     <string name="delete_file_button">Delete file</string>
     <string name="delete_folder_button">Delete folder</string>
     <string name="delete_preparing">Checking the exact file or folder…</string>

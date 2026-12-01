@@ -1,5 +1,6 @@
 package com.singam.lionlibrary
 
+import android.annotation.SuppressLint
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.KeyEvent
@@ -69,6 +70,9 @@ class MainActivity : ComponentActivity() {
     internal var adjustPlayerVolume: ((Int) -> Boolean)? = null
     private val playerVolumeKeys = mutableSetOf<Pair<Int, Int>>()
 
+    // Override the framework callback to give the player first chance at volume keys.
+    // Delegate unhandled keys through the AndroidX superclass for normal dispatch.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val step =
             when (event.keyCode) {

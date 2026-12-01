@@ -318,7 +318,6 @@ fun SettingsScreen(
                     stringResource(R.string.show_chapters),
                     state.showChapters,
                     { onAction(SettingsAction.OnShowChaptersToggle(it)) },
-                    description = stringResource(R.string.show_chapters_description),
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 PlaybackSetting(
@@ -413,18 +412,12 @@ fun SettingsScreen(
                     state.posterTransitions && posterAnimationAvailable,
                     { onAction(SettingsAction.OnPosterTransitionsToggle(it)) },
                     enabled = posterAnimationAvailable,
-                    description =
-                        stringResource(
-                            if (posterAnimationAvailable) R.string.poster_animation_description
-                            else R.string.not_available_on_tablets
-                        ),
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 PlaybackSetting(
                     stringResource(R.string.details_blur),
                     state.detailsBlur,
                     { onAction(SettingsAction.OnDetailsBlurToggle(it)) },
-                    description = stringResource(R.string.details_blur_description),
                 )
             }
             OutlinedButton(

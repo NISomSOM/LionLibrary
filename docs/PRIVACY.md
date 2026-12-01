@@ -49,10 +49,12 @@ their entries. Unrelated files and library records stay untouched.
 Delete from device is a separate, explicitly confirmed action. The long-press preview on
 Home and Library posters and the Jump Back In options offer deletion of a movie's
 dedicated folder or a safely identified show's folder. Deleting a folder removes all
-its contents. Movies stored in a library root or shared folder and individual episodes
-can be deleted as video files, which leaves neighboring files in place. The confirmation
-names the exact path and warns that deletion is permanent. Changed or protected targets
-are refused. Deleting a file that contains several episodes removes the whole episode range.
+its contents. Movies in a library root or shared folder can be deleted as individual
+video files when the file is safe to delete. Episode menus in Details also delete
+individual video files. File deletion leaves neighboring files and sidecar subtitles
+in place. The confirmation shows the exact path and warns that deletion is permanent.
+Shared, ambiguous, changed or protected targets are refused. Deleting a file that
+contains several episodes removes the whole episode range.
 Clear watch history removes progress only; uninstalling removes private app data.
 Android/your backup provider controls retention of system backups.
 

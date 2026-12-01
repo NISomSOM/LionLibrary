@@ -7,8 +7,8 @@
     <string name="delete_file_warning">Only this video file will be deleted. Other files in its folder will stay. This cannot be undone.</string>
     <string name="delete_combined_warning">This file contains more than one episode. Deleting it removes every episode in the displayed range.</string>
     <plurals name="delete_folder_warning">
-        <item quantity="one">This entire folder and its contents (%1$d file) will be permanently deleted. This cannot be undone.</item>
-        <item quantity="other">This entire folder and all its contents (%1$d files) will be permanently deleted. This cannot be undone.</item>
+        <item quantity="one">This deletes the entire folder and its contents (%1$d file).</item>
+        <item quantity="other">This deletes the entire folder and its contents (%1$d files).</item>
     </plurals>
     <string name="delete_file_button">Delete file</string>
     <string name="delete_folder_button">Delete folder</string>

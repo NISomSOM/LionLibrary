@@ -27,6 +27,7 @@ class NavigationBarRobolectricTest {
 
         compose.onNodeWithText("Library").assertDoesNotExist()
         compose.onNodeWithContentDescription("Library").assertExists()
+        compose.onNodeWithContentDescription("Downloader").assertExists()
     }
 
     @Test
@@ -41,5 +42,6 @@ class NavigationBarRobolectricTest {
 
         compose.onNodeWithText("Library").assertExists()
         compose.onNodeWithText("Settings").assertExists()
+        compose.onNodeWithText("Downloader").assertExists()
     }
 }

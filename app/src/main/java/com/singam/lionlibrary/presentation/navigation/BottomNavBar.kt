@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
@@ -42,17 +45,18 @@ import com.singam.lionlibrary.ui.theme.TABLET_NAV_SCALE
 import com.singam.lionlibrary.ui.theme.TabletScale
 import kotlin.math.roundToInt
 
-internal data class TopLevelDestination(
-    val route: Any,
+private data class BottomNavItem(
+    val route: Any?,
     @param:StringRes val label: Int,
     val icon: ImageVector,
 )
 
-internal val topLevelDestinations =
+private val bottomNavItems =
     listOf(
-        TopLevelDestination(HomeRoute, R.string.home, Icons.Outlined.Home),
-        TopLevelDestination(LibraryRoute(), R.string.library, Icons.Outlined.VideoLibrary),
-        TopLevelDestination(SettingsRoute, R.string.settings, Icons.Outlined.Settings),
+        BottomNavItem(HomeRoute, R.string.home, Icons.Outlined.Home),
+        BottomNavItem(LibraryRoute(), R.string.library, Icons.Outlined.VideoLibrary),
+        BottomNavItem(null, R.string.downloader, Icons.Outlined.Download),
+        BottomNavItem(SettingsRoute, R.string.settings, Icons.Outlined.Settings),
     )
 
 internal fun NavHostController.openTopLevel(route: Any) {
@@ -74,25 +78,30 @@ internal fun NavHostController.openTopLevel(route: Any) {
 }
 
 /**
- * Two states only: full (labels, 280 x 64 dp) and [compact] (icons, 208 x 52 dp) while the page
- * scrolls down. One progress value drives width, height and the labels together, so the bar can
- * never rest between the two. Above 140% text scale the bar never compacts: labels stay visible.
+ * Two states only: full (labels, up to 368 x 64 dp) and [compact] (icons, 272 x 52 dp) while the
+ * page scrolls down. One progress value drives width, height and the labels together, so the bar
+ * can never rest between the two. Above 140% text scale the bar never compacts: labels stay
+ * visible.
  */
 @Composable
 fun BottomNavBar(
     navController: NavHostController,
+    onOpenDownloader: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
     val entry by navController.currentBackStackEntryAsState()
-    val selectedIndex = topLevelDestinations.indexOfFirst {
-        entry?.destination?.hasRoute(it.route::class) == true
+    val selectedIndex = bottomNavItems.indexOfFirst { item ->
+        item.route?.let { entry?.destination?.hasRoute(it::class) } == true
     }
     // The same bar, larger on tablets (both orientations).
     TabletScale(TABLET_NAV_SCALE) {
         BottomNavBarContent(
             selectedIndex,
-            { navController.openTopLevel(topLevelDestinations[it].route) },
+            { index ->
+                val route = bottomNavItems[index].route
+                if (route != null) navController.openTopLevel(route) else onOpenDownloader()
+            },
             modifier,
             compact,
         )
@@ -115,12 +124,12 @@ internal fun BottomNavBarContent(
         contentAlignment = Alignment.Center,
     ) {
         if (enlargedText) {
-            // At large text sizes, preserve whole labels and all three destinations.
+            // At large text sizes, preserve whole labels and all four buttons.
             // Shrinking text or hiding labels would defeat the user's accessibility setting.
             FloatingBarSurface(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
                 Column {
                     LargeTextDestinationBar(listOf(0, 1), selectedIndex, onDestinationClick)
-                    LargeTextDestinationBar(listOf(2), selectedIndex, onDestinationClick)
+                    LargeTextDestinationBar(listOf(2, 3), selectedIndex, onDestinationClick)
                 }
             }
         } else {
@@ -168,7 +177,7 @@ private fun CollapsingDestinationBar(
         }
     ) {
         Row(Modifier.fillMaxSize().selectableGroup()) {
-            topLevelDestinations.forEachIndexed { index, item ->
+            bottomNavItems.forEachIndexed { index, item ->
                 CollapsingDestination(
                     item = item,
                     selected = selectedIndex == index,
@@ -183,7 +192,7 @@ private fun CollapsingDestinationBar(
 
 @Composable
 private fun RowScope.CollapsingDestination(
-    item: TopLevelDestination,
+    item: BottomNavItem,
     selected: Boolean,
     labelVisible: Boolean,
     collapse: () -> Float,
@@ -204,16 +213,25 @@ private fun RowScope.CollapsingDestination(
             tween(LionMotion.Fast),
             label = "navIndicator",
         )
-    Column(
-        Modifier.weight(1f)
-            .fillMaxHeight()
-            .selectable(
+    val actionModifier =
+        if (item.route == null) {
+            Modifier.clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+        } else {
+            Modifier.selectable(
                 selected = selected,
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Tab,
                 onClick = onClick,
-            ),
+            )
+        }
+    Column(
+        Modifier.weight(1f).fillMaxHeight().then(actionModifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -270,10 +288,12 @@ private fun LargeTextDestinationBar(
         windowInsets = WindowInsets(0, 0, 0, 0),
     ) {
         indices.forEach { index ->
-            val item = topLevelDestinations[index]
+            val item = bottomNavItems[index]
             NavigationBarItem(
                 selected = selectedIndex == index,
                 onClick = { onDestinationClick(index) },
+                modifier =
+                    if (item.route == null) Modifier.semantics { role = Role.Button } else Modifier,
                 icon = {
                     Icon(item.icon, contentDescription = null, modifier = Modifier.size(22.dp))
                 },
@@ -297,8 +317,8 @@ private fun LargeTextDestinationBar(
     }
 }
 
-private val BarWidth = 280.dp
-private val CompactBarWidth = 208.dp
+private val BarWidth = 368.dp
+private val CompactBarWidth = 272.dp
 private val BarHeight = 64.dp
 private val CompactBarHeight = 52.dp
 private val IndicatorWidth = 56.dp
@@ -323,7 +343,7 @@ private fun LibraryNavigationPreview() {
 )
 @Composable
 private fun SettingsNavigationPreview() {
-    LionLibraryTheme { BottomNavBarContent(2, {}) }
+    LionLibraryTheme { BottomNavBarContent(3, {}) }
 }
 
 @Preview(name = "Compact while scrolling")

@@ -136,33 +136,29 @@ class SafMediaDeletionRepository(
                 allEpisodes
                     .filter { if (show) it.showId != media.id else it.id != episode?.id }
                     .map { it.filePath }
-        val otherIds =
-            otherPaths
-                .mapNotNull { documents.location(it) }
-                .filter {
-                    it.authority == tree.authority
-                }
-                .map { it.id }
-                .toSet()
-        val target =
-            if (show)
-                DeletionSafety.showFolder(tree, ownIds, otherIds)
-                    ?: throw Refused(DeletionError.UNSAFE_TARGET)
-            else
-                tree.nodes[ownIds.single()]?.takeIf {
-                    !it.directory &&
-                        it.video &&
-                        it.deletable &&
-                        it.id != tree.rootId &&
-                        it.id !in otherIds
-                } ?: throw Refused(DeletionError.UNSAFE_TARGET)
-        val ids = tree.subtree(target.id)
-        if (
-            roots.mapNotNull(documents::location).any {
-                it.authority == tree.authority && it.treeId in ids
+        // Protect references from other media and every configured root, including nested roots.
+        val protectedIds = buildSet {
+            otherPaths.mapNotNull(documents::location).forEach {
+                if (it.authority == tree.authority) add(it.id)
             }
-        )
-            throw Refused(DeletionError.UNSAFE_TARGET)
+            roots.mapNotNull(documents::location).forEach {
+                if (it.authority == tree.authority) add(it.treeId)
+            }
+        }
+        val target =
+            if (show) {
+                DeletionSafety.showFolder(tree, ownIds, protectedIds)
+                    ?: throw Refused(DeletionError.UNSAFE_TARGET)
+            } else {
+                val file =
+                    tree.nodes[ownIds.single()]?.takeIf {
+                        !it.directory && it.video && it.deletable && it.id !in protectedIds
+                    } ?: throw Refused(DeletionError.UNSAFE_TARGET)
+                if (episode == null && media.mediaType == MediaType.MOVIE.name)
+                    DeletionSafety.movieFolder(tree, file, protectedIds) ?: file
+                else file
+            }
+        val ids = tree.subtree(target.id)
         val nodes = ids.map { tree.nodes.getValue(it) }.toSet()
         // Incomplete metadata cannot reliably detect replacing a file during confirmation.
         if (nodes.any { !it.directory && (it.size < 0 || it.modified < 0) })

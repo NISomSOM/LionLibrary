@@ -58,6 +58,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
 private const val ARTWORK_SAMPLE_MS = 300L
@@ -266,12 +267,24 @@ class MainActivity : ComponentActivity() {
                                             ),
                                     ) {
                                         BottomNavBar(
-                                            navController,
-                                            Modifier.onSizeChanged {
-                                                // Keep the full-size inset while compact, so lists
-                                                // do not shift as the bar narrows during scrolling.
-                                                if (!navCompact) floatingBarHeightPx = it.height
+                                            navController = navController,
+                                            onOpenDownloader = {
+                                                if (!openLionDownloader()) {
+                                                    lifecycleScope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            getString(
+                                                                R.string.downloader_open_failed
+                                                            )
+                                                        )
+                                                    }
+                                                }
                                             },
+                                            modifier =
+                                                Modifier.onSizeChanged {
+                                                    // Keep the full-size inset as the bar narrows
+                                                    // so scrolling lists do not shift.
+                                                    if (!navCompact) floatingBarHeightPx = it.height
+                                                },
                                             compact = navCompact,
                                         )
                                     }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.R
@@ -53,7 +54,15 @@ fun DeletionDialog(
             ) {
                 Text(preview.title, style = MaterialTheme.typography.titleMedium)
                 Text(preview.location, style = MaterialTheme.typography.bodyMedium)
-                if (!preview.isFolder) Text(stringResource(R.string.delete_file_warning))
+                Text(
+                    if (preview.isFolder)
+                        pluralStringResource(
+                            R.plurals.delete_folder_warning,
+                            preview.fileCount,
+                            preview.fileCount,
+                        )
+                    else stringResource(R.string.delete_file_warning)
+                )
                 if (preview.combinedEpisode) Text(stringResource(R.string.delete_combined_warning))
                 if (state.deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
             }

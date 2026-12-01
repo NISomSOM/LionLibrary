@@ -24,9 +24,10 @@ class NavigationRegressionTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun reselectingHomeDoesNotDispatchNavigationOrReplaceItsContent() {
+    fun homeReselectionAndDownloaderActionPreserveHomeEntry() {
         lateinit var controller: androidx.navigation.NavHostController
         var navigationChanges = 0
+        var downloaderOpens = 0
         compose.setContent {
             LionLibraryTheme {
                 controller = rememberNavController()
@@ -37,7 +38,11 @@ class NavigationRegressionTest {
                             Text("Position: $position", Modifier.clickable { position++ })
                         }
                     }
-                    BottomNavBar(controller, Modifier.align(Alignment.BottomCenter))
+                    BottomNavBar(
+                        controller,
+                        onOpenDownloader = { downloaderOpens++ },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
             }
         }
@@ -49,10 +54,12 @@ class NavigationRegressionTest {
         }
         val initialChanges = navigationChanges
         repeat(3) { compose.onNodeWithText("Home").performClick() }
+        compose.onNodeWithText("Downloader").performClick()
         compose.onNodeWithText("Position: 1").assertIsDisplayed()
         compose.runOnIdle {
             assertSame(original, controller.currentBackStackEntry)
             assertEquals(initialChanges, navigationChanges)
+            assertEquals(1, downloaderOpens)
         }
     }
 
@@ -80,7 +87,11 @@ class NavigationRegressionTest {
                         }
                         composable<SettingsRoute> { Text("Settings page") }
                     }
-                    BottomNavBar(controller, Modifier.align(Alignment.BottomCenter))
+                    BottomNavBar(
+                        controller,
+                        onOpenDownloader = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
             }
         }

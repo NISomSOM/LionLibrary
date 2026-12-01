@@ -56,6 +56,7 @@ import com.singam.lionlibrary.ui.theme.cardEdge
  * [sharedShelf] names the shelf or grid this card sits in. With it, the poster is shared with the
  * Details page a tap opens: it flies out of this card to the top of the page and back. A touch also
  * starts decoding the title's logo and blurred backdrop, so the page has them ready.
+ * [reserveCaptionSpace] keeps horizontal shelves the same height as different cards enter view.
  */
 @Composable
 fun MediaCard(
@@ -65,6 +66,7 @@ fun MediaCard(
     onToggleWatchlist: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     sharedShelf: String? = null,
+    reserveCaptionSpace: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -211,15 +213,18 @@ fun MediaCard(
                 Modifier.padding(top = LionLayout.CaptionGap),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onBackground,
+                minLines = if (reserveCaptionSpace) 2 else 1,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            mediaItem.year?.let {
+            val year = mediaItem.year?.toString()
+            if (year != null || reserveCaptionSpace) {
                 Text(
-                    it.toString(),
+                    year.orEmpty(),
                     Modifier.padding(top = 2.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
         }

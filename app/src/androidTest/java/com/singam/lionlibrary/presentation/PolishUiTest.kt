@@ -3,7 +3,9 @@ package com.singam.lionlibrary.presentation
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
@@ -261,6 +263,43 @@ class PolishUiTest {
         compose.onNodeWithContentDescription("Clear").performClick()
         compose.runOnIdle { assertEquals(LibraryAction.QueryChanged(""), action) }
         compose.onNodeWithText("Anime").assertIsSelected()
+    }
+
+    @Test
+    fun horizontalShelfKeepsTheNextRowInPlaceAsCaptionsChange() {
+        val titles =
+            List(18) { index ->
+                film.copy(
+                    id = index.toLong() + 1,
+                    title =
+                        if (index in 6..11) "A deliberately long title for poster $index"
+                        else "Film $index",
+                    year = if (index < 12) 2020 else null,
+                )
+            }
+        compose.setContent {
+            LionLibraryTheme {
+                Column(Modifier.width(240.dp)) {
+                    MediaRow("Recently Added", titles, {})
+                    Text("Next shelf")
+                }
+            }
+        }
+
+        val row = compose.onNode(hasScrollAction())
+        val nextShelf = compose.onNodeWithText("Next shelf")
+        val originalTop = nextShelf.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        for (index in listOf(8, 14, 0)) {
+            row.performScrollToIndex(index)
+            compose.onNodeWithText(titles[index].title).assertIsDisplayed()
+            val currentTop = nextShelf.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+            assertEquals(
+                "Next shelf moved when poster $index entered view",
+                originalTop,
+                currentTop,
+                1f,
+            )
+        }
     }
 
     @Test

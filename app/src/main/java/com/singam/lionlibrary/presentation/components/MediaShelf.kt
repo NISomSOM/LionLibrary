@@ -49,6 +49,7 @@ fun MediaRow(
                     onLongClick = { onItemLongClick(item) },
                     modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                     sharedShelf = shelfKey,
+                    reserveCaptionSpace = true,
                 )
             }
         }

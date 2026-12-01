@@ -8,6 +8,10 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
+import com.singam.lionlibrary.domain.model.PlayerGesture
+import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.domain.model.ScanSummary
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -185,6 +189,49 @@ class PreferencesManager(context: Context) {
 
     suspend fun setShowChapters(enabled: Boolean) {
         portable.edit { prefs -> prefs[PreferencesKeys.SHOW_CHAPTERS] = enabled }
+    }
+
+    val playerGestures: Flow<PlayerGesturePreferences> = portableData.map { prefs ->
+        val previousDoubleTap = prefs[PreferencesKeys.LEGACY_DOUBLE_TAP_SEEK] ?: true
+        PlayerGesturePreferences(
+            doubleTapSeekBackward =
+                prefs[PreferencesKeys.DOUBLE_TAP_SEEK_BACKWARD] ?: previousDoubleTap,
+            doubleTapSeekForward =
+                prefs[PreferencesKeys.DOUBLE_TAP_SEEK_FORWARD] ?: previousDoubleTap,
+            holdForDoubleSpeed = prefs[PreferencesKeys.HOLD_FOR_DOUBLE_SPEED] ?: true,
+            swipeSeek = prefs[PreferencesKeys.SWIPE_SEEK] ?: true,
+            doubleTapBackwardDuration =
+                DoubleTapSeekDuration.fromStoredSeconds(
+                    prefs[PreferencesKeys.DOUBLE_TAP_BACKWARD_SECONDS]
+                ),
+            doubleTapForwardDuration =
+                DoubleTapSeekDuration.fromStoredSeconds(
+                    prefs[PreferencesKeys.DOUBLE_TAP_FORWARD_SECONDS]
+                ),
+        )
+    }
+
+    suspend fun setPlayerGestureEnabled(gesture: PlayerGesture, enabled: Boolean) {
+        val key =
+            when (gesture) {
+                PlayerGesture.DOUBLE_TAP_SEEK_BACKWARD -> PreferencesKeys.DOUBLE_TAP_SEEK_BACKWARD
+                PlayerGesture.DOUBLE_TAP_SEEK_FORWARD -> PreferencesKeys.DOUBLE_TAP_SEEK_FORWARD
+                PlayerGesture.HOLD_FOR_DOUBLE_SPEED -> PreferencesKeys.HOLD_FOR_DOUBLE_SPEED
+                PlayerGesture.SWIPE_SEEK -> PreferencesKeys.SWIPE_SEEK
+            }
+        portable.edit { prefs -> prefs[key] = enabled }
+    }
+
+    suspend fun setDoubleTapSeekDuration(
+        direction: DoubleTapSeekDirection,
+        duration: DoubleTapSeekDuration,
+    ) {
+        val key =
+            when (direction) {
+                DoubleTapSeekDirection.BACKWARD -> PreferencesKeys.DOUBLE_TAP_BACKWARD_SECONDS
+                DoubleTapSeekDirection.FORWARD -> PreferencesKeys.DOUBLE_TAP_FORWARD_SECONDS
+            }
+        portable.edit { prefs -> prefs[key] = duration.seconds }
     }
 }
 

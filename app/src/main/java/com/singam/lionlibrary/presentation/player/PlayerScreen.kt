@@ -31,9 +31,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -54,14 +57,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.singam.lionlibrary.MainActivity
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.EngineType
+import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.player.engine.AspectMode
 import com.singam.lionlibrary.presentation.player.engine.EnginePlaybackState
+import com.singam.lionlibrary.presentation.player.engine.SubtitleLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import com.singam.lionlibrary.ui.theme.LionTheme
+import kotlin.math.roundToInt
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -79,6 +90,7 @@ fun Context.findActivity(): Activity? =
 @Composable
 fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val gestures by viewModel.playerGestures.collectAsStateWithLifecycle(PlayerGesturePreferences())
     // Read only inside the lambda below, so ticks recompose just the seek bar and time labels.
     val position by viewModel.positionMs.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -203,6 +215,26 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
                 context.getSystemService(Context.AUDIO_SERVICE) as AudioManager,
             )
         }
+    val buttonVolumeLevels = remember {
+        MutableSharedFlow<Float>(
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    }
+    val host = activity as? MainActivity
+    DisposableEffect(host, lifecycleOwner, viewModel, levels) {
+        val adjust: (Int) -> Boolean = { step ->
+            if (
+                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    viewModel.state.value.isPlaying
+            ) {
+                buttonVolumeLevels.tryEmit(levels.stepVolume(step))
+                true
+            } else false
+        }
+        host?.adjustPlayerVolume = adjust
+        onDispose { if (host?.adjustPlayerVolume === adjust) host.adjustPlayerVolume = null }
+    }
     PlayerScreen(
         state = state,
         positionMs = { position },
@@ -215,6 +247,9 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         onBack = onBack,
         snackbarHostState = snackbarHostState,
         levels = levels,
+        subtitleHitTest = viewModel::testSubtitleTouch,
+        buttonVolumeLevels = buttonVolumeLevels,
+        gestures = gestures,
     )
 }
 
@@ -228,6 +263,9 @@ fun PlayerScreen(
     onBack: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     levels: PlayerLevelController = remember { InMemoryPlayerLevelController() },
+    subtitleHitTest: (Float, Float, (Int?) -> Unit) -> Unit = { _, _, onResult -> onResult(null) },
+    buttonVolumeLevels: Flow<Float> = emptyFlow(),
+    gestures: PlayerGesturePreferences = PlayerGesturePreferences(),
 ) {
     val context = LocalContext.current
 
@@ -235,11 +273,16 @@ fun PlayerScreen(
     val currentState by rememberUpdatedState(state)
     val currentOnAction by rememberUpdatedState(onAction)
     val currentPosition by rememberUpdatedState(positionMs)
+    val currentGestures by rememberUpdatedState(gestures)
+    val currentSubtitleHitTest by rememberUpdatedState(subtitleHitTest)
+    var gestureCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Compose-internal gesture feedback; the values they show come from the engine/controller.
     var brightnessLevel by remember { mutableStateOf<Float?>(null) }
     var brightnessDragging by remember { mutableStateOf(false) }
     var volumeLevel by remember { mutableStateOf<Float?>(null) }
     var volumeDragging by remember { mutableStateOf(false) }
+    var dragVolume by remember { mutableFloatStateOf(0f) }
+    var volumeButtonCount by remember { mutableIntStateOf(0) }
     var seekDrag by remember { mutableStateOf<SeekDragFeedback?>(null) }
     var doubleTap by remember { mutableStateOf<DoubleTapFeedback?>(null) }
     var doubleTapCount by remember { mutableIntStateOf(0) }
@@ -251,13 +294,20 @@ fun PlayerScreen(
             brightnessLevel = null
         }
     }
-    LaunchedEffect(volumeDragging) {
+    LaunchedEffect(buttonVolumeLevels) {
+        buttonVolumeLevels.collect { level ->
+            dragVolume = level
+            volumeLevel = level
+            volumeButtonCount++
+        }
+    }
+    LaunchedEffect(volumeDragging, volumeButtonCount) {
         if (!volumeDragging) {
             delay(700)
             volumeLevel = null
         }
     }
-    // Each double tap restarts the short "-10 s / +10 s / Paused / Playing" label.
+    // Each double tap restarts its short feedback label.
     LaunchedEffect(doubleTapCount) {
         if (doubleTapCount > 0) {
             delay(600)
@@ -267,10 +317,9 @@ fun PlayerScreen(
 
     val haptics = LocalHapticFeedback.current
     val gestureHandler =
-        remember(levels, haptics) {
+        remember(levels, haptics, state.session) {
             object : PlayerGestureHandler {
                 private var seekStartMs = 0L
-                private var dragVolume = 0f
                 private var dragBrightness = 0f
 
                 override fun onPictureTapped() = currentOnAction(PlayerAction.OnPictureTapped)
@@ -283,18 +332,22 @@ fun PlayerScreen(
                 override fun onDoubleTap(zone: GestureZone) {
                     val feedback =
                         when (zone) {
-                            GestureZone.LEFT -> DoubleTapFeedback.SEEK_BACK
-                            GestureZone.RIGHT -> DoubleTapFeedback.SEEK_FORWARD
+                            GestureZone.LEFT ->
+                                DoubleTapFeedback.Seek(
+                                    -currentGestures.doubleTapBackwardDuration.seconds
+                                )
+                            GestureZone.RIGHT ->
+                                DoubleTapFeedback.Seek(
+                                    currentGestures.doubleTapForwardDuration.seconds
+                                )
                             GestureZone.CENTER ->
-                                if (currentState.isPlaying) DoubleTapFeedback.PAUSED
-                                else DoubleTapFeedback.RESUMED
+                                if (currentState.isPlaying) DoubleTapFeedback.Paused
+                                else DoubleTapFeedback.Resumed
                         }
                     currentOnAction(
-                        when (zone) {
-                            GestureZone.LEFT -> PlayerAction.OnSeekBackward
-                            GestureZone.RIGHT -> PlayerAction.OnSeekForward
-                            GestureZone.CENTER -> PlayerAction.OnPlayPause
-                        }
+                        if (feedback is DoubleTapFeedback.Seek)
+                            PlayerAction.OnSeekBy(feedback.offsetSeconds * 1_000L)
+                        else PlayerAction.OnPlayPause
                     )
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     doubleTap = feedback
@@ -326,6 +379,31 @@ fun PlayerScreen(
                 override fun onSeekDragEnd() {
                     currentOnAction(PlayerAction.OnScrubEnd)
                     seekDrag = null
+                }
+
+                override fun testSubtitleTouch(position: Offset, onResult: (Int?) -> Unit) {
+                    val coordinates = gestureCoordinates
+                    if (
+                        coordinates == null ||
+                            !coordinates.isAttached ||
+                            !currentState.supportsSubtitlePosition ||
+                            currentState.panel != PlayerPanel.NONE ||
+                            currentState.failure != null ||
+                            currentState.isPauseCardVisible
+                    ) {
+                        onResult(null)
+                    } else {
+                        val point = coordinates.localToWindow(position)
+                        currentSubtitleHitTest(point.x, point.y, onResult)
+                    }
+                }
+
+                override fun onSubtitleDrag(deltaY: Float, subtitleHeightPx: Int) {
+                    currentOnAction(
+                        PlayerAction.OnSubtitlePositionChange(
+                            SubtitleLayout.dragSteps(deltaY, subtitleHeightPx)
+                        )
+                    )
                 }
 
                 override fun onLevelDrag(zone: GestureZone, deltaLevel: Float) {
@@ -417,7 +495,8 @@ fun PlayerScreen(
         Box(
             Modifier.fillMaxSize()
                 .testTag("player-gestures")
-                .playerGestures(state.isLocked, exclusion, gestureHandler)
+                .onGloballyPositioned { gestureCoordinates = it }
+                .playerGestures(state.isLocked, gestures, exclusion, gestureHandler)
         )
 
         // Seek and speed feedback: shadowed text near the top, clear of the picture's centre.
@@ -430,6 +509,13 @@ fun PlayerScreen(
         )
 
         val unlocked = !state.isLocked
+        val showPlaybackControls =
+            showControls &&
+                unlocked &&
+                state.panel != PlayerPanel.INFO &&
+                state.panel != PlayerPanel.SUBTITLES &&
+                state.panel != PlayerPanel.AUDIO &&
+                state.panel != PlayerPanel.EPISODES
         AnimatedVisibility(
             visible = state.isPauseCardVisible,
             enter = fadeIn(),
@@ -446,13 +532,7 @@ fun PlayerScreen(
         }
 
         AnimatedVisibility(
-            visible =
-                showControls &&
-                    unlocked &&
-                    state.panel != PlayerPanel.INFO &&
-                    state.panel != PlayerPanel.SUBTITLES &&
-                    state.panel != PlayerPanel.AUDIO &&
-                    state.panel != PlayerPanel.EPISODES,
+            visible = showPlaybackControls,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -491,15 +571,6 @@ fun PlayerScreen(
                         Modifier.align(Alignment.TopStart)
                             .safeDrawingPadding()
                             .padding(top = 12.dp, start = 20.dp),
-                )
-                PlayerTopActions(
-                    isExternalLoading = state.isExternalFallbackLoading,
-                    onLockClick = { onAction(PlayerAction.OnLockChange(true)) },
-                    onExternalClick = { onAction(PlayerAction.OnExternalFallback) },
-                    modifier =
-                        Modifier.align(Alignment.TopEnd)
-                            .safeDrawingPadding()
-                            .padding(top = 12.dp, end = 20.dp),
                 )
                 PlayerCenterControls(
                     isPlaying = state.isPlaying,
@@ -575,12 +646,20 @@ fun PlayerScreen(
         }
 
         AnimatedVisibility(
-            visible = showControls && state.isLocked,
+            visible = showPlaybackControls || (showControls && state.isLocked),
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center),
+            modifier =
+                Modifier.align(Alignment.TopEnd)
+                    .safeDrawingPadding()
+                    .padding(top = 12.dp, end = 20.dp),
         ) {
-            PlayerUnlockButton(onUnlockClick = { onAction(PlayerAction.OnLockChange(false)) })
+            PlayerTopActions(
+                isLocked = state.isLocked,
+                isExternalLoading = state.isExternalFallbackLoading,
+                onLockClick = { onAction(PlayerAction.OnLockChange(!state.isLocked)) },
+                onExternalClick = { onAction(PlayerAction.OnExternalFallback) },
+            )
         }
 
         AspectFeedback(
@@ -730,9 +809,11 @@ private fun PlayerPanelHost(state: PlayerState, onAction: (PlayerAction) -> Unit
                     onScaleChange = { onAction(PlayerAction.OnSubtitleScaleChange(it)) },
                     onDismiss = dismiss,
                     modifier = panelModifier.align(Alignment.CenterEnd).sideSheet(),
-                    position = state.subtitlePosition,
+                    position = state.subtitlePosition.roundToInt(),
                     supportsPosition = state.supportsSubtitlePosition,
-                    onPositionChange = { onAction(PlayerAction.OnSubtitlePositionChange(it)) },
+                    onPositionChange = {
+                        onAction(PlayerAction.OnSubtitlePositionChange(it.toFloat()))
+                    },
                 )
             PlayerPanel.AUDIO ->
                 AudioPanel(

@@ -45,7 +45,7 @@ data class PlayerState(
     val subtitleDelayMs: Long = 0,
     val subtitleScale: Float = 1f,
     /** Steps above (positive) or below (negative) the default subtitle height. */
-    val subtitlePosition: Int = 0,
+    val subtitlePosition: Float = 0f,
     val supportsSubtitleDelay: Boolean = false,
     val supportsSubtitleScale: Boolean = false,
     val supportsSubtitlePosition: Boolean = false,
@@ -140,6 +140,8 @@ sealed interface PlayerAction {
 
     data class OnSeek(val positionMs: Long) : PlayerAction
 
+    data class OnSeekBy(val offsetMs: Long) : PlayerAction
+
     data object OnSeekForward : PlayerAction
 
     data object OnSeekBackward : PlayerAction
@@ -183,7 +185,7 @@ sealed interface PlayerAction {
     data class OnSubtitleScaleChange(val delta: Float) : PlayerAction
 
     /** +1 raises the subtitles one step, -1 lowers them. */
-    data class OnSubtitlePositionChange(val delta: Int) : PlayerAction
+    data class OnSubtitlePositionChange(val delta: Float) : PlayerAction
 
     data class OnSubtitleLanguageFilter(val language: String?) : PlayerAction
 
@@ -230,6 +232,7 @@ class PlayerViewModel(
 
     // Kept out of [state]: it ticks twice a second, and only the seek bar and time labels read it.
     internal val maxBrightnessOnEntry = settings.maxPlayerBrightness
+    internal val playerGestures = settings.playerGestures
 
     private val mutablePosition = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = mutablePosition.asStateFlow()
@@ -304,6 +307,11 @@ class PlayerViewModel(
     /** Binds the current engine's video output to the surface the screen created for it. */
     fun attachVideoSurface(view: ViewGroup) {
         engine?.attachToView(view)
+    }
+
+    fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (Int?) -> Unit) {
+        val active = engine
+        if (active == null) onResult(null) else active.testSubtitleTouch(windowX, windowY, onResult)
     }
 
     private suspend fun open(next: PlaybackTarget) {
@@ -708,6 +716,7 @@ class PlayerViewModel(
             PlayerAction.Pause -> pause()
             is PlayerAction.OnHostVisibilityChanged -> engine?.setHostVisible(action.isVisible)
             is PlayerAction.OnSeek -> userSeek(action.positionMs)
+            is PlayerAction.OnSeekBy -> userSeek(mutablePosition.value + action.offsetMs)
             PlayerAction.OnSeekForward -> userSeek(mutablePosition.value + 10_000)
             PlayerAction.OnSeekBackward -> userSeek(mutablePosition.value - 10_000)
             is PlayerAction.OnScrub -> {
@@ -779,13 +788,19 @@ class PlayerViewModel(
             }
             is PlayerAction.OnSubtitlePositionChange -> {
                 val current = state.value
+                val minimum =
+                    engine?.minimumSubtitlePosition()
+                        ?: SubtitleLayout.minimumPosition(current.engineType)
                 val position =
                     SubtitleLayout.constrainPosition(
                         current.engineType,
-                        current.subtitlePosition + action.delta,
+                        current.subtitlePosition.coerceAtLeast(minimum) + action.delta,
+                        minimum,
                     )
-                engine?.setSubtitlePosition(position)
-                mutableState.update { it.copy(subtitlePosition = position) }
+                if (position != current.subtitlePosition) {
+                    engine?.setSubtitlePosition(position)
+                    mutableState.update { it.copy(subtitlePosition = position) }
+                }
             }
             is PlayerAction.OnEpisodesSeasonSelect ->
                 mutableState.update { it.copy(episodesSeason = action.season) }

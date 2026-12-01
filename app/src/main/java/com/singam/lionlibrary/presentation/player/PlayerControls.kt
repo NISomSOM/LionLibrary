@@ -33,31 +33,38 @@ internal fun PlayerBackButton(onBackClick: () -> Unit, modifier: Modifier = Modi
     }
 }
 
-/** Lock and open-in-external-player in the top-right corner. */
+/** The lock toggle stays in the corner. External playback is available while unlocked. */
 @Composable
 internal fun PlayerTopActions(
+    isLocked: Boolean,
     isExternalLoading: Boolean,
     onLockClick: () -> Unit,
     onExternalClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PlayerTonalIconButton(onClick = onLockClick) {
-            Icon(Icons.Rounded.Lock, contentDescription = stringResource(R.string.ui_lock))
-        }
-        PlayerTonalIconButton(onClick = onExternalClick, enabled = !isExternalLoading) {
-            if (isExternalLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            } else {
-                Icon(
-                    Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = stringResource(R.string.ui_open_external),
-                )
+        if (!isLocked) {
+            PlayerTonalIconButton(onClick = onExternalClick, enabled = !isExternalLoading) {
+                if (isExternalLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                } else {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = stringResource(R.string.ui_open_external),
+                    )
+                }
             }
+        }
+        PlayerTonalIconButton(onClick = onLockClick) {
+            Icon(
+                imageVector = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                contentDescription =
+                    stringResource(if (isLocked) R.string.ui_unlock else R.string.ui_lock),
+            )
         }
     }
 }
@@ -116,24 +123,6 @@ internal fun PlayerCenterControls(
     }
 }
 
-/** Shown on tap while the screen is locked; the only control that works then. */
-@Composable
-internal fun PlayerUnlockButton(onUnlockClick: () -> Unit, modifier: Modifier = Modifier) {
-    FilledTonalButton(
-        onClick = onUnlockClick,
-        modifier = modifier,
-        colors =
-            ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.scrim.copy(alpha = .6f),
-                contentColor = MaterialTheme.colorScheme.onBackground,
-            ),
-    ) {
-        Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.ui_unlock))
-    }
-}
-
 @Composable
 private fun PlayerTonalIconButton(
     onClick: () -> Unit,
@@ -159,13 +148,19 @@ private fun onVideoIconColors() =
 @Preview(name = "Top actions")
 @Composable
 private fun TopActionsPreview() {
-    LionLibraryTheme { PlayerTopActions(false, {}, {}) }
+    LionLibraryTheme { PlayerTopActions(false, false, {}, {}) }
 }
 
 @Preview(name = "Top actions, opening external")
 @Composable
 private fun TopActionsLoadingPreview() {
-    LionLibraryTheme { PlayerTopActions(true, {}, {}) }
+    LionLibraryTheme { PlayerTopActions(false, true, {}, {}) }
+}
+
+@Preview(name = "Top actions, locked")
+@Composable
+private fun TopActionsLockedPreview() {
+    LionLibraryTheme { PlayerTopActions(true, false, {}, {}) }
 }
 
 @Preview(name = "Back")
@@ -184,16 +179,4 @@ private fun CenterPlayingPreview() {
 @Composable
 private fun CenterPausedPreview() {
     LionLibraryTheme { PlayerCenterControls(false, {}, {}, {}) }
-}
-
-@Preview(name = "Unlock")
-@Composable
-private fun UnlockPreview() {
-    LionLibraryTheme { PlayerUnlockButton({}) }
-}
-
-@Preview(name = "Unlock, large font", fontScale = 2f)
-@Composable
-private fun UnlockLargeFontPreview() {
-    LionLibraryTheme { PlayerUnlockButton({}) }
 }

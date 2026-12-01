@@ -1,0 +1,103 @@
+package com.singam.lionlibrary.presentation.player.engine
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.os.Handler
+import android.view.PixelCopy
+import android.view.SurfaceView
+import android.view.View
+import kotlin.math.ceil
+import kotlin.math.floor
+
+/** Sample only the subtitle layer so a gesture on the picture keeps its usual meaning. */
+internal fun View.hitsSubtitle(windowX: Float, windowY: Float): Boolean {
+    val region = subtitleRegion(windowX, windowY) ?: return false
+    val sample = Bitmap.createBitmap(region.width(), region.height(), Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = Canvas(sample)
+        canvas.translate(-region.left.toFloat(), -region.top.toFloat())
+        draw(canvas)
+        return sample.hasInk(Rect(0, 0, sample.width, sample.height))
+    } finally {
+        sample.recycle()
+    }
+}
+
+/** libVLC draws into a separate transparent surface. Copy a small image only at touch-down. */
+internal fun SurfaceView.testSubtitlePixels(
+    windowX: Float,
+    windowY: Float,
+    handler: Handler,
+    onResult: (Int?) -> Unit,
+) {
+    val region = subtitleRegion(windowX, windowY)
+    if (region == null || !holder.surface.isValid) {
+        onResult(null)
+        return
+    }
+    val viewWidth = width
+    val viewHeight = height
+    val sampleSize = 192
+    val sample = Bitmap.createBitmap(sampleSize, sampleSize, Bitmap.Config.ARGB_8888)
+    val scaled =
+        Rect(
+            region.left * sampleSize / viewWidth,
+            region.top * sampleSize / viewHeight,
+            ceil(region.right * sampleSize.toFloat() / viewWidth).toInt(),
+            ceil(region.bottom * sampleSize.toFloat() / viewHeight).toInt(),
+        )
+    try {
+        PixelCopy.request(
+            this,
+            sample,
+            { result ->
+                val hit =
+                    result == PixelCopy.SUCCESS &&
+                        sample.hasTransparentCorner() &&
+                        sample.hasInk(scaled)
+                sample.recycle()
+                onResult(viewHeight.takeIf { hit })
+            },
+            handler,
+        )
+    } catch (_: IllegalArgumentException) {
+        // The surface can be destroyed between the validity check and the request.
+        sample.recycle()
+        onResult(null)
+    }
+}
+
+private fun View.subtitleRegion(windowX: Float, windowY: Float): Rect? {
+    if (!isShown || width == 0 || height == 0 || scaleX <= 0f || scaleY <= 0f) return null
+    val origin = IntArray(2)
+    getLocationInWindow(origin)
+    val x = (windowX - origin[0]) / scaleX
+    val y = (windowY - origin[1]) / scaleY
+    if (x < 0 || x >= width || y < 0 || y >= height) return null
+    // Allow for the spaces between letters and a finger's imprecise point of contact.
+    val touchRadius = 12f * resources.displayMetrics.density
+    return Rect(
+        floor(x - touchRadius / scaleX).toInt().coerceAtLeast(0),
+        floor(y - touchRadius / scaleY).toInt().coerceAtLeast(0),
+        ceil(x + touchRadius / scaleX).toInt().coerceAtMost(width),
+        ceil(y + touchRadius / scaleY).toInt().coerceAtMost(height),
+    )
+}
+
+private fun Bitmap.hasInk(region: Rect): Boolean {
+    for (y in region.top until region.bottom) {
+        for (x in region.left until region.right) {
+            if (Color.alpha(getPixel(x, y)) >= 32) return true
+        }
+    }
+    return false
+}
+
+// A surface without an alpha channel cannot distinguish subtitle pixels from its background.
+private fun Bitmap.hasTransparentCorner(): Boolean =
+    Color.alpha(getPixel(0, 0)) < 32 ||
+        Color.alpha(getPixel(width - 1, 0)) < 32 ||
+        Color.alpha(getPixel(0, height - 1)) < 32 ||
+        Color.alpha(getPixel(width - 1, height - 1)) < 32

@@ -199,6 +199,19 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun relativeSeeksClampAtTheStartAndEndOfTheVideo() = playerTest {
+        val engine = start()
+        openingChapterAt(engine, 15_000L)
+        vm.onAction(PlayerAction.OnSeekBy(-30_000L))
+        assertEquals(0L, engine.position)
+        vm.onAction(PlayerAction.OnSeekBy(120_000L))
+        assertEquals(120_000L, engine.position)
+        vm.onAction(PlayerAction.OnSeek(1_390_000L))
+        vm.onAction(PlayerAction.OnSeekBy(20_000L))
+        assertEquals(1_400_000L, engine.position)
+    }
+
+    @Test
     fun aLatePositionSampleDoesNotUndoASeekOrSaveAnUnconfirmedTarget() = playerTest {
         val engine = start()
         openingChapterAt(engine, 120_000)
@@ -455,11 +468,13 @@ class PlayerViewModelTest {
     fun subtitlePositionIsClampedAndReachesTheEngine() = playerTest {
         val engine = start()
 
-        repeat(40) { vm.onAction(PlayerAction.OnSubtitlePositionChange(1)) }
-        assertEquals(SubtitleLayout.MAX_POSITION, vm.state.value.subtitlePosition)
-        assertEquals(SubtitleLayout.MAX_POSITION, engine.lastSubtitlePosition)
-        repeat(40) { vm.onAction(PlayerAction.OnSubtitlePositionChange(-1)) }
-        assertEquals(SubtitleLayout.MIN_POSITION, engine.lastSubtitlePosition)
+        vm.onAction(PlayerAction.OnSubtitlePositionChange(0.5f))
+        assertEquals(0.5f, engine.lastSubtitlePosition)
+        repeat(40) { vm.onAction(PlayerAction.OnSubtitlePositionChange(1f)) }
+        assertEquals(SubtitleLayout.MAX_POSITION.toFloat(), vm.state.value.subtitlePosition)
+        assertEquals(SubtitleLayout.MAX_POSITION.toFloat(), engine.lastSubtitlePosition)
+        repeat(40) { vm.onAction(PlayerAction.OnSubtitlePositionChange(-1f)) }
+        assertEquals(SubtitleLayout.MIN_POSITION.toFloat(), engine.lastSubtitlePosition)
     }
 
     @Test
@@ -557,7 +572,7 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
     var released = false
     var speed = 1f
     var speedChanges = 0
-    var lastSubtitlePosition = 0
+    var lastSubtitlePosition = 0f
     var selectedAudio: String? = null
     var selectedSubtitle: String? = null
     private var audio = emptyList<EngineTrackInfo>()
@@ -596,7 +611,7 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
 
     override val supportsSubtitlePosition = true
 
-    override fun setSubtitlePosition(steps: Int) {
+    override fun setSubtitlePosition(steps: Float) {
         lastSubtitlePosition = steps
     }
 

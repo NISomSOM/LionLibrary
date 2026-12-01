@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -21,6 +23,7 @@ import com.singam.lionlibrary.presentation.library.*
 import com.singam.lionlibrary.presentation.player.*
 import com.singam.lionlibrary.presentation.settings.*
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -329,6 +332,291 @@ class ReleaseUiTest {
         } finally {
             check(file.canonicalFile.parentFile == context.cacheDir.canonicalFile)
             file.delete()
+        }
+    }
+
+    @Test
+    fun playerLockAndUnlockUseTheSameTopRightSlot() {
+        var state by androidx.compose.runtime.mutableStateOf(PlayerState(showControls = true))
+        var externalRequests = 0
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state = state,
+                    positionMs = { 0L },
+                    videoSurface = {},
+                    onAction = { action ->
+                        when (action) {
+                            is PlayerAction.OnLockChange ->
+                                state =
+                                    state.copy(
+                                        isLocked = action.isLocked,
+                                        showControls = !action.isLocked,
+                                    )
+                            is PlayerAction.OnControlsVisibilityChanged ->
+                                state = state.copy(showControls = action.isVisible)
+                            PlayerAction.OnExternalFallback -> externalRequests++
+                            else -> Unit
+                        }
+                    },
+                    onBack = {},
+                )
+            }
+        }
+
+        val lock = compose.onNodeWithContentDescription("Lock controls")
+        val unlock = compose.onNodeWithContentDescription("Unlock")
+        val external = compose.onNodeWithContentDescription("Open External")
+        val video = compose.onNodeWithTag("player-gestures")
+        val lockBounds = lock.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val videoCenter = video.fetchSemanticsNode().boundsInRoot.center
+        assertTrue(lockBounds.center.x > videoCenter.x)
+        assertTrue(lockBounds.center.y < videoCenter.y)
+        assertTrue(external.fetchSemanticsNode().boundsInRoot.right <= lockBounds.left)
+        external.performClick()
+        compose.runOnIdle { assertEquals(1, externalRequests) }
+
+        lock.performClick()
+        unlock.assertDoesNotExist()
+        video.performTouchInput { click(center) }
+        assertEquals(lockBounds, unlock.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        external.assertDoesNotExist()
+
+        unlock.performClick()
+        lock.assertIsDisplayed()
+        external.assertIsDisplayed()
+    }
+
+    @Test
+    fun verticalDragMovesVisibleSubtitlesWithoutTakingOverOtherSwipes() {
+        var locked by androidx.compose.runtime.mutableStateOf(false)
+        var cueVisible = true
+        var subtitleSteps = 0f
+        var episodeSwipes = 0
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state =
+                        PlayerState(
+                            showControls = false,
+                            isEpisode = true,
+                            isLocked = locked,
+                            supportsSubtitlePosition = true,
+                        ),
+                    positionMs = { 0L },
+                    videoSurface = {},
+                    onAction = { action ->
+                        when (action) {
+                            is PlayerAction.OnSubtitlePositionChange ->
+                                subtitleSteps += action.delta
+                            PlayerAction.OnPanelChange(PlayerPanel.EPISODES) -> episodeSwipes++
+                            else -> Unit
+                        }
+                    },
+                    onBack = {},
+                    subtitleHitTest = { _, _, result -> result(600.takeIf { cueVisible }) },
+                )
+            }
+        }
+
+        val video = compose.onNodeWithTag("player-gestures")
+        video.performTouchInput {
+            swipe(start = center, end = center.copy(y = center.y - height * .2f))
+        }
+        compose.runOnIdle {
+            assertTrue(subtitleSteps > 0f)
+            assertEquals(0, episodeSwipes)
+        }
+        video.performTouchInput {
+            swipe(start = center, end = center.copy(y = center.y + height * .2f))
+        }
+        compose.runOnIdle {
+            assertEquals(0f, subtitleSteps, .01f)
+            cueVisible = false
+        }
+        video.performTouchInput {
+            swipe(start = center, end = center.copy(y = center.y - height * .2f))
+        }
+        compose.runOnIdle {
+            assertEquals(1, episodeSwipes)
+            assertEquals(0f, subtitleSteps, .01f)
+            cueVisible = true
+            locked = true
+        }
+        video.performTouchInput {
+            swipe(start = center, end = center.copy(y = center.y - height * .2f))
+        }
+        compose.runOnIdle {
+            assertEquals(1, episodeSwipes)
+            assertEquals(0f, subtitleSteps, .01f)
+        }
+    }
+
+    @Test
+    fun doubleTapDurationSlidersOfferSixStopsAndSaveOnlyTheirOwnDirection() {
+        var preferences by androidx.compose.runtime.mutableStateOf(PlayerGesturePreferences())
+        compose.setContent {
+            LionLibraryTheme {
+                SettingsScreen(
+                    SettingsState(playerGestures = preferences),
+                    { action ->
+                        if (action is SettingsAction.OnDoubleTapSeekDurationChange) {
+                            preferences =
+                                when (action.direction) {
+                                    DoubleTapSeekDirection.BACKWARD ->
+                                        preferences.copy(
+                                            doubleTapBackwardDuration = action.duration
+                                        )
+                                    DoubleTapSeekDirection.FORWARD ->
+                                        preferences.copy(doubleTapForwardDuration = action.duration)
+                                }
+                        }
+                    },
+                    {},
+                    {},
+                )
+            }
+        }
+
+        val backward = compose.onNodeWithContentDescription("Backward double-tap jump length")
+        val forward = compose.onNodeWithContentDescription("Forward double-tap jump length")
+        val stops = listOf(5, 10, 20, 30, 60, 120)
+        backward.performScrollTo().assertIsDisplayed()
+        for ((stop, seconds) in stops.withIndex()) {
+            backward.performSemanticsAction(SemanticsActions.SetProgress) { it(stop.toFloat()) }
+            backward.assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    "$seconds seconds",
+                )
+            )
+        }
+        forward
+            .performScrollTo()
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "10 seconds")
+            )
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+
+        compose.runOnIdle {
+            assertEquals(DoubleTapSeekDuration.SECONDS_120, preferences.doubleTapBackwardDuration)
+            assertEquals(DoubleTapSeekDuration.SECONDS_60, preferences.doubleTapForwardDuration)
+            preferences = preferences.copy(doubleTapSeekForward = false)
+        }
+        forward
+            .assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "60 seconds")
+            )
+    }
+
+    @Test
+    fun playerGestureSwitchesGateOnlyTheirOwnGestures() {
+        var gestures by
+            androidx.compose.runtime.mutableStateOf(
+                PlayerGesturePreferences(
+                    doubleTapSeekBackward = false,
+                    holdForDoubleSpeed = false,
+                    doubleTapForwardDuration = DoubleTapSeekDuration.SECONDS_120,
+                )
+            )
+        val actions = mutableListOf<PlayerAction>()
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state =
+                        PlayerState(isPlaying = true, showControls = false, durationMs = 90_000),
+                    positionMs = { 45_000L },
+                    videoSurface = {},
+                    onAction = { actions.add(it) },
+                    onBack = {},
+                    gestures = gestures,
+                )
+            }
+        }
+
+        val video = compose.onNodeWithTag("player-gestures")
+        fun doubleTapSides() {
+            video.performTouchInput { doubleClick(center.copy(x = width * .2f)) }
+            video.performTouchInput { doubleClick(center.copy(x = width * .8f)) }
+        }
+        fun swipeBothWays() {
+            video.performTouchInput {
+                swipe(start = center, end = center.copy(x = width * .75f))
+                swipe(start = center, end = center.copy(x = width * .25f))
+            }
+        }
+
+        doubleTapSides()
+        compose.onNodeWithText("+120 s").assertIsDisplayed()
+        video.performTouchInput { doubleClick(center) }
+        video.performTouchInput { longClick(center) }
+        swipeBothWays()
+        compose.runOnIdle {
+            assertEquals(
+                listOf(PlayerAction.OnSeekBy(120_000L)),
+                actions.filterIsInstance<PlayerAction.OnSeekBy>(),
+            )
+            assertTrue(actions.contains(PlayerAction.OnPlayPause))
+            assertTrue(actions.none { it is PlayerAction.OnHoldSpeedChange })
+            val targets = actions.filterIsInstance<PlayerAction.OnScrub>().map { it.positionMs }
+            assertTrue(targets.any { it > 45_000 } && targets.any { it < 45_000 })
+            actions.clear()
+            gestures =
+                PlayerGesturePreferences(
+                    doubleTapSeekForward = false,
+                    swipeSeek = false,
+                    doubleTapBackwardDuration = DoubleTapSeekDuration.SECONDS_30,
+                )
+        }
+
+        doubleTapSides()
+        compose.onNodeWithText("−30 s").assertIsDisplayed()
+        video.performTouchInput { longClick(center) }
+        swipeBothWays()
+        compose.runOnIdle {
+            assertEquals(
+                listOf(PlayerAction.OnSeekBy(-30_000L)),
+                actions.filterIsInstance<PlayerAction.OnSeekBy>(),
+            )
+            assertEquals(
+                listOf(PlayerAction.OnHoldSpeedChange(true), PlayerAction.OnHoldSpeedChange(false)),
+                actions.filterIsInstance<PlayerAction.OnHoldSpeedChange>(),
+            )
+            assertTrue(actions.none { it is PlayerAction.OnScrub || it == PlayerAction.OnScrubEnd })
+        }
+    }
+
+    @Test
+    fun playerVolumeFeedbackStaysVisibleWhenButtonsRepeatAtTheLimit() {
+        val volumeButtons = MutableSharedFlow<Float>(extraBufferCapacity = 1)
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state = PlayerState(isPlaying = true, showControls = false),
+                    positionMs = { 0L },
+                    videoSurface = {},
+                    onAction = {},
+                    onBack = {},
+                    buttonVolumeLevels = volumeButtons,
+                )
+            }
+        }
+
+        val indicator = compose.onNodeWithText("100%")
+        indicator.assertDoesNotExist()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { assertTrue(volumeButtons.tryEmit(1f)) }
+        compose.mainClock.advanceTimeBy(500)
+        indicator.assertIsDisplayed()
+
+        compose.runOnIdle { assertTrue(volumeButtons.tryEmit(1f)) }
+        compose.mainClock.advanceTimeBy(400)
+        indicator.assertIsDisplayed()
+
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(2_000) {
+            compose.onAllNodesWithText("100%").fetchSemanticsNodes().isEmpty()
         }
     }
 

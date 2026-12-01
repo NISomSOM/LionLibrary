@@ -3,6 +3,8 @@ package com.singam.lionlibrary.testing
 import android.content.Intent
 import android.net.Uri
 import com.singam.lionlibrary.domain.model.DataError
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
 import com.singam.lionlibrary.domain.model.Episode
 import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.LibraryQuery
@@ -10,6 +12,8 @@ import com.singam.lionlibrary.domain.model.MediaFilter
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.OperationResult
+import com.singam.lionlibrary.domain.model.PlayerGesture
+import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.domain.model.ScanSummary
 import com.singam.lionlibrary.domain.model.Season
 import com.singam.lionlibrary.domain.model.WatchProgress
@@ -261,6 +265,7 @@ class FakeSettingsRepository : SettingsRepository {
     override val detailsBlur = MutableStateFlow(true)
     override val maxPlayerBrightness = MutableStateFlow(false)
     override val showChapters = MutableStateFlow(true)
+    override val playerGestures = MutableStateFlow(PlayerGesturePreferences())
 
     /** When set, every write throws it (a full or unreadable DataStore). */
     var writeFailure: Throwable? = null
@@ -300,6 +305,34 @@ class FakeSettingsRepository : SettingsRepository {
         write(maxPlayerBrightness, enabled)
 
     override suspend fun setShowChapters(enabled: Boolean) = write(showChapters, enabled)
+
+    override suspend fun setPlayerGestureEnabled(gesture: PlayerGesture, enabled: Boolean) {
+        val current = playerGestures.value
+        val updated =
+            when (gesture) {
+                PlayerGesture.DOUBLE_TAP_SEEK_BACKWARD ->
+                    current.copy(doubleTapSeekBackward = enabled)
+                PlayerGesture.DOUBLE_TAP_SEEK_FORWARD ->
+                    current.copy(doubleTapSeekForward = enabled)
+                PlayerGesture.HOLD_FOR_DOUBLE_SPEED -> current.copy(holdForDoubleSpeed = enabled)
+                PlayerGesture.SWIPE_SEEK -> current.copy(swipeSeek = enabled)
+            }
+        write(playerGestures, updated)
+    }
+
+    override suspend fun setDoubleTapSeekDuration(
+        direction: DoubleTapSeekDirection,
+        duration: DoubleTapSeekDuration,
+    ) {
+        val current = playerGestures.value
+        val updated =
+            when (direction) {
+                DoubleTapSeekDirection.BACKWARD ->
+                    current.copy(doubleTapBackwardDuration = duration)
+                DoubleTapSeekDirection.FORWARD -> current.copy(doubleTapForwardDuration = duration)
+            }
+        write(playerGestures, updated)
+    }
 }
 
 class FakeMetadataRepository : MetadataRepository {

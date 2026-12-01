@@ -38,7 +38,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
     private var chaptersRead = false
     private var subtitlesHidden = false
     private var subtitleScale = 1f
-    private var subtitlePosition = 0
+    private var subtitlePosition = 0f
     private var subtitleSurface: SurfaceView? = null
     private val subtitleLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         applySubtitleLayout()
@@ -314,9 +314,24 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         applySubtitleLayout()
     }
 
-    override fun setSubtitlePosition(steps: Int) {
+    override fun setSubtitlePosition(steps: Float) {
         subtitlePosition = steps
         applySubtitleLayout()
+    }
+
+    override fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (Int?) -> Unit) {
+        val surface = subtitleSurface
+        if (
+            surface == null ||
+                released ||
+                subtitlesHidden ||
+                !mediaLoaded ||
+                mediaPlayer.spuTrack < 0
+        ) {
+            onResult(null)
+        } else {
+            surface.testSubtitlePixels(windowX, windowY, mainHandler, onResult)
+        }
     }
 
     private fun applySubtitleLayout() {
@@ -328,7 +343,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         surface.scaleY = subtitleScale
         surface.translationY =
             if (subtitlesHidden) (surface.height + (currentLayout?.height ?: 0)) * 2f
-            else -subtitlePosition * SubtitleLayout.STEP * surface.height
+            else SubtitleLayout.translationY(subtitlePosition, surface.height)
     }
 
     private fun detachViews() {

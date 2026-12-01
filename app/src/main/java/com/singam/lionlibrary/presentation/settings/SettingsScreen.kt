@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +36,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.DataError
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
+import com.singam.lionlibrary.domain.model.PlayerGesture
 import com.singam.lionlibrary.domain.model.ScanOutcome
 import com.singam.lionlibrary.presentation.components.PageHeading
 import com.singam.lionlibrary.presentation.navigation.LocalFloatingNavigationInset
@@ -42,6 +46,7 @@ import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
@@ -321,6 +326,83 @@ fun SettingsScreen(
                     { onAction(SettingsAction.OnMaxPlayerBrightnessToggle(it)) },
                 )
             }
+            SettingsSection(stringResource(R.string.player_gestures)) {
+                PlaybackSetting(
+                    stringResource(R.string.double_tap_to_seek_backward),
+                    state.playerGestures.doubleTapSeekBackward,
+                    {
+                        onAction(
+                            SettingsAction.OnPlayerGestureToggle(
+                                PlayerGesture.DOUBLE_TAP_SEEK_BACKWARD,
+                                it,
+                            )
+                        )
+                    },
+                    description = stringResource(R.string.double_tap_to_seek_backward_description),
+                )
+                DoubleTapDurationSlider(
+                    label = stringResource(R.string.double_tap_backward_duration),
+                    duration = state.playerGestures.doubleTapBackwardDuration,
+                    enabled = state.playerGestures.doubleTapSeekBackward,
+                    onChange = {
+                        onAction(
+                            SettingsAction.OnDoubleTapSeekDurationChange(
+                                DoubleTapSeekDirection.BACKWARD,
+                                it,
+                            )
+                        )
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                PlaybackSetting(
+                    stringResource(R.string.double_tap_to_seek_forward),
+                    state.playerGestures.doubleTapSeekForward,
+                    {
+                        onAction(
+                            SettingsAction.OnPlayerGestureToggle(
+                                PlayerGesture.DOUBLE_TAP_SEEK_FORWARD,
+                                it,
+                            )
+                        )
+                    },
+                    description = stringResource(R.string.double_tap_to_seek_forward_description),
+                )
+                DoubleTapDurationSlider(
+                    label = stringResource(R.string.double_tap_forward_duration),
+                    duration = state.playerGestures.doubleTapForwardDuration,
+                    enabled = state.playerGestures.doubleTapSeekForward,
+                    onChange = {
+                        onAction(
+                            SettingsAction.OnDoubleTapSeekDurationChange(
+                                DoubleTapSeekDirection.FORWARD,
+                                it,
+                            )
+                        )
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                PlaybackSetting(
+                    stringResource(R.string.hold_for_double_speed),
+                    state.playerGestures.holdForDoubleSpeed,
+                    {
+                        onAction(
+                            SettingsAction.OnPlayerGestureToggle(
+                                PlayerGesture.HOLD_FOR_DOUBLE_SPEED,
+                                it,
+                            )
+                        )
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                PlaybackSetting(
+                    stringResource(R.string.swipe_to_seek),
+                    state.playerGestures.swipeSeek,
+                    {
+                        onAction(SettingsAction.OnPlayerGestureToggle(PlayerGesture.SWIPE_SEEK, it))
+                    },
+                    description = stringResource(R.string.swipe_to_seek_description),
+                )
+            }
             SettingsSection(stringResource(R.string.appearance)) {
                 // Tablets never fly the poster (banner hero and crossfade in every orientation),
                 // so the switch is greyed out there; the saved choice is kept for phones.
@@ -497,6 +579,59 @@ private fun FolderSetting(
                 null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun DoubleTapDurationSlider(
+    label: String,
+    duration: DoubleTapSeekDuration,
+    enabled: Boolean,
+    onChange: (DoubleTapSeekDuration) -> Unit,
+) {
+    val durations = DoubleTapSeekDuration.entries
+    var selectedIndex by remember(duration, enabled) { mutableIntStateOf(duration.ordinal) }
+    val value =
+        stringResource(R.string.double_tap_duration_seconds, durations[selectedIndex].seconds)
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else .45f)
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                stringResource(R.string.double_tap_duration),
+                style = MaterialTheme.typography.bodySmall,
+                color = tint,
+            )
+            Text(value, style = MaterialTheme.typography.bodySmall, color = tint)
+        }
+        Slider(
+            value = selectedIndex.toFloat(),
+            onValueChange = { selectedIndex = it.roundToInt() },
+            onValueChangeFinished = {
+                val selected = durations[selectedIndex]
+                selectedIndex = duration.ordinal
+                onChange(selected)
+            },
+            valueRange = 0f..durations.lastIndex.toFloat(),
+            steps = durations.size - 2,
+            enabled = enabled,
+            modifier =
+                Modifier.semantics {
+                    contentDescription = label
+                    stateDescription = value
+                },
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            durations.forEach {
+                Text(
+                    it.seconds.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tint,
+                )
+            }
         }
     }
 }

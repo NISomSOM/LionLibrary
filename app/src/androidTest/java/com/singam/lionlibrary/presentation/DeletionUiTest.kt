@@ -172,6 +172,9 @@ class DeletionUiTest {
                 )
             }
         }
+        compose.onNodeWithText("Delete folder permanently?").assertIsDisplayed()
+        compose.onNodeWithText("Shows/Show").assertIsDisplayed()
+        compose.onNodeWithText("(4 files)", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Deleting…").assertIsNotEnabled()
         screenshot("delete-show-busy")
         compose.onNodeWithText("Cancel").assertIsNotEnabled()

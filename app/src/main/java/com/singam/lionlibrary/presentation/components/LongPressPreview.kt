@@ -177,6 +177,7 @@ fun LongPressPreview(
         Box(
             modifier
                 .fillMaxSize()
+                .semantics { paneTitle = title }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -190,10 +191,7 @@ fun LongPressPreview(
             val tablet = LionLayout.isTablet
             Column(
                 Modifier.widthIn(max = if (tablet) 480.dp else 360.dp)
-                    .verticalScroll(rememberScrollState())
-                    .semantics {
-                        paneTitle = title
-                    },
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(LionLayout.SpaceL),
             ) {

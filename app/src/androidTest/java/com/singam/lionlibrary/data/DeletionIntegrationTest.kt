@@ -162,7 +162,7 @@ class DeletionIntegrationTest {
     }
 
     @Test
-    fun movieDeletesOnlyReviewedFileNeverItsFolderOrSibling() = scenario {
+    fun looseMovieDeletesOnlyReviewedFileAndKeepsLibraryRootAndSibling() = scenario {
         movie(1, "one")
         movie(2, "two")
         val plan = preview(DeletionTarget(1))
@@ -174,6 +174,56 @@ class DeletionIntegrationTest {
         assertNotNull(db.watchProgressDao().getProgress(2, 0))
         assertTrue(repository.delete(plan) is OperationResult.Failure)
         assertEquals(1, docs.calls.size)
+    }
+
+    @Test
+    fun movieDeletesItsImmediateFolderAndSidecarsButKeepsParentAndSibling() = scenario {
+        docs.put("M", node("collection", "M"))
+        docs.put("M", node("movie-folder", "collection"))
+        docs.put("M", node("extras", "movie-folder"))
+        docs.put("M", node("subtitle", "extras", false))
+        movie(1, "movie", "movie-folder")
+        movie(2, "neighbor", "collection")
+
+        val plan = preview(DeletionTarget(1))
+        assertTrue(plan.isFolder)
+        assertEquals("M/collection/movie-folder", plan.location)
+        assertEquals(2, plan.fileCount)
+        assertTrue(repository.delete(plan) is OperationResult.Success)
+        assertEquals(listOf("M" to "movie-folder"), docs.calls)
+        assertEquals(setOf("M", "collection", "neighbor"), docs.trees.getValue("M").nodes.keys)
+        assertNull(db.mediaDao().getById(1))
+        assertNotNull(db.mediaDao().getById(2))
+    }
+
+    @Test
+    fun sharedMovieFolderOnlyOffersFileDeletion() = scenario {
+        docs.put("M", node("shared", "M"))
+        movie(1, "movie", "shared")
+        docs.put("M", node("unindexed", "shared", false, true))
+
+        val plan = preview(DeletionTarget(1))
+        assertFalse(plan.isFolder)
+        assertEquals("M/shared/movie", plan.location)
+        assertTrue(repository.delete(plan) is OperationResult.Success)
+        assertEquals(listOf("M" to "movie"), docs.calls)
+        assertTrue("unindexed" in docs.trees.getValue("M").nodes)
+    }
+
+    @Test
+    fun movieFolderPreviewProtectsNestedLibraryRootAndRejectsNewSidecar() = scenario {
+        docs.put("M", node("movie-folder", "M"))
+        docs.put("M", node("nested", "movie-folder"))
+        movie(1, "movie", "movie-folder")
+        settings.shows.value = "fixture|nested|nested"
+        assertFalse(preview(DeletionTarget(1)).isFolder)
+
+        settings.shows.value = ""
+        val plan = preview(DeletionTarget(1))
+        assertTrue(plan.isFolder)
+        docs.put("M", node("new-sidecar", "movie-folder", false))
+        assertEquals(OperationResult.Failure(DeletionError.CHANGED), repository.delete(plan))
+        assertTrue(docs.calls.isEmpty())
     }
 
     @Test
@@ -290,8 +340,8 @@ private class Fixture(val db: MediaDatabase) {
     suspend fun preview(target: DeletionTarget) =
         (repository.preview(target) as OperationResult.Success).data
 
-    suspend fun movie(id: Long, file: String) {
-        docs.put("M", node(file, "M", false, true))
+    suspend fun movie(id: Long, file: String, parent: String = "M") {
+        docs.put("M", node(file, parent, false, true))
         db.mediaDao().insert(media(id, "MOVIE", "fixture|M|$file"))
         db.watchProgressDao().upsert(WatchProgressEntity(id, 0, .5f, 5, 10, 1, false))
     }

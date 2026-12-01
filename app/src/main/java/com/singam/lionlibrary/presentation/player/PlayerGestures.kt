@@ -11,6 +11,7 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 
 /** What the player does with a recognised gesture. Implemented by the player screen. */
 @Stable
@@ -86,10 +87,11 @@ private sealed interface Start {
  */
 internal fun Modifier.playerGestures(
     locked: Boolean,
+    gestures: PlayerGesturePreferences,
     exclusion: () -> GestureExclusion,
     handler: PlayerGestureHandler,
 ): Modifier =
-    pointerInput(locked, handler) {
+    pointerInput(locked, gestures, handler) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (locked) {
@@ -97,14 +99,24 @@ internal fun Modifier.playerGestures(
                 return@awaitEachGesture
             }
             val subtitle = SubtitleTouch(down.position, handler)
-            val start = start(down)
+            val start = start(down, gestures.holdForDoubleSpeed)
             if (start != Start.Tap) {
-                follow(down, start, exclusion(), handler, subtitle)
+                follow(down, start, exclusion(), handler, subtitle, gestures.swipeSeek)
                 return@awaitEachGesture
             }
             handler.onPictureTapped()
-            // Every third waits briefly for a second tap: the sides seek, the centre
-            // pauses/resumes. A lone tap then toggles the controls.
+            val zone = PlayerGestureMath.zoneOf(down.position.x, size.width.toFloat())
+            val doubleTapEnabled =
+                when (zone) {
+                    GestureZone.LEFT -> gestures.doubleTapSeekBackward
+                    GestureZone.CENTER -> true
+                    GestureZone.RIGHT -> gestures.doubleTapSeekForward
+                }
+            if (!doubleTapEnabled) {
+                handler.onTap()
+                return@awaitEachGesture
+            }
+            // Wait for a second tap where double-tap actions are available.
             val second =
                 withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
                     awaitFirstDown(requireUnconsumed = false)
@@ -116,18 +128,29 @@ internal fun Modifier.playerGestures(
             // Only a second tap makes a double tap. A swipe or hold that starts right after a
             // tap is its own gesture, so seeking never pauses or jumps 10 s instead.
             val secondSubtitle = SubtitleTouch(second.position, handler)
-            val secondStart = start(second)
-            if (secondStart == Start.Tap)
-                handler.onDoubleTap(PlayerGestureMath.zoneOf(down.position.x, size.width.toFloat()))
-            else follow(second, secondStart, exclusion(), handler, secondSubtitle)
+            val secondStart = start(second, gestures.holdForDoubleSpeed)
+            if (secondStart == Start.Tap) handler.onDoubleTap(zone)
+            else
+                follow(
+                    second,
+                    secondStart,
+                    exclusion(),
+                    handler,
+                    secondSubtitle,
+                    gestures.swipeSeek,
+                )
         }
     }
 
 /** Classifies the touch that began with [down]; staying still past the long-press timeout holds. */
-private suspend fun AwaitPointerEventScope.start(down: PointerInputChange): Start =
-    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-        classify(down.id, down.position, viewConfiguration.touchSlop)
-    } ?: Start.Hold
+private suspend fun AwaitPointerEventScope.start(
+    down: PointerInputChange,
+    holdEnabled: Boolean,
+): Start {
+    val holdTimeout = viewConfiguration.longPressTimeoutMillis
+    if (!holdEnabled) return classify(down, holdTimeout)
+    return withTimeoutOrNull(holdTimeout) { classify(down, holdTimeout) } ?: Start.Hold
+}
 
 /** Runs a hold or drag that began with [down] until the finger lifts. */
 private suspend fun AwaitPointerEventScope.follow(
@@ -136,6 +159,7 @@ private suspend fun AwaitPointerEventScope.follow(
     exclusion: GestureExclusion,
     handler: PlayerGestureHandler,
     subtitle: SubtitleTouch,
+    swipeSeekEnabled: Boolean,
 ) {
     val width = size.width.toFloat()
     val height = size.height.toFloat()
@@ -161,6 +185,7 @@ private suspend fun AwaitPointerEventScope.follow(
                     exclusion,
                 ) -> trackUntilUp(down.id) {}
                 start.axis == DragAxis.HORIZONTAL -> {
+                    if (!swipeSeekEnabled) return
                     handler.onSeekDragStart()
                     try {
                         trackUntilUp(down.id) { position ->
@@ -240,19 +265,20 @@ private suspend fun AwaitPointerEventScope.dragSubtitle(
 
 /** Waits until the pointer lifts (tap) or moves past the slop with a clear direction (drag). */
 private suspend fun AwaitPointerEventScope.classify(
-    id: PointerId,
-    origin: Offset,
-    slop: Float,
+    down: PointerInputChange,
+    holdTimeout: Long,
 ): Start {
+    val slop = viewConfiguration.touchSlop
     while (true) {
         val change =
-            awaitPointerEvent().changes.firstOrNull { it.id == id } ?: return Start.Cancelled
-        val offset = change.position - origin
+            awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return Start.Cancelled
+        val offset = change.position - down.position
         val axis = PlayerGestureMath.axisFor(offset.x, offset.y, slop)
         if (!change.pressed) {
             // A flick that lifts before any move past the slop was reported is not a tap.
             val moved = axis != null || offset.getDistance() > slop
-            return if (change.isConsumed || moved) Start.Cancelled else Start.Tap
+            val held = change.uptimeMillis - down.uptimeMillis >= holdTimeout
+            return if (change.isConsumed || moved || held) Start.Cancelled else Start.Tap
         }
         if (axis != null) {
             change.consume()

@@ -2,6 +2,9 @@ package com.singam.lionlibrary.data.repository
 
 import com.singam.lionlibrary.BuildConfig
 import com.singam.lionlibrary.data.local.preferences.PreferencesManager
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
+import com.singam.lionlibrary.domain.model.PlayerGesture
 import com.singam.lionlibrary.domain.model.ScanSummary
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
@@ -74,4 +77,14 @@ class DataStoreSettingsRepository(private val preferencesManager: PreferencesMan
 
     override suspend fun setShowChapters(enabled: Boolean) =
         preferencesManager.setShowChapters(enabled)
+
+    override val playerGestures = preferencesManager.playerGestures
+
+    override suspend fun setPlayerGestureEnabled(gesture: PlayerGesture, enabled: Boolean) =
+        preferencesManager.setPlayerGestureEnabled(gesture, enabled)
+
+    override suspend fun setDoubleTapSeekDuration(
+        direction: DoubleTapSeekDirection,
+        duration: DoubleTapSeekDuration,
+    ) = preferencesManager.setDoubleTapSeekDuration(direction, duration)
 }

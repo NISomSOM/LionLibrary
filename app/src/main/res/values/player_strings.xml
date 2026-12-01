@@ -2,8 +2,8 @@
 <resources>
     <!-- Seek bar and gesture feedback -->
     <string name="cd_seek_bar">Playback position</string>
-    <string name="player_seek_back_10">−10 s</string>
-    <string name="player_seek_forward_10">+10 s</string>
+    <string name="player_seek_back_seconds">−%1$d s</string>
+    <string name="player_seek_forward_seconds">+%1$d s</string>
     <!-- %1$s = signed offset such as +1:05, %2$s = target time such as 12:34 -->
     <string name="player_seek_drag">%1$s · %2$s</string>
     <string name="player_hold_speed">2× speed</string>
@@ -32,4 +32,16 @@
     <string name="ui_episode_fallback_title">Episode %1$d</string>
     <string name="ui_runtime_minutes">%1$dm</string>
     <string name="max_player_brightness">Maximum brightness on player entry</string>
+    <string name="player_gestures">Player gestures</string>
+    <string name="double_tap_to_seek_backward">Double-tap to seek backward</string>
+    <string name="double_tap_to_seek_backward_description">Double-tap the left side of the video.</string>
+    <string name="double_tap_to_seek_forward">Double-tap to seek forward</string>
+    <string name="double_tap_to_seek_forward_description">Double-tap the right side of the video.</string>
+    <string name="double_tap_duration">Jump length</string>
+    <string name="double_tap_duration_seconds">%1$d seconds</string>
+    <string name="double_tap_backward_duration">Backward double-tap jump length</string>
+    <string name="double_tap_forward_duration">Forward double-tap jump length</string>
+    <string name="hold_for_double_speed">Hold for 2× speed</string>
+    <string name="swipe_to_seek">Swipe to seek</string>
+    <string name="swipe_to_seek_description">Drag horizontally on the video to seek backward or forward.</string>
 </resources>

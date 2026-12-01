@@ -6,7 +6,11 @@ import assertk.assertThat
 import assertk.assertions.*
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.DataError
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
 import com.singam.lionlibrary.domain.model.OperationResult
+import com.singam.lionlibrary.domain.model.PlayerGesture
+import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.domain.model.ScanSummary
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import com.singam.lionlibrary.domain.usecase.ScanRunState
@@ -68,6 +72,73 @@ class SettingsViewModelTest {
             assertThat(state.moviesFolderUri).isEqualTo("content://tree/movies")
             assertThat(state.forceLibVlc).isTrue()
             assertThat(state.onlineSkipTimes).isFalse()
+        }
+
+    @Test
+    fun `each player gesture is saved separately and restored on reopening settings`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            assertThat(vm.state.value.playerGestures).isEqualTo(PlayerGesturePreferences())
+
+            vm.onAction(
+                SettingsAction.OnPlayerGestureToggle(PlayerGesture.DOUBLE_TAP_SEEK_BACKWARD, false)
+            )
+            assertThat(vm.state.value.playerGestures)
+                .isEqualTo(PlayerGesturePreferences(doubleTapSeekBackward = false))
+
+            vm.onAction(
+                SettingsAction.OnPlayerGestureToggle(PlayerGesture.DOUBLE_TAP_SEEK_FORWARD, false)
+            )
+            vm.onAction(
+                SettingsAction.OnPlayerGestureToggle(PlayerGesture.DOUBLE_TAP_SEEK_BACKWARD, true)
+            )
+
+            vm.onAction(
+                SettingsAction.OnPlayerGestureToggle(PlayerGesture.HOLD_FOR_DOUBLE_SPEED, false)
+            )
+            vm.onAction(SettingsAction.OnPlayerGestureToggle(PlayerGesture.SWIPE_SEEK, false))
+            vm.onAction(
+                SettingsAction.OnPlayerGestureToggle(PlayerGesture.HOLD_FOR_DOUBLE_SPEED, true)
+            )
+            val expected = PlayerGesturePreferences(doubleTapSeekForward = false, swipeSeek = false)
+            assertThat(settings.playerGestures.value).isEqualTo(expected)
+            vm.viewModelScope.cancel()
+
+            val reopened = viewModel().also { it.viewModelScope.cancel() }
+            assertThat(reopened.state.value.playerGestures).isEqualTo(expected)
+        }
+
+    @Test
+    fun `double tap jump lengths are saved independently and kept when a gesture is off`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.onAction(
+                SettingsAction.OnDoubleTapSeekDurationChange(
+                    DoubleTapSeekDirection.BACKWARD,
+                    DoubleTapSeekDuration.SECONDS_5,
+                )
+            )
+            assertThat(vm.state.value.playerGestures.doubleTapForwardDuration)
+                .isEqualTo(DoubleTapSeekDuration.SECONDS_10)
+
+            vm.onAction(
+                SettingsAction.OnDoubleTapSeekDurationChange(
+                    DoubleTapSeekDirection.FORWARD,
+                    DoubleTapSeekDuration.SECONDS_120,
+                )
+            )
+            vm.onAction(
+                SettingsAction.OnPlayerGestureToggle(PlayerGesture.DOUBLE_TAP_SEEK_BACKWARD, false)
+            )
+            vm.viewModelScope.cancel()
+
+            val reopened =
+                viewModel().also { it.viewModelScope.cancel() }.state.value.playerGestures
+            assertThat(reopened.doubleTapSeekBackward).isFalse()
+            assertThat(reopened.doubleTapBackwardDuration)
+                .isEqualTo(DoubleTapSeekDuration.SECONDS_5)
+            assertThat(reopened.doubleTapForwardDuration)
+                .isEqualTo(DoubleTapSeekDuration.SECONDS_120)
         }
 
     @Test

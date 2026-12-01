@@ -5,6 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.*
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
+import com.singam.lionlibrary.domain.model.PlayerGesture
+import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.domain.model.ScanProgress
 import com.singam.lionlibrary.domain.repository.FolderAccessRepository
 import com.singam.lionlibrary.domain.repository.MetadataRepository
@@ -46,6 +50,7 @@ data class SettingsState(
     val detailsBlur: Boolean = true,
     val maxPlayerBrightness: Boolean = false,
     val showChapters: Boolean = true,
+    val playerGestures: PlayerGesturePreferences = PlayerGesturePreferences(),
 ) {
     val hasTmdbApiKey: Boolean
         get() = hasCustomTmdbApiKey || hasBundledTmdbApiKey
@@ -87,6 +92,14 @@ sealed interface SettingsAction {
     data class OnMaxPlayerBrightnessToggle(val enabled: Boolean) : SettingsAction
 
     data class OnShowChaptersToggle(val enabled: Boolean) : SettingsAction
+
+    data class OnPlayerGestureToggle(val gesture: PlayerGesture, val enabled: Boolean) :
+        SettingsAction
+
+    data class OnDoubleTapSeekDurationChange(
+        val direction: DoubleTapSeekDirection,
+        val duration: DoubleTapSeekDuration,
+    ) : SettingsAction
 }
 
 sealed interface SettingsEvent {
@@ -116,6 +129,11 @@ class SettingsViewModel(
     init {
         loadSettings()
         observeScans()
+        launchSetting {
+            settingsRepository.playerGestures.collect { gestures ->
+                _state.update { it.copy(playerGestures = gestures) }
+            }
+        }
     }
 
     fun onAction(action: SettingsAction) {
@@ -175,6 +193,14 @@ class SettingsViewModel(
                     _state.update { it.copy(maxPlayerBrightness = action.enabled) }
                 }
             is SettingsAction.OnShowChaptersToggle -> toggleShowChapters(action.enabled)
+            is SettingsAction.OnPlayerGestureToggle ->
+                launchSetting {
+                    settingsRepository.setPlayerGestureEnabled(action.gesture, action.enabled)
+                }
+            is SettingsAction.OnDoubleTapSeekDurationChange ->
+                launchSetting {
+                    settingsRepository.setDoubleTapSeekDuration(action.direction, action.duration)
+                }
         }
     }
 

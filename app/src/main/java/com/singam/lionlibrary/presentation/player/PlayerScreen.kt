@@ -60,6 +60,7 @@ import androidx.media3.ui.PlayerView
 import com.singam.lionlibrary.MainActivity
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.EngineType
+import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.player.engine.AspectMode
 import com.singam.lionlibrary.presentation.player.engine.EnginePlaybackState
@@ -89,6 +90,7 @@ fun Context.findActivity(): Activity? =
 @Composable
 fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val gestures by viewModel.playerGestures.collectAsStateWithLifecycle(PlayerGesturePreferences())
     // Read only inside the lambda below, so ticks recompose just the seek bar and time labels.
     val position by viewModel.positionMs.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -247,6 +249,7 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         levels = levels,
         subtitleHitTest = viewModel::testSubtitleTouch,
         buttonVolumeLevels = buttonVolumeLevels,
+        gestures = gestures,
     )
 }
 
@@ -262,6 +265,7 @@ fun PlayerScreen(
     levels: PlayerLevelController = remember { InMemoryPlayerLevelController() },
     subtitleHitTest: (Float, Float, (Int?) -> Unit) -> Unit = { _, _, onResult -> onResult(null) },
     buttonVolumeLevels: Flow<Float> = emptyFlow(),
+    gestures: PlayerGesturePreferences = PlayerGesturePreferences(),
 ) {
     val context = LocalContext.current
 
@@ -269,6 +273,7 @@ fun PlayerScreen(
     val currentState by rememberUpdatedState(state)
     val currentOnAction by rememberUpdatedState(onAction)
     val currentPosition by rememberUpdatedState(positionMs)
+    val currentGestures by rememberUpdatedState(gestures)
     val currentSubtitleHitTest by rememberUpdatedState(subtitleHitTest)
     var gestureCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Compose-internal gesture feedback; the values they show come from the engine/controller.
@@ -302,7 +307,7 @@ fun PlayerScreen(
             volumeLevel = null
         }
     }
-    // Each double tap restarts the short "-10 s / +10 s / Paused / Playing" label.
+    // Each double tap restarts its short feedback label.
     LaunchedEffect(doubleTapCount) {
         if (doubleTapCount > 0) {
             delay(600)
@@ -327,18 +332,22 @@ fun PlayerScreen(
                 override fun onDoubleTap(zone: GestureZone) {
                     val feedback =
                         when (zone) {
-                            GestureZone.LEFT -> DoubleTapFeedback.SEEK_BACK
-                            GestureZone.RIGHT -> DoubleTapFeedback.SEEK_FORWARD
+                            GestureZone.LEFT ->
+                                DoubleTapFeedback.Seek(
+                                    -currentGestures.doubleTapBackwardDuration.seconds
+                                )
+                            GestureZone.RIGHT ->
+                                DoubleTapFeedback.Seek(
+                                    currentGestures.doubleTapForwardDuration.seconds
+                                )
                             GestureZone.CENTER ->
-                                if (currentState.isPlaying) DoubleTapFeedback.PAUSED
-                                else DoubleTapFeedback.RESUMED
+                                if (currentState.isPlaying) DoubleTapFeedback.Paused
+                                else DoubleTapFeedback.Resumed
                         }
                     currentOnAction(
-                        when (zone) {
-                            GestureZone.LEFT -> PlayerAction.OnSeekBackward
-                            GestureZone.RIGHT -> PlayerAction.OnSeekForward
-                            GestureZone.CENTER -> PlayerAction.OnPlayPause
-                        }
+                        if (feedback is DoubleTapFeedback.Seek)
+                            PlayerAction.OnSeekBy(feedback.offsetSeconds * 1_000L)
+                        else PlayerAction.OnPlayPause
                     )
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     doubleTap = feedback
@@ -487,7 +496,7 @@ fun PlayerScreen(
             Modifier.fillMaxSize()
                 .testTag("player-gestures")
                 .onGloballyPositioned { gestureCoordinates = it }
-                .playerGestures(state.isLocked, exclusion, gestureHandler)
+                .playerGestures(state.isLocked, gestures, exclusion, gestureHandler)
         )
 
         // Seek and speed feedback: shadowed text near the top, clear of the picture's centre.

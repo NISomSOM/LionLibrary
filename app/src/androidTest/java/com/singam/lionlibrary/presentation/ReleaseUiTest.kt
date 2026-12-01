@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -447,6 +449,141 @@ class ReleaseUiTest {
         compose.runOnIdle {
             assertEquals(1, episodeSwipes)
             assertEquals(0f, subtitleSteps, .01f)
+        }
+    }
+
+    @Test
+    fun doubleTapDurationSlidersOfferSixStopsAndSaveOnlyTheirOwnDirection() {
+        var preferences by androidx.compose.runtime.mutableStateOf(PlayerGesturePreferences())
+        compose.setContent {
+            LionLibraryTheme {
+                SettingsScreen(
+                    SettingsState(playerGestures = preferences),
+                    { action ->
+                        if (action is SettingsAction.OnDoubleTapSeekDurationChange) {
+                            preferences =
+                                when (action.direction) {
+                                    DoubleTapSeekDirection.BACKWARD ->
+                                        preferences.copy(
+                                            doubleTapBackwardDuration = action.duration
+                                        )
+                                    DoubleTapSeekDirection.FORWARD ->
+                                        preferences.copy(doubleTapForwardDuration = action.duration)
+                                }
+                        }
+                    },
+                    {},
+                    {},
+                )
+            }
+        }
+
+        val backward = compose.onNodeWithContentDescription("Backward double-tap jump length")
+        val forward = compose.onNodeWithContentDescription("Forward double-tap jump length")
+        val stops = listOf(5, 10, 20, 30, 60, 120)
+        backward.performScrollTo().assertIsDisplayed()
+        for ((stop, seconds) in stops.withIndex()) {
+            backward.performSemanticsAction(SemanticsActions.SetProgress) { it(stop.toFloat()) }
+            backward.assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    "$seconds seconds",
+                )
+            )
+        }
+        forward
+            .performScrollTo()
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "10 seconds")
+            )
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+
+        compose.runOnIdle {
+            assertEquals(DoubleTapSeekDuration.SECONDS_120, preferences.doubleTapBackwardDuration)
+            assertEquals(DoubleTapSeekDuration.SECONDS_60, preferences.doubleTapForwardDuration)
+            preferences = preferences.copy(doubleTapSeekForward = false)
+        }
+        forward
+            .assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "60 seconds")
+            )
+    }
+
+    @Test
+    fun playerGestureSwitchesGateOnlyTheirOwnGestures() {
+        var gestures by
+            androidx.compose.runtime.mutableStateOf(
+                PlayerGesturePreferences(
+                    doubleTapSeekBackward = false,
+                    holdForDoubleSpeed = false,
+                    doubleTapForwardDuration = DoubleTapSeekDuration.SECONDS_120,
+                )
+            )
+        val actions = mutableListOf<PlayerAction>()
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state =
+                        PlayerState(isPlaying = true, showControls = false, durationMs = 90_000),
+                    positionMs = { 45_000L },
+                    videoSurface = {},
+                    onAction = { actions.add(it) },
+                    onBack = {},
+                    gestures = gestures,
+                )
+            }
+        }
+
+        val video = compose.onNodeWithTag("player-gestures")
+        fun doubleTapSides() {
+            video.performTouchInput { doubleClick(center.copy(x = width * .2f)) }
+            video.performTouchInput { doubleClick(center.copy(x = width * .8f)) }
+        }
+        fun swipeBothWays() {
+            video.performTouchInput {
+                swipe(start = center, end = center.copy(x = width * .75f))
+                swipe(start = center, end = center.copy(x = width * .25f))
+            }
+        }
+
+        doubleTapSides()
+        compose.onNodeWithText("+120 s").assertIsDisplayed()
+        video.performTouchInput { doubleClick(center) }
+        video.performTouchInput { longClick(center) }
+        swipeBothWays()
+        compose.runOnIdle {
+            assertEquals(
+                listOf(PlayerAction.OnSeekBy(120_000L)),
+                actions.filterIsInstance<PlayerAction.OnSeekBy>(),
+            )
+            assertTrue(actions.contains(PlayerAction.OnPlayPause))
+            assertTrue(actions.none { it is PlayerAction.OnHoldSpeedChange })
+            val targets = actions.filterIsInstance<PlayerAction.OnScrub>().map { it.positionMs }
+            assertTrue(targets.any { it > 45_000 } && targets.any { it < 45_000 })
+            actions.clear()
+            gestures =
+                PlayerGesturePreferences(
+                    doubleTapSeekForward = false,
+                    swipeSeek = false,
+                    doubleTapBackwardDuration = DoubleTapSeekDuration.SECONDS_30,
+                )
+        }
+
+        doubleTapSides()
+        compose.onNodeWithText("−30 s").assertIsDisplayed()
+        video.performTouchInput { longClick(center) }
+        swipeBothWays()
+        compose.runOnIdle {
+            assertEquals(
+                listOf(PlayerAction.OnSeekBy(-30_000L)),
+                actions.filterIsInstance<PlayerAction.OnSeekBy>(),
+            )
+            assertEquals(
+                listOf(PlayerAction.OnHoldSpeedChange(true), PlayerAction.OnHoldSpeedChange(false)),
+                actions.filterIsInstance<PlayerAction.OnHoldSpeedChange>(),
+            )
+            assertTrue(actions.none { it is PlayerAction.OnScrub || it == PlayerAction.OnScrubEnd })
         }
     }
 

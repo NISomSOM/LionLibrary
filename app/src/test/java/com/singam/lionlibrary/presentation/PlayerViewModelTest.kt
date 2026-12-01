@@ -199,6 +199,19 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun relativeSeeksClampAtTheStartAndEndOfTheVideo() = playerTest {
+        val engine = start()
+        openingChapterAt(engine, 15_000L)
+        vm.onAction(PlayerAction.OnSeekBy(-30_000L))
+        assertEquals(0L, engine.position)
+        vm.onAction(PlayerAction.OnSeekBy(120_000L))
+        assertEquals(120_000L, engine.position)
+        vm.onAction(PlayerAction.OnSeek(1_390_000L))
+        vm.onAction(PlayerAction.OnSeekBy(20_000L))
+        assertEquals(1_400_000L, engine.position)
+    }
+
+    @Test
     fun aLatePositionSampleDoesNotUndoASeekOrSaveAnUnconfirmedTarget() = playerTest {
         val engine = start()
         openingChapterAt(engine, 120_000)

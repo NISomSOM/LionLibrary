@@ -1,5 +1,9 @@
 package com.singam.lionlibrary.domain.repository
 
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
+import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
+import com.singam.lionlibrary.domain.model.PlayerGesture
+import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.domain.model.ScanSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -80,4 +84,14 @@ interface SettingsRepository {
         get() = flowOf(true)
 
     suspend fun setShowChapters(enabled: Boolean) {}
+
+    val playerGestures: Flow<PlayerGesturePreferences>
+        get() = flowOf(PlayerGesturePreferences())
+
+    suspend fun setPlayerGestureEnabled(gesture: PlayerGesture, enabled: Boolean) {}
+
+    suspend fun setDoubleTapSeekDuration(
+        direction: DoubleTapSeekDirection,
+        duration: DoubleTapSeekDuration,
+    ) {}
 }

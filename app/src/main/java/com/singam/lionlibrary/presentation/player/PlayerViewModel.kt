@@ -140,6 +140,8 @@ sealed interface PlayerAction {
 
     data class OnSeek(val positionMs: Long) : PlayerAction
 
+    data class OnSeekBy(val offsetMs: Long) : PlayerAction
+
     data object OnSeekForward : PlayerAction
 
     data object OnSeekBackward : PlayerAction
@@ -230,6 +232,7 @@ class PlayerViewModel(
 
     // Kept out of [state]: it ticks twice a second, and only the seek bar and time labels read it.
     internal val maxBrightnessOnEntry = settings.maxPlayerBrightness
+    internal val playerGestures = settings.playerGestures
 
     private val mutablePosition = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = mutablePosition.asStateFlow()
@@ -713,6 +716,7 @@ class PlayerViewModel(
             PlayerAction.Pause -> pause()
             is PlayerAction.OnHostVisibilityChanged -> engine?.setHostVisible(action.isVisible)
             is PlayerAction.OnSeek -> userSeek(action.positionMs)
+            is PlayerAction.OnSeekBy -> userSeek(mutablePosition.value + action.offsetMs)
             PlayerAction.OnSeekForward -> userSeek(mutablePosition.value + 10_000)
             PlayerAction.OnSeekBackward -> userSeek(mutablePosition.value - 10_000)
             is PlayerAction.OnScrub -> {

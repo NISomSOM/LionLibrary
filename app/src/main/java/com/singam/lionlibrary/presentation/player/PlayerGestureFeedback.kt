@@ -49,11 +49,12 @@ import kotlin.math.roundToInt
 @Immutable internal data class SeekDragFeedback(val offsetMs: Long, val targetMs: Long)
 
 /** What the last double tap did, shown briefly as text. */
-internal enum class DoubleTapFeedback {
-    SEEK_BACK,
-    SEEK_FORWARD,
-    PAUSED,
-    RESUMED,
+internal sealed interface DoubleTapFeedback {
+    data class Seek(val offsetSeconds: Int) : DoubleTapFeedback
+
+    data object Paused : DoubleTapFeedback
+
+    data object Resumed : DoubleTapFeedback
 }
 
 /** "+1:05" / "−0:30" for a seek offset. */
@@ -69,8 +70,8 @@ private fun feedbackTextStyle(): TextStyle =
     )
 
 /**
- * Shadowed text near the top of the video: drag-seek offset and target, the ±10 s or Paused/Playing
- * of a double tap, or the 2x hold indicator. Drag-seek wins when several are active.
+ * Shadowed text near the top of the video: drag-seek offset and target, the seek amount or
+ * Paused/Playing of a double tap, or the 2x hold indicator. Drag-seek wins when several are active.
  */
 @Composable
 internal fun PlayerGestureFeedback(
@@ -87,11 +88,14 @@ internal fun PlayerGestureFeedback(
                     formatSeekOffset(seekDrag.offsetMs),
                     formatTime(seekDrag.targetMs),
                 )
-            doubleTap == DoubleTapFeedback.SEEK_BACK -> stringResource(R.string.player_seek_back_10)
-            doubleTap == DoubleTapFeedback.SEEK_FORWARD ->
-                stringResource(R.string.player_seek_forward_10)
-            doubleTap == DoubleTapFeedback.PAUSED -> stringResource(R.string.player_paused)
-            doubleTap == DoubleTapFeedback.RESUMED -> stringResource(R.string.player_resumed)
+            doubleTap is DoubleTapFeedback.Seek ->
+                stringResource(
+                    if (doubleTap.offsetSeconds < 0) R.string.player_seek_back_seconds
+                    else R.string.player_seek_forward_seconds,
+                    abs(doubleTap.offsetSeconds),
+                )
+            doubleTap == DoubleTapFeedback.Paused -> stringResource(R.string.player_paused)
+            doubleTap == DoubleTapFeedback.Resumed -> stringResource(R.string.player_resumed)
             isHoldSpeedActive -> stringResource(R.string.player_hold_speed)
             else -> null
         }
@@ -191,25 +195,25 @@ private fun SeekDragFeedbackPreview() {
 @Preview(name = "Double tap back")
 @Composable
 private fun DoubleTapFeedbackPreview() {
-    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.SEEK_BACK, false) }
+    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.Seek(-10), false) }
 }
 
 @Preview(name = "Double tap forward")
 @Composable
 private fun DoubleTapForwardFeedbackPreview() {
-    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.SEEK_FORWARD, false) }
+    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.Seek(30), false) }
 }
 
 @Preview(name = "Double tap pause")
 @Composable
 private fun DoubleTapPauseFeedbackPreview() {
-    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.PAUSED, false) }
+    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.Paused, false) }
 }
 
 @Preview(name = "Double tap resume", fontScale = 2f)
 @Composable
 private fun DoubleTapResumeFeedbackPreview() {
-    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.RESUMED, false) }
+    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.Resumed, false) }
 }
 
 @Preview(name = "Hold 2x", fontScale = 2f)

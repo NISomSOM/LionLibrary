@@ -12,6 +12,7 @@ import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.domain.model.ScanProgress
 import com.singam.lionlibrary.domain.repository.FolderAccessRepository
 import com.singam.lionlibrary.domain.repository.MetadataRepository
+import com.singam.lionlibrary.domain.repository.OnlineSubtitleRepository
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.domain.usecase.ScanCoordinator
@@ -43,6 +44,8 @@ data class SettingsState(
     val scanProgress: ScanProgress? = null,
     val showClearHistoryDialog: Boolean = false,
     val isApiKeySaved: Boolean = false,
+    val subtitleKeyConfigured: Boolean? = null,
+    val savingSubtitleKey: Boolean = false,
     val forceLibVlc: Boolean = false,
     val forceExternalPlayer: Boolean = false,
     val onlineSkipTimes: Boolean = true,
@@ -64,6 +67,8 @@ sealed interface SettingsAction {
     data object OnSaveApiKey : SettingsAction
 
     data object OnRemoveApiKey : SettingsAction
+
+    data class OnSaveSubtitleKey(val key: String) : SettingsAction
 
     data class OnMoviesFolderSelected(val uri: String) : SettingsAction
 
@@ -112,6 +117,7 @@ class SettingsViewModel(
     private val metadataRepository: MetadataRepository,
     private val scanCoordinator: ScanCoordinator,
     private val folderAccess: FolderAccessRepository,
+    private val subtitleRepository: OnlineSubtitleRepository,
 ) : ViewModel() {
 
     private val _state =
@@ -128,6 +134,11 @@ class SettingsViewModel(
 
     init {
         loadSettings()
+        launchSetting {
+            subtitleRepository.apiKeyConfigured.collect { configured ->
+                _state.update { it.copy(subtitleKeyConfigured = configured) }
+            }
+        }
         observeScans()
         launchSetting {
             settingsRepository.playerGestures.collect { gestures ->
@@ -153,6 +164,7 @@ class SettingsViewModel(
             }
             is SettingsAction.OnSaveApiKey -> saveApiKey()
             is SettingsAction.OnRemoveApiKey -> removeApiKey()
+            is SettingsAction.OnSaveSubtitleKey -> saveSubtitleKey(action.key)
             is SettingsAction.OnMoviesFolderSelected ->
                 setFolder(
                     uri = action.uri,
@@ -321,6 +333,18 @@ class SettingsViewModel(
                 change()
             } finally {
                 _state.update { it.copy(keyChecking = false) }
+            }
+        }
+    }
+
+    private fun saveSubtitleKey(value: String) {
+        if (state.value.subtitleKeyConfigured == null || state.value.savingSubtitleKey) return
+        _state.update { it.copy(savingSubtitleKey = true) }
+        launchSetting {
+            try {
+                subtitleRepository.setApiKey(value.trim().take(256))
+            } finally {
+                _state.update { it.copy(savingSubtitleKey = false) }
             }
         }
     }

@@ -16,6 +16,7 @@ import com.singam.lionlibrary.data.repository.RoomMediaRepository
 import com.singam.lionlibrary.data.repository.RoomPlaybackRepository
 import com.singam.lionlibrary.data.repository.RoomWatchProgressRepository
 import com.singam.lionlibrary.data.repository.SafMediaDeletionRepository
+import com.singam.lionlibrary.data.repository.SubDlSubtitleRepository
 import com.singam.lionlibrary.data.repository.TmdbMetadataRepository
 import com.singam.lionlibrary.data.repository.TmdbTitleCreditsRepository
 import com.singam.lionlibrary.data.repository.WebLetterboxdRepository
@@ -34,6 +35,7 @@ import com.singam.lionlibrary.domain.repository.LetterboxdRepository
 import com.singam.lionlibrary.domain.repository.MediaDeletionRepository
 import com.singam.lionlibrary.domain.repository.MediaRepository
 import com.singam.lionlibrary.domain.repository.MetadataRepository
+import com.singam.lionlibrary.domain.repository.OnlineSubtitleRepository
 import com.singam.lionlibrary.domain.repository.PlaybackRepository
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import com.singam.lionlibrary.domain.repository.SkipSegmentRepository
@@ -53,6 +55,8 @@ import org.koin.dsl.module
 val dataModule = module {
     singleOf(::LibraryMutationGate)
     single { SafLibraryDocuments(androidContext()) } bind LibraryDocuments::class
+    single { SubtitleSidecars(androidContext(), get(), get()) }
+    single<OnlineSubtitleRepository> { SubDlSubtitleRepository(androidContext(), get(), get()) }
     single { SafFolderAccessRepository(androidContext()) } bind FolderAccessRepository::class
     singleOf(::LibraryReconciler)
     singleOf(::SafMediaDeletionRepository) bind MediaDeletionRepository::class

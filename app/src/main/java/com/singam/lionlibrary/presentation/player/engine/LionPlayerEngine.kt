@@ -74,6 +74,11 @@ interface LionPlayerEngine {
      */
     suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long = 0L)
 
+    /** Replaces the sidecar at the current position, preparing a paused frame when needed. */
+    suspend fun replaceSidecar(uri: Uri, subtitleUri: Uri, positionMs: Long, paused: Boolean) {
+        setMedia(uri, subtitleUri, positionMs)
+    }
+
     /**
      * Audio language (ISO 639) to pick when the next media is loaded, so the first selection is
      * already the right one and the defaults applied later do not switch tracks mid-playback.

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -53,6 +54,7 @@ internal fun SubtitlePanel(
     position: Int = 0,
     supportsPosition: Boolean = false,
     onPositionChange: (Int) -> Unit = {},
+    onSubtitleFiles: (() -> Unit)? = null,
 ) {
     val formatLabels = rememberPlayerFormatLabels()
     val languages = PlayerFormatting.subtitleLanguages(tracks)
@@ -61,6 +63,13 @@ internal fun SubtitlePanel(
         PanelHeader(stringResource(R.string.ui_subtitles), onDismiss)
         // One scrolling list so a short landscape screen never squeezes the tracks out.
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (onSubtitleFiles != null) {
+                item(key = "subtitle-files") {
+                    OutlinedButton(onClick = onSubtitleFiles, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.subtitle_files))
+                    }
+                }
+            }
             if (languages.size > 1) {
                 item(key = "languages") {
                     LazyRow(
@@ -234,7 +243,7 @@ internal fun SpeedPanel(
 }
 
 @Composable
-private fun PanelSurface(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun PanelSurface(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = modifier,
         shape = PanelShape,
@@ -251,7 +260,7 @@ private fun PanelSurface(modifier: Modifier, content: @Composable ColumnScope.()
 }
 
 @Composable
-private fun PanelHeader(title: String, onDismiss: () -> Unit) {
+internal fun PanelHeader(title: String, onDismiss: () -> Unit, back: Boolean = false) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Orange accent bar ties the sheet to the rest of the player chrome.
         Box(
@@ -267,7 +276,12 @@ private fun PanelHeader(title: String, onDismiss: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onDismiss) {
-            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ui_close))
+            if (back)
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    stringResource(R.string.subtitle_back_to_tracks),
+                )
+            else Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ui_close))
         }
     }
 }
@@ -304,15 +318,18 @@ private fun LanguageChip(name: String, count: Int, isSelected: Boolean, onClick:
 }
 
 @Composable
-private fun TrackRow(
+internal fun TrackRow(
     title: String,
     detail: String?,
     chip: String?,
     isSelected: Boolean,
+    enabled: Boolean = true,
+    detailLines: Int = 1,
     onClick: () -> Unit,
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RowShape,
         color =
             if (isSelected) MaterialTheme.colorScheme.primary
@@ -336,7 +353,12 @@ private fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (detail != null) {
-                    Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = detailLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (chip != null) {

@@ -146,6 +146,24 @@ class ExoPlayerEngine(
             }
 
     override suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long) {
+        prepareInput(uri, subtitleUri, startPositionMs, subtitleLanguage = "en")
+    }
+
+    override suspend fun replaceSidecar(
+        uri: Uri,
+        subtitleUri: Uri,
+        positionMs: Long,
+        paused: Boolean,
+    ) {
+        prepareInput(uri, subtitleUri, positionMs, subtitleLanguage = null)
+    }
+
+    private fun prepareInput(
+        uri: Uri,
+        subtitleUri: Uri?,
+        startPositionMs: Long,
+        subtitleLanguage: String?,
+    ) {
         _state.value = EngineState(playbackState = EnginePlaybackState.BUFFERING)
         val mediaItemBuilder = MediaItem.Builder().setUri(uri)
 
@@ -162,7 +180,7 @@ class ExoPlayerEngine(
                 MediaItem.SubtitleConfiguration.Builder(subtitleUri)
                     .setMimeType(mimeType)
                     .setId(SIDECAR_SUBTITLE_ID)
-                    .setLanguage("en")
+                    .setLanguage(subtitleLanguage)
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                     .build()
             mediaItemBuilder.setSubtitleConfigurations(listOf(subtitleConfig))

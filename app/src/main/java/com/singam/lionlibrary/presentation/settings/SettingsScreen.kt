@@ -41,6 +41,7 @@ import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
 import com.singam.lionlibrary.domain.model.PlayerGesture
 import com.singam.lionlibrary.domain.model.ScanOutcome
 import com.singam.lionlibrary.presentation.components.PageHeading
+import com.singam.lionlibrary.presentation.components.SubtitleKeyForm
 import com.singam.lionlibrary.presentation.navigation.LocalFloatingNavigationInset
 import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
@@ -227,6 +228,14 @@ fun SettingsScreen(
                     }
                 }
                 if (state.keyChecking) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            SettingsSection(stringResource(R.string.subtitle_key_settings)) {
+                SubtitleKeyForm(
+                    configured = state.subtitleKeyConfigured == true,
+                    enabled = state.subtitleKeyConfigured != null && !state.savingSubtitleKey,
+                    onSave = { onAction(SettingsAction.OnSaveSubtitleKey(it)) },
+                )
+                if (state.savingSubtitleKey) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             SettingsSection(stringResource(R.string.library_folders)) {
                 FolderSetting(

@@ -517,7 +517,10 @@ fun PlayerScreen(
 
     // Back closes an open panel or sheet before it leaves the player.
     BackHandler(enabled = state.panel != PlayerPanel.NONE) {
-        onAction(PlayerAction.OnPanelChange(PlayerPanel.NONE))
+        val previous =
+            if (state.panel == PlayerPanel.SUBTITLE_FILES) PlayerPanel.SUBTITLES
+            else PlayerPanel.NONE
+        onAction(PlayerAction.OnPanelChange(previous))
     }
 
     Box(modifier = Modifier.fillMaxSize().background(LionTheme.colors.playerBackground)) {
@@ -545,6 +548,7 @@ fun PlayerScreen(
                 unlocked &&
                 state.panel != PlayerPanel.INFO &&
                 state.panel != PlayerPanel.SUBTITLES &&
+                state.panel != PlayerPanel.SUBTITLE_FILES &&
                 state.panel != PlayerPanel.AUDIO &&
                 state.panel != PlayerPanel.EPISODES
         AnimatedVisibility(
@@ -798,7 +802,10 @@ fun PlayerScreen(
 private fun PlayerPanelHost(state: PlayerState, onAction: (PlayerAction) -> Unit) {
     val dismiss = { onAction(PlayerAction.OnPanelChange(PlayerPanel.NONE)) }
     val scrim = MaterialTheme.colorScheme.scrim
-    val isSideSheet = state.panel == PlayerPanel.SUBTITLES || state.panel == PlayerPanel.AUDIO
+    val isSideSheet =
+        state.panel == PlayerPanel.SUBTITLES ||
+            state.panel == PlayerPanel.SUBTITLE_FILES ||
+            state.panel == PlayerPanel.AUDIO
     Box(
         Modifier.fillMaxSize()
             .then(
@@ -852,6 +859,17 @@ private fun PlayerPanelHost(state: PlayerState, onAction: (PlayerAction) -> Unit
                     onPositionChange = {
                         onAction(PlayerAction.OnSubtitlePositionChange(it.toFloat()))
                     },
+                    onSubtitleFiles = {
+                        onAction(PlayerAction.OnPanelChange(PlayerPanel.SUBTITLE_FILES))
+                    },
+                )
+            PlayerPanel.SUBTITLE_FILES ->
+                SubtitleFilesPanel(
+                    state = state.subtitleFiles,
+                    title = state.title,
+                    onAction = onAction,
+                    onBack = { onAction(PlayerAction.OnPanelChange(PlayerPanel.SUBTITLES)) },
+                    modifier = panelModifier.align(Alignment.CenterEnd).sideSheet(),
                 )
             PlayerPanel.AUDIO ->
                 AudioPanel(

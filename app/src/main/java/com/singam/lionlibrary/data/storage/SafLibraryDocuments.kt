@@ -3,6 +3,7 @@ package com.singam.lionlibrary.data.storage
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract as DC
 import androidx.core.net.toUri
 import com.singam.lionlibrary.domain.model.StorageNode
@@ -30,6 +31,54 @@ class SafLibraryDocuments(context: Context) : LibraryDocuments {
     private class NoDocumentCursor : IOException()
 
     private val resolver = context.applicationContext.contentResolver
+
+    /** Resolves parentage through the provider because a document ID may be opaque. */
+    internal suspend fun siblings(fileUri: String): DocumentSiblings =
+        withContext(Dispatchers.IO) {
+            val file = location(fileUri) ?: throw IOException("Not a document tree file")
+            if (file.id == file.treeId) throw IOException("Expected a child document")
+            val root = DC.buildTreeDocumentUri(file.authority, file.treeId)
+            val uri = DC.buildDocumentUriUsingTree(root, file.id)
+            val providerParent =
+                if (Build.VERSION.SDK_INT >= 26) {
+                    try {
+                        DC.findDocumentPath(resolver, uri)?.path?.let { path ->
+                            path.dropLast(1).lastOrNull().takeIf { path.lastOrNull() == file.id }
+                        }
+                    } catch (_: UnsupportedOperationException) {
+                        null
+                    } catch (_: IllegalArgumentException) {
+                        null
+                    }
+                } else null
+            val parentId =
+                providerParent
+                    ?: inventory(root.toString()).nodes[file.id]?.parentId
+                    ?: throw FileNotFoundException("No parent for video")
+            val children =
+                resolver
+                    .query(
+                        DC.buildChildDocumentsUriUsingTree(root, parentId),
+                        columns,
+                        null,
+                        null,
+                        null,
+                    )
+                    ?.use { cursor ->
+                        if (cursor.extras.getBoolean(DC.EXTRA_LOADING, false))
+                            throw IOException("Partial listing")
+                        buildList<StorageNode> {
+                            while (cursor.moveToNext()) {
+                                if (size >= 50_000) throw IOException("Oversized folder")
+                                add(node(cursor, parentId))
+                            }
+                        }
+                    } ?: throw NoDocumentCursor()
+            val video =
+                children.singleOrNull { it.id == file.id && it.video && !it.directory }
+                    ?: throw FileNotFoundException("Video is unavailable in its folder")
+            DocumentSiblings(root, DC.buildDocumentUriUsingTree(root, parentId), video, children)
+        }
 
     override fun location(uri: String): DocumentLocation? =
         try {
@@ -181,3 +230,10 @@ class SafLibraryDocuments(context: Context) : LibraryDocuments {
             )
     }
 }
+
+internal data class DocumentSiblings(
+    val tree: Uri,
+    val folder: Uri,
+    val video: StorageNode,
+    val children: List<StorageNode>,
+)

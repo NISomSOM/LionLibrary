@@ -20,11 +20,19 @@ internal class PlayerTrackDefaults {
 
     private var audioApplied = false
     private var subtitleApplied = false
+    private var requestExternal = false
 
     fun reset(preference: TrackPreference?) {
         this.preference = preference
         audioApplied = false
         subtitleApplied = false
+        requestExternal = false
+    }
+
+    fun reloadWithExternal() {
+        audioApplied = false
+        subtitleApplied = false
+        requestExternal = true
     }
 
     fun apply(engine: LionPlayerEngine, languageType: MediaType) {
@@ -36,11 +44,18 @@ internal class PlayerTrackDefaults {
                 ?.let { SavedTrackMatcher.find(audioTracks, it) }
                 ?.let { select(engine, it, audio = true) }
         val subtitleTracks = engine.getSubtitleTracks()
-        if (!subtitleApplied && saved?.subtitlesOff == true && subtitleTracks.isNotEmpty()) {
+        if (!subtitleApplied && requestExternal)
+            subtitleTracks.firstOrNull { it.isExternal }?.let { select(engine, it, audio = false) }
+        if (
+            !subtitleApplied &&
+                !requestExternal &&
+                saved?.subtitlesOff == true &&
+                subtitleTracks.isNotEmpty()
+        ) {
             engine.selectSubtitleTrack(null)
             subtitleApplied = true
         }
-        if (!subtitleApplied)
+        if (!subtitleApplied && !requestExternal)
             saved
                 ?.subtitle
                 ?.let { SavedTrackMatcher.find(subtitleTracks, it) }
@@ -58,7 +73,7 @@ internal class PlayerTrackDefaults {
                     select(engine, it, audio = true)
                 }
         }
-        if (!subtitleApplied)
+        if (!subtitleApplied && !requestExternal)
             TrackLanguageMatcher.findBestSubtitleTrack(engine.getSubtitleTracks())?.let {
                 select(engine, it, audio = false)
             }

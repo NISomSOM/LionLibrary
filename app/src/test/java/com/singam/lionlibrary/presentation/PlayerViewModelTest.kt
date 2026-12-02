@@ -78,6 +78,7 @@ class PlayerViewModelTest {
         type: MediaType = MediaType.TV_SHOW,
         settings: FakeSettingsRepository = FakeSettingsRepository(),
         onlineSegments: List<SkipSegment> = emptyList(),
+        subtitles: OnlineSubtitleRepository? = null,
     ): EngineFake {
         vm =
             PlayerViewModel(
@@ -103,9 +104,69 @@ class PlayerViewModelTest {
                     ): OperationResult<List<SkipSegment>, DataError> =
                         OperationResult.Success(onlineSegments)
                 },
+                subtitles,
             )
         runCurrent()
         return factory.engines.last()
+    }
+
+    @Test
+    fun downloadedSubtitleOverridesOffAndSavedFilesSwitchWhilePaused() = playerTest {
+        val source = SubtitleRepositoryFake()
+        val engine = start(subtitles = source)
+        vm.onAction(PlayerAction.SelectSubtitle(null))
+        vm.onAction(PlayerAction.OnPanelChange(PlayerPanel.SUBTITLE_FILES))
+        runCurrent()
+        assertEquals(true, vm.state.value.subtitleFiles.configured)
+        vm.onAction(PlayerAction.SearchSubtitles("Show", "en"))
+        runCurrent()
+        assertEquals(source.results, vm.state.value.subtitleFiles.results)
+        vm.onAction(PlayerAction.OnSpeedSelect(1.5f))
+        engine.position = 650L
+        vm.onAction(PlayerAction.DownloadSubtitle(source.results.first()))
+        runCurrent()
+        assertEquals(source.downloaded.single().uri, engine.sidecar?.toString())
+        assertEquals("sidecar", engine.selectedSubtitle)
+        assertEquals(650L, engine.position)
+        assertEquals(1.5f, engine.speed)
+        assertTrue(engine.state.value.isPlaying)
+
+        vm.onAction(PlayerAction.DownloadSubtitle(source.results.last()))
+        runCurrent()
+        assertEquals(2, vm.state.value.subtitleFiles.saved.size)
+        vm.onAction(PlayerAction.Pause)
+        runCurrent()
+        vm.onAction(PlayerAction.SelectSubtitleFile(source.downloaded.first()))
+        runCurrent()
+        assertEquals(source.downloaded.first().uri, engine.sidecar?.toString())
+        assertEquals(650L, engine.position)
+        assertFalse(engine.state.value.isPlaying)
+        assertEquals(1, factory.engines.size)
+    }
+
+    @Test
+    fun downloadWaitsForPermissionToTheExistingLibraryFolder() = playerTest {
+        val expected = SubtitleWriteFolder("content://fixture/tree/allowed", "Movies")
+        val source = SubtitleRepositoryFake().apply { writeFolder = expected }
+        start(subtitles = source)
+        vm.onAction(PlayerAction.SearchSubtitles("Show", "EN"))
+        runCurrent()
+        vm.onAction(PlayerAction.DownloadSubtitle(source.results.first()))
+        runCurrent()
+        assertEquals(expected, vm.state.value.subtitleFiles.writeFolder)
+        assertTrue(source.downloaded.isEmpty())
+
+        vm.onAction(PlayerAction.SubtitleFolderPicked("content://fixture/tree/different"))
+        runCurrent()
+        assertEquals(SubtitleError.FOLDER_SELECTION, vm.state.value.subtitleFiles.error)
+        assertTrue(source.downloaded.isEmpty())
+
+        vm.onAction(PlayerAction.DownloadSubtitle(source.results.first()))
+        runCurrent()
+        vm.onAction(PlayerAction.SubtitleFolderPicked(expected.uri))
+        runCurrent()
+        assertNull(vm.state.value.subtitleFiles.writeFolder)
+        assertEquals(1, source.downloaded.size)
     }
 
     @Test
@@ -594,6 +655,7 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
     var lastSubtitlePosition = 0f
     var selectedAudio: String? = null
     var selectedSubtitle: String? = null
+    var sidecar: Uri? = null
     private var audio = emptyList<EngineTrackInfo>()
     private var subtitles = emptyList<EngineTrackInfo>()
 
@@ -609,6 +671,10 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
 
     override suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long) {
         position = startPositionMs
+        sidecar = subtitleUri
+        if (subtitleUri != null)
+            subtitles =
+                listOf(EngineTrackInfo("sidecar", "Fixture subtitle", false, isExternal = true))
         mutable.value = EngineState(playbackState = EnginePlaybackState.READY, durationMs = 1_000)
     }
 
@@ -670,6 +736,43 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
     override fun attachToView(container: ViewGroup) {}
 
     fun finish() = emit { it.copy(isPlaying = false, playbackState = EnginePlaybackState.ENDED) }
+}
+
+internal class SubtitleRepositoryFake(initialKey: String = "fixture-key") :
+    OnlineSubtitleRepository {
+    val results =
+        listOf(
+            OnlineSubtitle("/subtitle/a.zip", "Release A", "EN", false),
+            OnlineSubtitle("/subtitle/b.zip", "Release B", "EN", false),
+        )
+    val downloaded = mutableListOf<LocalSubtitle>()
+    var writeFolder: SubtitleWriteFolder? = null
+
+    var apiKey = initialKey
+        private set
+
+    override val apiKeyConfigured = MutableStateFlow(initialKey.isNotBlank())
+
+    override suspend fun hasApiKey() = apiKeyConfigured.value
+
+    override suspend fun setApiKey(value: String) {
+        apiKey = value
+        apiKeyConfigured.value = value.isNotBlank()
+    }
+
+    override suspend fun search(target: PlaybackTarget, query: String, language: String) = results
+
+    override suspend fun saved(target: PlaybackTarget) = downloaded.toList()
+
+    override suspend fun folderRequiringWriteAccess(target: PlaybackTarget) = writeFolder
+
+    override suspend fun grantWriteAccess(target: PlaybackTarget, chosenTree: String) {
+        if (writeFolder?.uri != chosenTree) throw SubtitleException(SubtitleError.FOLDER_SELECTION)
+        writeFolder = null
+    }
+
+    override suspend fun download(target: PlaybackTarget, result: OnlineSubtitle): LocalSubtitle =
+        LocalSubtitle("content://fixture${result.path}", result.release).also { downloaded += it }
 }
 
 private class TrackPreferencesFake : TrackPreferenceRepository {

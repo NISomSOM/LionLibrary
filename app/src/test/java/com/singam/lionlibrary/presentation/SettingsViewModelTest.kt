@@ -47,13 +47,35 @@ class SettingsViewModelTest {
     private val metadata = FakeMetadataRepository()
     private val scans = FakeScanCoordinator()
     private val folders = FakeFolderAccessRepository()
+    private val subtitles = SubtitleRepositoryFake(initialKey = "")
 
     @BeforeEach fun setUp() = Dispatchers.setMain(dispatcher)
 
     @AfterEach fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(repository: SettingsRepository = settings) =
-        SettingsViewModel(repository, history, metadata, scans, folders)
+        SettingsViewModel(repository, history, metadata, scans, folders, subtitles)
+
+    @Test
+    fun `subtitle key can be saved and removed in settings and changes are observed`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            try {
+                assertThat(vm.state.value.subtitleKeyConfigured).isEqualTo(false)
+                vm.onAction(SettingsAction.OnSaveSubtitleKey("  personal-key  "))
+                assertThat(subtitles.apiKey).isEqualTo("personal-key")
+                assertThat(vm.state.value.subtitleKeyConfigured).isEqualTo(true)
+
+                vm.onAction(SettingsAction.OnSaveSubtitleKey(""))
+                assertThat(subtitles.apiKey).isEmpty()
+                assertThat(vm.state.value.subtitleKeyConfigured).isEqualTo(false)
+
+                subtitles.setApiKey("saved-in-player")
+                assertThat(vm.state.value.subtitleKeyConfigured).isEqualTo(true)
+            } finally {
+                vm.viewModelScope.cancel()
+            }
+        }
 
     @Test
     fun `stored settings are loaded into state`() =

@@ -13,6 +13,7 @@ import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.domain.usecase.SkipSegmentSession
 import com.singam.lionlibrary.presentation.common.*
 import com.singam.lionlibrary.presentation.player.engine.*
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -51,6 +52,7 @@ data class PlayerState(
     val supportsSubtitlePosition: Boolean = false,
     /** null shows every language; "" groups tracks without a language tag. */
     val subtitleLanguageFilter: String? = null,
+    val subtitleFiles: PlayerSubtitleFiles = PlayerSubtitleFiles(),
     val info: PlayerInfoUi? = null,
     val logoPath: String? = null,
     val overview: String? = null,
@@ -103,12 +105,27 @@ private const val AUTO_SKIP_TICK_MS = 100L
 enum class PlayerPanel {
     NONE,
     SUBTITLES,
+    SUBTITLE_FILES,
     AUDIO,
     SPEED,
     INFO,
     /** Swipe-up row of the show's episodes; shows only. */
     EPISODES,
 }
+
+data class PlayerSubtitleFiles(
+    val configured: Boolean? = null,
+    val results: List<OnlineSubtitle>? = null,
+    val saved: List<LocalSubtitle> = emptyList(),
+    val selectedUri: String? = null,
+    val working: Boolean = false,
+    val error: SubtitleError? = null,
+    val writeFolder: SubtitleWriteFolder? = null,
+)
+
+private val subtitleLanguageCode = Regex("[A-Za-z]{2,3}(?:-[A-Za-z]{2})?")
+
+internal fun isSubtitleLanguage(value: String): Boolean = subtitleLanguageCode.matches(value)
 
 /** The show's local episodes with their watch state, kept across episode changes. */
 data class PlayerShowEpisodes(
@@ -163,6 +180,16 @@ sealed interface PlayerAction {
     data class SelectAudio(val id: String) : PlayerAction
 
     data class SelectSubtitle(val id: String?) : PlayerAction
+
+    data class SearchSubtitles(val query: String, val language: String) : PlayerAction
+
+    data class SetSubtitleApiKey(val key: String) : PlayerAction
+
+    data class DownloadSubtitle(val result: OnlineSubtitle) : PlayerAction
+
+    data class SelectSubtitleFile(val file: LocalSubtitle) : PlayerAction
+
+    data class SubtitleFolderPicked(val treeUri: String?) : PlayerAction
 
     data object RefreshTracks : PlayerAction
 
@@ -219,6 +246,7 @@ class PlayerViewModel(
     private val focus: PlaybackAudioFocus,
     private val trackPreferences: TrackPreferenceRepository,
     skipSegments: SkipSegmentRepository,
+    private val subtitleRepository: OnlineSubtitleRepository? = null,
 ) : ViewModel() {
     private val mediaType =
         // Typed route arguments arrive as the enum; restored/legacy state may hold its name.
@@ -264,6 +292,8 @@ class PlayerViewModel(
     private val manualOnly = mutableSetOf<SkipSegment>()
     private var engineSeekable = false
     private var episodesJob: Job? = null
+    private var subtitleJob: Job? = null
+    private var pendingSubtitle: OnlineSubtitle? = null
 
     init {
         viewModelScope.launch {
@@ -317,6 +347,8 @@ class PlayerViewModel(
     private suspend fun open(next: PlaybackTarget) {
         transitioning = true
         try {
+            subtitleJob?.cancel()
+            pendingSubtitle = null
             // Previous progress has already been captured. Detach its observer before releasing it.
             observer?.cancelAndJoin()
             ticker?.cancelAndJoin()
@@ -376,6 +408,7 @@ class PlayerViewModel(
                     aspectMode = previous.aspectMode,
                     subtitleScale = previous.subtitleScale,
                     subtitlePosition = subtitlePosition,
+                    subtitleFiles = PlayerSubtitleFiles(selectedUri = next.subtitlePath),
                     showChapters = previous.showChapters,
                     supportsSubtitleDelay = selected.supportsSubtitleDelay,
                     supportsSubtitleScale = selected.supportsSubtitleScale,
@@ -448,14 +481,7 @@ class PlayerViewModel(
                 // Starts the online lookup once a duration is known; playback never waits for it.
                 skipSession.onPlayback(value.durationMs, value.chapters)
                 refreshSkipButton()
-                if (
-                    value.playbackState == EnginePlaybackState.READY &&
-                        trackRevision != value.trackRevision
-                ) {
-                    applyDefaults()
-                    refreshTracks()
-                    trackRevision = value.trackRevision
-                }
+                refreshReadyTracks(value)
                 if (newlyEnded) advanceAfterCompletion(completion)
                 value.error?.let { failure ->
                     if (failure == PlaybackFailure.TRACK && !recovered) {
@@ -491,6 +517,16 @@ class PlayerViewModel(
                     }
                 }
             }
+        }
+    }
+
+    private fun refreshReadyTracks(value: EngineState) {
+        if (
+            value.playbackState == EnginePlaybackState.READY && trackRevision != value.trackRevision
+        ) {
+            applyDefaults()
+            refreshTracks()
+            trackRevision = value.trackRevision
         }
     }
 
@@ -753,7 +789,53 @@ class PlayerViewModel(
                 val chosen = state.value.subtitleTracks.firstOrNull { it.id == action.id }
                 engine?.selectSubtitleTrack(action.id)
                 refreshTracks()
+                if (chosen?.isExternal != true) updateSubtitleFiles { copy(selectedUri = null) }
                 trackDefaults.subtitleChosen(action.id, chosen)?.let(::rememberTracks)
+            }
+            is PlayerAction.SearchSubtitles -> {
+                val query = action.query.trim().take(240)
+                val language = action.language.trim().uppercase(Locale.ROOT)
+                if (query.isNotEmpty() && isSubtitleLanguage(language)) {
+                    subtitleTask { source, current ->
+                        updateSubtitleFiles { copy(results = null) }
+                        val results = source.search(current, query, language)
+                        updateSubtitleFiles { copy(results = results) }
+                    }
+                }
+            }
+            is PlayerAction.SetSubtitleApiKey ->
+                subtitleTask { source, _ ->
+                    source.setApiKey(action.key.trim().take(256))
+                    updateSubtitleFiles {
+                        copy(configured = action.key.isNotBlank(), results = null)
+                    }
+                }
+            is PlayerAction.DownloadSubtitle -> {
+                if (state.value.subtitleFiles.results?.contains(action.result) == true) {
+                    subtitleTask { source, current ->
+                        val folder = source.folderRequiringWriteAccess(current)
+                        if (folder == null) downloadSubtitle(source, current, action.result)
+                        else {
+                            pendingSubtitle = action.result
+                            updateSubtitleFiles { copy(writeFolder = folder) }
+                        }
+                    }
+                }
+            }
+            is PlayerAction.SubtitleFolderPicked -> {
+                val result = pendingSubtitle
+                pendingSubtitle = null
+                updateSubtitleFiles { copy(writeFolder = null) }
+                if (action.treeUri != null && result != null) {
+                    subtitleTask { source, current ->
+                        source.grantWriteAccess(current, action.treeUri)
+                        downloadSubtitle(source, current, result)
+                    }
+                }
+            }
+            is PlayerAction.SelectSubtitleFile -> {
+                if (state.value.subtitleFiles.saved.contains(action.file))
+                    subtitleTask { _, current -> loadSubtitle(current, action.file) }
             }
             PlayerAction.RefreshTracks -> refreshTracks()
             is PlayerAction.OnLockChange ->
@@ -858,6 +940,14 @@ class PlayerViewModel(
     private fun openPanel(panel: PlayerPanel) {
         if (panel == PlayerPanel.EPISODES && !state.value.isEpisode) return
         if (panel == PlayerPanel.SUBTITLES || panel == PlayerPanel.AUDIO) refreshTracks()
+        if (panel == PlayerPanel.SUBTITLE_FILES) {
+            subtitleTask { source, current ->
+                val configured = source.hasApiKey()
+                updateSubtitleFiles { copy(configured = configured) }
+                val saved = source.saved(current)
+                updateSubtitleFiles { copy(saved = saved) }
+            }
+        }
         mutableState.update {
             it.copy(
                 panel = panel,
@@ -870,6 +960,75 @@ class PlayerViewModel(
                 showControls = it.showControls || panel != PlayerPanel.NONE,
             )
         }
+    }
+
+    private fun updateSubtitleFiles(change: PlayerSubtitleFiles.() -> PlayerSubtitleFiles) {
+        mutableState.update { it.copy(subtitleFiles = it.subtitleFiles.change()) }
+    }
+
+    private fun subtitleTask(work: suspend (OnlineSubtitleRepository, PlaybackTarget) -> Unit) {
+        val source = subtitleRepository ?: return
+        val current = target ?: return
+        if (subtitleJob?.isActive == true || transitioning) return
+        val session = state.value.session
+        subtitleJob = viewModelScope.launch {
+            updateSubtitleFiles { copy(working = true, error = null) }
+            try {
+                work(source, current)
+            } catch (error: SubtitleException) {
+                updateSubtitleFiles { copy(error = error.error) }
+            } finally {
+                if (state.value.session == session) updateSubtitleFiles { copy(working = false) }
+            }
+        }
+    }
+
+    private suspend fun loadSubtitle(current: PlaybackTarget, file: LocalSubtitle) {
+        val path = current.filePath ?: return
+        val selected = engine ?: return
+        if (target !== current || transitioning || ended) return
+        transition.withLock {
+            transitioning = true
+            try {
+                val position = confirmedPosition(selected)
+                val previous = state.value
+                val resume = playRequested && !pausedByLifecycle
+                selected.pause()
+                pendingSeekMs = null
+                confirmedPositionMs = position
+                trackRevision = -1L
+                trackDefaults.reloadWithExternal()
+                target = current.copy(subtitlePath = file.uri)
+                updateSubtitleFiles { copy(selectedUri = file.uri) }
+                mutableState.update {
+                    it.copy(
+                        failure = null,
+                        subtitleLanguageFilter = null,
+                        subtitleTracks = emptyList(),
+                    )
+                }
+                selected.replaceSidecar(path.toUri(), file.uri.toUri(), position, paused = !resume)
+                refreshReadyTracks(selected.state.value)
+                selected.setPlaybackSpeed(previous.playbackSpeed)
+                if (selected.supportsSubtitleDelay)
+                    selected.setSubtitleDelay(previous.subtitleDelayMs)
+                if (resume && playRequested && !pausedByLifecycle) play()
+            } finally {
+                transitioning = false
+            }
+        }
+    }
+
+    private suspend fun downloadSubtitle(
+        source: OnlineSubtitleRepository,
+        current: PlaybackTarget,
+        result: OnlineSubtitle,
+    ) {
+        val file = source.download(current, result)
+        updateSubtitleFiles {
+            copy(saved = (saved + file).distinctBy { it.uri }.sortedBy { it.name })
+        }
+        loadSubtitle(current, file)
     }
 
     private fun infoSnapshot(): PlayerInfoUi? {

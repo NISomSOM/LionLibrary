@@ -2,6 +2,7 @@ package com.singam.lionlibrary.di
 
 import android.util.Log
 import com.singam.lionlibrary.BuildConfig
+import com.singam.lionlibrary.data.remote.SubDlClient
 import com.singam.lionlibrary.data.remote.TmdbRateLimitInterceptor
 import com.singam.lionlibrary.data.remote.TmdbRateLimiter
 import com.singam.lionlibrary.data.remote.UserAgentInterceptor
@@ -58,6 +59,18 @@ val networkModule = module {
             isLenient = true
             coerceInputValues = true
         }
+    }
+
+    single {
+        val client =
+            OkHttpClient.Builder()
+                .callTimeout(20, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .addInterceptor(
+                    UserAgentInterceptor("LionLibrary/${BuildConfig.VERSION_NAME} Android")
+                )
+                .build()
+        SubDlClient(client, get())
     }
 
     single {

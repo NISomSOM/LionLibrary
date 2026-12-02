@@ -44,4 +44,35 @@
     <string name="hold_for_double_speed">Hold for 2× speed</string>
     <string name="swipe_to_seek">Swipe to seek</string>
     <string name="swipe_to_seek_description">Drag horizontally on the video to seek backward or forward.</string>
+
+    <string name="subtitle_files">Online and saved subtitles</string>
+    <string name="subtitle_files_title">Subtitle files</string>
+    <string name="subtitle_back_to_tracks">Back to subtitle tracks</string>
+    <string name="subtitle_online_tab">Search SubDL</string>
+    <string name="subtitle_saved_tab">Saved in folder</string>
+    <string name="subtitle_saved_empty">No subtitle files for this video. Choose an online result to download and use it.</string>
+    <string name="subtitle_provider_setup">A free SubDL API key is required to search. Your key is stored on this device.</string>
+    <string name="subtitle_api_key">SubDL API key</string>
+    <string name="subtitle_key_settings">Online subtitles</string>
+    <string name="subtitle_key_saved">SubDL key saved on this device.</string>
+    <string name="subtitle_save_key">Save key</string>
+    <string name="subtitle_get_key">Get a free key</string>
+    <string name="subtitle_change_key">Change key</string>
+    <string name="subtitle_remove_key">Remove key</string>
+    <string name="subtitle_search_title">Movie or show title</string>
+    <string name="subtitle_search_language">Language code (EN, ES, FR…)</string>
+    <string name="subtitle_search">Search</string>
+    <string name="subtitle_search_empty">No matching releases. Try a different title or language.</string>
+    <string name="subtitle_download">Download and use</string>
+    <string name="subtitle_hearing_impaired">Hearing impaired</string>
+    <string name="subtitle_error_key">SubDL rejected the key. Check it using Change key.</string>
+    <string name="subtitle_error_rate">SubDL request or download limit reached. Try again later.</string>
+    <string name="subtitle_error_network">Could not search SubDL. Check your connection and try again.</string>
+    <string name="subtitle_error_download">Could not download a playable subtitle from this release. Try another result.</string>
+    <string name="subtitle_error_storage">Could not access the video folder. Check that LionLibrary has write access to it.</string>
+    <string name="subtitle_folder_permission">Allow subtitle downloads</string>
+    <string name="subtitle_folder_permission_message">Choose your existing “%1$s” library folder and tap Use this folder. LionLibrary will save subtitles beside the playing video.</string>
+    <string name="subtitle_choose_folder">Choose folder</string>
+    <string name="subtitle_error_wrong_folder">Select the existing library folder named in the prompt, then try the download again.</string>
+
 </resources>

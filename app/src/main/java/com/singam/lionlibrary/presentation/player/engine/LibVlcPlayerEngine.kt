@@ -10,6 +10,7 @@ import android.system.OsConstants
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.EngineType
 import com.singam.lionlibrary.domain.model.PlaybackChapter
 import java.io.File
@@ -189,6 +190,24 @@ class LibVlcPlayerEngine(
     }
 
     override suspend fun setMedia(uri: Uri, subtitleUri: Uri?, startPositionMs: Long) {
+        setInput(uri, subtitleUri, startPositionMs, startPaused = false)
+    }
+
+    override suspend fun replaceSidecar(
+        uri: Uri,
+        subtitleUri: Uri,
+        positionMs: Long,
+        paused: Boolean,
+    ) {
+        setInput(uri, subtitleUri, positionMs, startPaused = paused)
+    }
+
+    private suspend fun setInput(
+        uri: Uri,
+        subtitleUri: Uri?,
+        startPositionMs: Long,
+        startPaused: Boolean,
+    ) {
         check(!released)
         stop()
         val generation = mediaGeneration
@@ -198,7 +217,7 @@ class LibVlcPlayerEngine(
             // Assign inside IO so cancellation on dispatcher return cannot lose owned resources.
             val language = preferredAudioLanguage
             withContext(Dispatchers.IO) {
-                prepared = prepareMedia(uri, subtitleUri, startPositionMs, language)
+                prepared = prepareMedia(uri, subtitleUri, startPositionMs, language, startPaused)
             }
             currentCoroutineContext().ensureActive()
             if (released || generation != mediaGeneration) return
@@ -283,17 +302,26 @@ class LibVlcPlayerEngine(
         val selectedId = mediaPlayer.spuTrack
         val details = mediaTracks()
         val hasSidecar = activeMedia?.subtitleUri != null
+        // VLC can report a slave as an elementary stream. Its name/language then includes the
+        // generated cache filename, which lets us distinguish it from embedded subtitles.
+        val sidecarToken = activeMedia?.subtitleFile?.nameWithoutExtension?.substringAfterLast('_')
         return tracks.mapNotNull { track ->
             if (track.id < 0) return@mapNotNull null
             val detail = details[track.id] as? IMedia.SubtitleTrack
+            val namedSidecar =
+                sidecarToken != null &&
+                    (detail?.language?.endsWith(sidecarToken) == true ||
+                        track.name?.contains(sidecarToken) == true)
             EngineTrackInfo(
                 id = track.id.toString(),
-                label = track.name?.takeIf { it.isNotBlank() } ?: "Subtitle ${track.id}",
+                label =
+                    track.name?.takeIf { it.isNotBlank() && !namedSidecar }
+                        ?: context.getString(R.string.player_subtitle_track_fallback, track.id),
                 isSelected = track.id == selectedId,
-                language = detail?.language?.takeIf { it.isNotBlank() && it != "und" },
+                language =
+                    detail?.language?.takeIf { it.isNotBlank() && it != "und" && !namedSidecar },
                 codec = PlayerCodecNames.fromFourcc(detail?.codec),
-                // Slave inputs are not listed among the container's own elementary streams.
-                isExternal = hasSidecar && detail == null,
+                isExternal = hasSidecar && (detail == null || namedSidecar),
             )
         }
     }
@@ -549,11 +577,15 @@ class LibVlcPlayerEngine(
             return
         }
         mediaLoaded = true
+        restoreSubtitleOff = selectedSubtitleId == -1
+        listenForEvents()
+        startPreroll()
+    }
+
+    private fun startPreroll() {
         prerolling = true
         prerollBuffered = false
         prerollPaused = false
-        restoreSubtitleOff = selectedSubtitleId == -1
-        listenForEvents()
         mediaPlayer.play()
     }
 
@@ -629,7 +661,7 @@ class LibVlcPlayerEngine(
         chaptersRead = false
         applySubtitleLayout()
         listenForEvents()
-        if (commands.playRequested) mediaPlayer.play()
+        if (prepared.startPaused) startPreroll() else if (commands.playRequested) mediaPlayer.play()
     }
 
     private fun prepareMedia(
@@ -637,8 +669,9 @@ class LibVlcPlayerEngine(
         subtitleUri: Uri?,
         startPositionMs: Long,
         audioLanguage: String?,
+        startPaused: Boolean,
     ): PreparedMedia {
-        val result = PreparedMedia(uri, audioLanguage)
+        val result = PreparedMedia(uri, audioLanguage, startPaused)
         try {
             if (uri.scheme == "content") {
                 result.descriptor =
@@ -670,7 +703,10 @@ class LibVlcPlayerEngine(
                     }
                 }
             }
-            result.media = createMedia(result, startPositionMs)
+            result.media =
+                createMedia(result, startPositionMs).apply {
+                    if (startPaused) addOption(":start-paused")
+                }
             return result
         } catch (error: Exception) {
             result.close()
@@ -720,7 +756,11 @@ class LibVlcPlayerEngine(
         }
     }
 
-    private class PreparedMedia(val uri: Uri, val audioLanguage: String?) : AutoCloseable {
+    private class PreparedMedia(
+        val uri: Uri,
+        val audioLanguage: String?,
+        val startPaused: Boolean,
+    ) : AutoCloseable {
         var media: Media? = null
         var descriptor: ParcelFileDescriptor? = null
         var subtitleFile: File? = null

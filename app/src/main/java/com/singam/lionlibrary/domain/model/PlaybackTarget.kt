@@ -18,8 +18,8 @@ data class PlaybackTarget(
     /** Episode synopsis, falling back to the show's; the movie's for films. */
     val overview: String? = null,
     /**
-     * TMDB id of the identified movie or show, used only to address online skip-time providers.
-     * Null for unidentified/raw files.
+     * TMDB id of the identified movie or show, for online skip times and subtitle search. Null for
+     * unidentified/raw files.
      */
     val tmdbId: Int? = null,
 )

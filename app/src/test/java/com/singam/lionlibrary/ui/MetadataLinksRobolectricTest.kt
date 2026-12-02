@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.domain.model.CastMember
+import com.singam.lionlibrary.domain.model.MediaType
+import com.singam.lionlibrary.domain.model.TitleCredits
 import com.singam.lionlibrary.domain.model.TitleCreditsKey
 import com.singam.lionlibrary.domain.repository.TitleRatingSite
 import com.singam.lionlibrary.presentation.components.GenreLinks
@@ -28,9 +30,11 @@ import com.singam.lionlibrary.presentation.components.PreviewFilm
 import com.singam.lionlibrary.presentation.details.CastCreditsRow
 import com.singam.lionlibrary.presentation.details.DetailsScreen
 import com.singam.lionlibrary.presentation.details.DetailsState
-import com.singam.lionlibrary.presentation.home.HeroBannerCarousel
+import com.singam.lionlibrary.presentation.home.HomeScreen
+import com.singam.lionlibrary.presentation.home.HomeState
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,8 +78,8 @@ class MetadataLinksRobolectricTest {
     }
 
     @Test
-    fun featuredMovieLinksUseTheVisibleSlideAndPreserveTextStyle() {
-        val people = mutableListOf<String>()
+    @Config(qualifiers = "w412dp-h1000dp-port")
+    fun featuredMovieOmitsCreditsAndKeepsGenreAndRatingLinks() {
         val genres = mutableListOf<String>()
         val ratings = mutableListOf<Pair<Long, TitleRatingSite>>()
         val first =
@@ -89,25 +93,34 @@ class MetadataLinksRobolectricTest {
                 rating = 7.5f,
                 letterboxdRating = 4f,
             )
-        val next = first.copy(id = 2, tmdbId = 102, genres = "Crime")
+        val next =
+            first.copy(
+                id = 2,
+                tmdbId = 102,
+                genres = "Crime",
+            )
         compose.setContent {
             LionLibraryTheme {
-                HeroBannerCarousel(
-                    listOf(first, next),
-                    onInfoClick = { _, _ -> },
-                    featuredCredits =
-                        mapOf(
-                            TitleCreditsKey(101, true) to listOf("The Director"),
-                            TitleCreditsKey(102, true) to listOf("Another Director"),
+                HomeScreen(
+                    state =
+                        HomeState(
+                            carouselItems = listOf(first, next),
+                            isLoading = false,
+                            featuredCredits =
+                                mapOf(
+                                    TitleCreditsKey(101, true) to listOf("The Director"),
+                                    TitleCreditsKey(102, true) to listOf("Another Director"),
+                                ),
                         ),
+                    windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(360.dp, 800.dp)),
+                    onAction = {},
                     onGenreClick = { genres += it },
-                    onPersonClick = { people += it },
                     onRatingClick = { media, site -> ratings += media.id to site },
                 )
             }
         }
         activateOnlyLink("Movie  •  Drama  •  2000", "Drama")
-        activateOnlyLink("Directed by The Director", "The Director")
+        compose.onNodeWithText("Directed by The Director").assertDoesNotExist()
         compose
             .onNodeWithContentDescription("Rating 7.5 out of 10")
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -115,7 +128,6 @@ class MetadataLinksRobolectricTest {
             .onNodeWithContentDescription("Letterboxd rating 4.0 out of 5")
             .performSemanticsAction(SemanticsActions.OnClick)
         compose.runOnIdle {
-            assertEquals(listOf("The Director"), people)
             assertEquals(listOf("Drama"), genres)
             assertEquals(
                 listOf(1L to TitleRatingSite.IMDB, 1L to TitleRatingSite.LETTERBOXD),
@@ -125,19 +137,37 @@ class MetadataLinksRobolectricTest {
     }
 
     @Test
-    fun titleDetailsRatingBadgesSendTheCurrentTitleAndProvider() {
+    @Config(qualifiers = "w412dp-h1000dp-port")
+    fun movieDetailsCreditFollowsRuntimeAndRatingLinks() {
         val ratings = mutableListOf<Pair<Long, TitleRatingSite>>()
-        val movie = PreviewFilm.copy(id = 7, tmdbId = 77, rating = 8f, letterboxdRating = 4f)
+        val people = mutableListOf<String>()
+        val movie =
+            PreviewFilm.copy(
+                id = 7,
+                tmdbId = 77,
+                year = 2000,
+                duration = 120,
+                rating = 8f,
+                letterboxdRating = 4f,
+            )
         compose.setContent {
             LionLibraryTheme {
                 DetailsScreen(
-                    state = DetailsState(media = movie, isLoading = false),
+                    state =
+                        DetailsState(
+                            media = movie,
+                            credits = TitleCredits(listOf("The Director"), emptyList()),
+                            isLoading = false,
+                        ),
                     windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(360.dp, 800.dp)),
                     onAction = {},
+                    onPersonClick = { people += it },
                     onRatingClick = { media, site -> ratings += media.id to site },
                 )
             }
         }
+        assertCreditBelowMetadata("Directed by The Director")
+        activateOnlyLink("Directed by The Director", "The Director")
         compose
             .onNodeWithContentDescription("Rating 8.0 out of 10")
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -145,11 +175,52 @@ class MetadataLinksRobolectricTest {
             .onNodeWithContentDescription("Letterboxd")
             .performSemanticsAction(SemanticsActions.OnClick)
         compose.runOnIdle {
+            assertEquals(listOf("The Director"), people)
             assertEquals(
                 listOf(7L to TitleRatingSite.IMDB, 7L to TitleRatingSite.LETTERBOXD),
                 ratings,
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1000dp-port")
+    fun showDetailsCreditFollowsRuntimeAndRating() {
+        val show =
+            PreviewFilm.copy(
+                id = 8,
+                tmdbId = 88,
+                mediaType = MediaType.TV_SHOW,
+                year = 2000,
+                duration = 120,
+                rating = 8f,
+            )
+        compose.setContent {
+            LionLibraryTheme {
+                DetailsScreen(
+                    state =
+                        DetailsState(
+                            media = show,
+                            credits = TitleCredits(listOf("The Creator"), emptyList()),
+                            isLoading = false,
+                        ),
+                    windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(360.dp, 800.dp)),
+                    onAction = {},
+                )
+            }
+        }
+        assertCreditBelowMetadata("Created by The Creator")
+    }
+
+    private fun assertCreditBelowMetadata(creditText: String) {
+        val runtime = compose.onNodeWithText("2000 • 2h 0m").fetchSemanticsNode().boundsInRoot
+        val rating =
+            compose
+                .onNodeWithContentDescription("Rating 8.0 out of 10")
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val credit = compose.onNodeWithText(creditText).fetchSemanticsNode().boundsInRoot
+        assertTrue(credit.height > 0 && credit.top >= maxOf(runtime.bottom, rating.bottom))
     }
 
     private fun tapWithinText(fullText: String, segment: String) {

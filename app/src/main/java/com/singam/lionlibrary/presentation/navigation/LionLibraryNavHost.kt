@@ -164,7 +164,6 @@ fun LionLibraryNavHost(
                         },
                         onNavigateToLibrary = { openLibrary(it, emptyList()) },
                         onNavigateToGenre = { openLibrary(null, listOf(it)) },
-                        onPersonClick = openPerson,
                         onRatingClick = openRating,
                         onSettingsClick = { navController.navigate(SettingsRoute) },
                     )

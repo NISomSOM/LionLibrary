@@ -11,7 +11,6 @@ build/
 .externalNativeBuild
 .cxx
 local.properties
-/References
 *.apk
 *.ap_
 *.aab
@@ -20,6 +19,7 @@ release/
 *.keystore
 .kotlin/
 google-services.json
+todo.md
 
 # Private documentation and local tooling
 AGENTS.md

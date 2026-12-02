@@ -893,9 +893,7 @@ private fun HeroHeaderSection(
                     isLandscapeMode,
                     motionEnabled,
                     scrollOffset,
-                    creditNames,
                     onGenreClick,
-                    onPersonClick,
                 )
             } else if (showArtwork) {
                 val posterHero = !isLandscapeMode && media.posterPath != null
@@ -923,21 +921,9 @@ private fun HeroHeaderSection(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val genres = media.genreList.take(3)
-            val showGenres = !bannerHero && genres.isNotEmpty()
-            if (showGenres) {
+            if (!bannerHero && genres.isNotEmpty()) {
                 GenreLinks(genres, onGenreClick, Modifier.bodyRevealGroup(0))
-            }
-            if (!bannerHero || !showArtwork) {
-                LeadCreditLine(
-                    creditNames,
-                    media.mediaType == MediaType.MOVIE,
-                    Modifier.bodyRevealGroup(0)
-                        .padding(top = if (showGenres) LionLayout.SpaceXs else 0.dp),
-                    onPersonClick = onPersonClick,
-                )
-                if (showGenres || creditNames.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(LionLayout.SpaceL))
-                }
+                Spacer(modifier = Modifier.height(LionLayout.SpaceL))
             }
             Row(
                 Modifier.fillMaxWidth().bodyRevealGroup(0),
@@ -1127,6 +1113,12 @@ private fun HeroHeaderSection(
                 }
             }
 
+            LeadCreditLine(
+                creditNames,
+                media.mediaType == MediaType.MOVIE,
+                Modifier.fillMaxWidth().bodyRevealGroup(1).padding(top = LionLayout.SpaceS),
+                onPersonClick = onPersonClick,
+            )
             Spacer(modifier = Modifier.height(16.dp))
 
             if (!media.overview.isNullOrBlank()) {
@@ -1192,9 +1184,7 @@ private fun BannerHeroArtwork(
     isLandscapeMode: Boolean,
     motionEnabled: Boolean,
     scrollOffset: () -> Float,
-    creditNames: List<String>,
     onGenreClick: (String) -> Unit,
-    onPersonClick: ((String) -> Unit)?,
 ) {
     val focus = rememberBackdropAlignment(media.backdropPath ?: media.posterPath)
     LocalArtwork(
@@ -1235,13 +1225,6 @@ private fun BannerHeroArtwork(
                 Spacer(modifier = Modifier.height(8.dp))
                 GenreLinks(genres, onGenreClick)
             }
-            LeadCreditLine(
-                creditNames,
-                media.mediaType == MediaType.MOVIE,
-                Modifier.padding(top = LionLayout.SpaceXs),
-                maxLines = 2,
-                onPersonClick = onPersonClick,
-            )
         }
     }
 }

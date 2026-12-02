@@ -96,7 +96,6 @@ import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.MediaFilter
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
-import com.singam.lionlibrary.domain.model.TitleCreditsKey
 import com.singam.lionlibrary.domain.model.titleCreditsKey
 import com.singam.lionlibrary.domain.repository.TitleRatingSite
 import com.singam.lionlibrary.presentation.components.ArtworkTitle
@@ -139,7 +138,6 @@ fun HomeRoot(
     onSettingsClick: () -> Unit = {},
     onMediaClick: (Long, MediaType) -> Unit = { _, _ -> },
     onLibraryClick: (MediaFilter) -> Unit = {},
-    onPersonClick: ((String) -> Unit)? = null,
     onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -180,7 +178,6 @@ fun HomeRoot(
         onLibraryClick = onNavigateToLibrary,
         onGenreClick = onNavigateToGenre,
         onFeaturedTitle = viewModel::selectFeaturedTitle,
-        onPersonClick = onPersonClick,
         onRatingClick = onRatingClick,
     )
 }
@@ -197,7 +194,6 @@ fun HomeScreen(
     onLibraryClick: (MediaFilter) -> Unit = {},
     onGenreClick: (String) -> Unit = {},
     onFeaturedTitle: (MediaItem) -> Unit = {},
-    onPersonClick: ((String) -> Unit)? = null,
     onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
     val selectedJumpBackInItem = state.selectedJumpBackInItem
@@ -288,10 +284,8 @@ fun HomeScreen(
                     pullPx = { heroPull.floatValue },
                     onInfoClick = { id, type -> onMediaClick(id, type) },
                     onItemLongClick = { onAction(HomeAction.MediaOptions(it)) },
-                    featuredCredits = state.featuredCredits,
                     onFeaturedTitle = onFeaturedTitle,
                     onGenreClick = onGenreClick,
-                    onPersonClick = onPersonClick,
                     onRatingClick = onRatingClick,
                 )
             }
@@ -473,10 +467,8 @@ internal fun HeroBannerCarousel(
     // Extra height in pixels while the page is pulled down past its top.
     pullPx: () -> Float = { 0f },
     onItemLongClick: (MediaItem) -> Unit = {},
-    featuredCredits: Map<TitleCreditsKey, List<String>> = emptyMap(),
     onFeaturedTitle: (MediaItem) -> Unit = {},
     onGenreClick: ((String) -> Unit)? = null,
-    onPersonClick: ((String) -> Unit)? = null,
     onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
     if (mediaItems.isEmpty()) return
@@ -678,8 +670,6 @@ internal fun HeroBannerCarousel(
                                 tmdbRating = media.rating,
                                 letterboxdRating = media.letterboxdRating,
                                 language = media.originalLanguage,
-                                creditNames =
-                                    media.titleCreditsKey()?.let(featuredCredits::get).orEmpty(),
                                 onGenreClick =
                                     onGenreClick
                                         ?.takeIf { linksEnabled }
@@ -687,15 +677,6 @@ internal fun HeroBannerCarousel(
                                             { genre ->
                                                 interacted = true
                                                 handle(genre)
-                                            }
-                                        },
-                                onPersonClick =
-                                    onPersonClick
-                                        ?.takeIf { linksEnabled }
-                                        ?.let { handle ->
-                                            { person ->
-                                                interacted = true
-                                                handle(person)
                                             }
                                         },
                                 onRatingClick =

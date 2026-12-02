@@ -41,8 +41,10 @@ internal fun MovieCreditsDto.toTitleCredits(): TitleCredits =
 internal fun SeriesCreditsDto.toTitleCredits(): TitleCredits =
     TitleCredits(creators.names(), aggregateCredits?.cast.orEmpty().toCast())
 
-private fun List<CrewCreditDto>.names(): List<String> =
-    map { it.name.trim() }.filter(String::isNotEmpty).distinct()
+private fun List<CrewCreditDto>.names(): List<String> {
+    val trimmedNames = map { it.name.trim() }
+    return trimmedNames.filter(String::isNotEmpty).distinct()
+}
 
 private fun List<CastCreditDto>.toCast(): List<CastMember> =
     asSequence()

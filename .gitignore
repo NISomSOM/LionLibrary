@@ -17,6 +17,7 @@ local.properties
 release/
 *.jks
 *.keystore
+/References/keystore
 .kotlin/
 google-services.json
 todo.md

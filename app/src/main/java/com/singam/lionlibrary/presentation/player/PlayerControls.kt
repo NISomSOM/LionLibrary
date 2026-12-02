@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -15,35 +16,55 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.R
+import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 
-/** Back, in the top-left corner. */
 @Composable
-internal fun PlayerBackButton(onBackClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier) {
+internal fun PlayerTopLeading(
+    clockTime: String,
+    onBackClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(LionLayout.SpaceS),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         PlayerTonalIconButton(onClick = onBackClick) {
             Icon(
                 Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = stringResource(R.string.back),
             )
         }
+        Text(
+            text = clockTime,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-/** The lock toggle stays in the corner. External playback is available while unlocked. */
+/** The lock toggle stays in the corner. Info and external playback are available while unlocked. */
 @Composable
 internal fun PlayerTopActions(
     isLocked: Boolean,
     isExternalLoading: Boolean,
+    onInfoClick: () -> Unit,
     onLockClick: () -> Unit,
     onExternalClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(LionLayout.SpaceS)) {
         if (!isLocked) {
+            PlayerTonalIconButton(onClick = onInfoClick) {
+                Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.ui_info))
+            }
             PlayerTonalIconButton(onClick = onExternalClick, enabled = !isExternalLoading) {
                 if (isExternalLoading) {
                     CircularProgressIndicator(
@@ -148,25 +169,26 @@ private fun onVideoIconColors() =
 @Preview(name = "Top actions")
 @Composable
 private fun TopActionsPreview() {
-    LionLibraryTheme { PlayerTopActions(false, false, {}, {}) }
+    LionLibraryTheme { PlayerTopActions(false, false, {}, {}, {}) }
 }
 
 @Preview(name = "Top actions, opening external")
 @Composable
 private fun TopActionsLoadingPreview() {
-    LionLibraryTheme { PlayerTopActions(false, true, {}, {}) }
+    LionLibraryTheme { PlayerTopActions(false, true, {}, {}, {}) }
 }
 
 @Preview(name = "Top actions, locked")
 @Composable
 private fun TopActionsLockedPreview() {
-    LionLibraryTheme { PlayerTopActions(true, false, {}, {}) }
+    LionLibraryTheme { PlayerTopActions(true, false, {}, {}, {}) }
 }
 
-@Preview(name = "Back")
+@Preview(name = "Back and clock")
+@Preview(name = "Back and clock, large text", widthDp = 152, fontScale = 2f)
 @Composable
-private fun BackButtonPreview() {
-    LionLibraryTheme { PlayerBackButton({}) }
+private fun TopLeadingPreview() {
+    LionLibraryTheme { PlayerTopLeading("12:45PM", {}) }
 }
 
 @Preview(name = "Center, playing")

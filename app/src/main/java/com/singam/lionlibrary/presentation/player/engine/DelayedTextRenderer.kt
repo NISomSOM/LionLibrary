@@ -3,6 +3,7 @@ package com.singam.lionlibrary.presentation.player.engine
 import android.content.Context
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ForwardingRenderer
@@ -27,7 +28,11 @@ internal class DelayedTextRenderer(renderer: Renderer) : ForwardingRenderer(rend
 
 /** Default renderers with every text renderer wrapped so its timing can be shifted. */
 @OptIn(UnstableApi::class)
-internal class DelayableRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+internal class DelayableRenderersFactory(
+    context: Context,
+    subtitleStyle: SubtitleStyle,
+) : DefaultRenderersFactory(context) {
+    private val outline = SubtitleOutline(subtitleStyle)
     val textRenderers = mutableListOf<DelayedTextRenderer>()
 
     override fun buildTextRenderers(
@@ -38,7 +43,11 @@ internal class DelayableRenderersFactory(context: Context) : DefaultRenderersFac
         out: ArrayList<Renderer>,
     ) {
         val first = out.size
-        super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+        val styledOutput = TextOutput { group ->
+            val cues = group.cues.map { it.withDefaultStyle(outline) }
+            output.onCues(CueGroup(cues, group.presentationTimeUs))
+        }
+        super.buildTextRenderers(context, styledOutput, outputLooper, extensionRendererMode, out)
         for (index in first until out.size) {
             out[index] = DelayedTextRenderer(out[index]).also(textRenderers::add)
         }

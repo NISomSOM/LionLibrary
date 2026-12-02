@@ -9,6 +9,10 @@ SkipDB, https://skipdb.tv/. SkipDB data is made available under the Open Databas
 
 Inter: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).
 SIL Open Font License 1.1. Full text: licenses/Inter-OFL.txt.
+Arimo: Copyright 2026 The Arimo Project Authors (https://github.com/googlefonts/arimo).
+SIL Open Font License 1.1. Full text: licenses/Arimo-OFL.txt.
+Roboto: Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic).
+SIL Open Font License 1.1. Full text: licenses/Roboto-OFL.txt.
 
 UI inspiration: NuvioMobile (https://github.com/NuvioMedia/NuvioMobile).
 The LionLibrary implementation is independent; no Nuvio GPL source or font assets are bundled.

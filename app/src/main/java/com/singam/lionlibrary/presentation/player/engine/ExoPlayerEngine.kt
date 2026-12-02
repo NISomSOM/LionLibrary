@@ -1,13 +1,17 @@
 package com.singam.lionlibrary.presentation.player.engine
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.CaptioningManager
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.core.content.res.ResourcesCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -22,6 +26,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.extractor.metadata.Chapter
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.EngineType
@@ -33,7 +38,10 @@ import kotlinx.coroutines.flow.update
 
 // ExoPlayer implementation.
 @OptIn(UnstableApi::class)
-class ExoPlayerEngine(context: Context) : LionPlayerEngine {
+class ExoPlayerEngine(
+    context: Context,
+    private val subtitleStyle: SubtitleStyle = SubtitleStyle.MOVIES_AND_TV,
+) : LionPlayerEngine {
     private val appContext: Context = context.applicationContext
 
     override val engineType: EngineType = EngineType.EXOPLAYER
@@ -51,7 +59,7 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
         updateSubtitleFrame()
     }
 
-    private val renderersFactory = DelayableRenderersFactory(context)
+    private val renderersFactory = DelayableRenderersFactory(context, subtitleStyle)
 
     val exoPlayer: ExoPlayer =
         ExoPlayer.Builder(
@@ -323,9 +331,22 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
         if (attachedView === playerView) return
         detachView()
         attachedView = playerView
-        playerView.player = exoPlayer
         videoFrame = playerView.findViewById(androidx.media3.ui.R.id.exo_content_frame)
         playerView.subtitleView?.apply {
+            val typeface =
+                ResourcesCompat.getFont(context, subtitleStyle.fontResource)
+                    ?: Typeface.DEFAULT_BOLD
+            setStyle(
+                CaptionStyleCompat(
+                    Color.WHITE,
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                    Color.BLACK,
+                    typeface,
+                )
+            )
+            setApplyEmbeddedFontSizes(false)
             setBottomPaddingFraction(SubtitleLayout.BASE_BOTTOM_FRACTION)
             val frame = videoFrame
             if (frame != null && parent === frame) {
@@ -334,9 +355,9 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
                 playerView.addView(this, playerView.indexOfChild(frame) + 1, layoutParams)
             }
         }
+        playerView.player = exoPlayer
         videoFrame?.addOnLayoutChangeListener(subtitleLayoutListener)
         applyAspectMode()
-        applySubtitleScale()
         updateSubtitleFrame()
         applySubtitlesHidden()
     }
@@ -423,8 +444,20 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
 
     private fun applySubtitleScale() {
         val view = attachedView ?: return
-        val base = SubtitleLayout.baseTextSp(view.resources.configuration.smallestScreenWidthDp)
-        view.subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, base * subtitleScale)
+        val heightPx = minOf(videoFrame?.height ?: 0, view.height)
+        val base =
+            SubtitleLayout.textSizePx(
+                subtitleStyle,
+                heightPx,
+                view.resources.configuration.smallestScreenWidthDp,
+                view.resources.displayMetrics.density,
+            )
+        val captionScale =
+            view.context.getSystemService(CaptioningManager::class.java)?.fontScale ?: 1f
+        view.subtitleView?.setFixedTextSize(
+            TypedValue.COMPLEX_UNIT_PX,
+            base * captionScale * subtitleScale,
+        )
     }
 
     private fun applySubtitlePosition() {
@@ -453,6 +486,7 @@ class ExoPlayerEngine(context: Context) : LionPlayerEngine {
                 view.post { view.requestLayout() }
             }
         }
+        applySubtitleScale()
         applySubtitlePosition()
     }
 

@@ -343,7 +343,11 @@ class PlayerViewModel(
                 else
                     EngineType.entries.find { it.name == next.preferredEngine }
                         ?: EngineType.EXOPLAYER
-            val selected = factory.create(preferred)
+            val languageType = next.languageType()
+            val subtitleStyle =
+                if (languageType == MediaType.ANIME) SubtitleStyle.ANIME
+                else SubtitleStyle.MOVIES_AND_TV
+            val selected = factory.create(preferred, subtitleStyle)
             engine = selected
             val previous = state.value
             selected.setPlaybackSpeed(previous.playbackSpeed)
@@ -352,9 +356,7 @@ class PlayerViewModel(
             val subtitlePosition =
                 SubtitleLayout.constrainPosition(preferred, previous.subtitlePosition)
             selected.setSubtitlePosition(subtitlePosition)
-            selected.setPreferredAudioLanguage(
-                trackDefaults.preferredAudioLanguage(next.languageType())
-            )
+            selected.setPreferredAudioLanguage(trackDefaults.preferredAudioLanguage(languageType))
             mutableState.value =
                 PlayerState(
                     title = next.title,

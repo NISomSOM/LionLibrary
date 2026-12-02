@@ -333,6 +333,7 @@ class PlayerViewModelTest {
     @Test
     fun chaptersReachTheState() = playerTest {
         val engine = start()
+        assertEquals(SubtitleStyle.MOVIES_AND_TV, factory.subtitleStyle)
         val chapters =
             listOf(PlaybackChapter(0, 90_000, "Opening"), PlaybackChapter(90_000, null, "A"))
 
@@ -345,6 +346,7 @@ class PlayerViewModelTest {
     @Test
     fun animeDefaultsToJapaneseAudioAndAManualSubtitleChoiceIsRemembered() = playerTest {
         val engine = start(MediaType.ANIME)
+        assertEquals(SubtitleStyle.ANIME, factory.subtitleStyle)
         engine.discoverTracks()
         runCurrent()
         assertEquals("japanese", engine.selectedAudio)
@@ -359,6 +361,17 @@ class PlayerViewModelTest {
         engine.discoverTracks()
         runCurrent()
         assertEquals("signs", engine.selectedSubtitle)
+    }
+
+    @Test
+    fun animeMovieUsesAnimeSubtitleStyleWhenVlcIsForced() = playerTest {
+        repository.animeFilm = true
+        val settings = FakeSettingsRepository().apply { setForceLibVlc(true) }
+
+        val engine = start(MediaType.MOVIE, settings)
+
+        assertEquals(EngineType.LIBVLC, engine.engineType)
+        assertEquals(SubtitleStyle.ANIME, factory.subtitleStyle)
     }
 
     // Approximate intros used to have no countdown; credits can start below the old
@@ -518,6 +531,7 @@ class PlayerViewModelTest {
 
 private class PlaybackFake : PlaybackRepository {
     var type = MediaType.TV_SHOW
+    var animeFilm = false
     var hasNext = true
     val saved = mutableListOf<PlaybackSnapshot>()
 
@@ -532,6 +546,7 @@ private class PlaybackFake : PlaybackRepository {
             "EXOPLAYER",
             season = 1,
             episode = 1,
+            preferJapaneseAudio = type == MediaType.ANIME || animeFilm,
             tmdbId = 1,
         )
 
@@ -559,9 +574,13 @@ private class PlaybackFake : PlaybackRepository {
 
 private class EngineFactoryFake : PlayerEngineFactory {
     val engines = mutableListOf<EngineFake>()
+    var subtitleStyle: SubtitleStyle? = null
+        private set
 
-    override suspend fun create(type: EngineType): LionPlayerEngine =
-        EngineFake(type).also { engines += it }
+    override suspend fun create(type: EngineType, subtitleStyle: SubtitleStyle): LionPlayerEngine {
+        this.subtitleStyle = subtitleStyle
+        return EngineFake(type).also { engines += it }
+    }
 }
 
 private class EngineFake(override val engineType: EngineType) : LionPlayerEngine {

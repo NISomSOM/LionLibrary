@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Typeface
 import android.media.AudioManager
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -55,7 +54,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.singam.lionlibrary.MainActivity
 import com.singam.lionlibrary.R
@@ -65,13 +63,17 @@ import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.player.engine.AspectMode
 import com.singam.lionlibrary.presentation.player.engine.EnginePlaybackState
 import com.singam.lionlibrary.presentation.player.engine.SubtitleLayout
+import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import com.singam.lionlibrary.ui.theme.LionTheme
+import java.util.TimeZone
 import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -94,6 +96,9 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
     // Read only inside the lambda below, so ticks recompose just the seek bar and time labels.
     val position by viewModel.positionMs.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val clockTime by
+        remember(context) { context.playerClockTimes() }
+            .collectAsStateWithLifecycle(initialValue = "")
     val activity = context.findActivity()
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -250,7 +255,32 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         subtitleHitTest = viewModel::testSubtitleTouch,
         buttonVolumeLevels = buttonVolumeLevels,
         gestures = gestures,
+        clockTime = clockTime,
     )
+}
+
+private fun Context.playerClockTimes(): Flow<String> = callbackFlow {
+    fun updateClock() {
+        trySend(PlayerFormatting.wallClock(System.currentTimeMillis(), TimeZone.getDefault()))
+    }
+
+    val receiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = updateClock()
+        }
+    val filter =
+        IntentFilter(Intent.ACTION_TIME_TICK).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+    ContextCompat.registerReceiver(
+        this@playerClockTimes,
+        receiver,
+        filter,
+        ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
+    updateClock()
+    awaitClose { unregisterReceiver(receiver) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -266,6 +296,7 @@ fun PlayerScreen(
     subtitleHitTest: (Float, Float, (Int?) -> Unit) -> Unit = { _, _, onResult -> onResult(null) },
     buttonVolumeLevels: Flow<Float> = emptyFlow(),
     gestures: PlayerGesturePreferences = PlayerGesturePreferences(),
+    clockTime: String = "",
 ) {
     val context = LocalContext.current
 
@@ -565,13 +596,6 @@ fun PlayerScreen(
                             )
                         )
                 )
-                PlayerBackButton(
-                    onBackClick = onBack,
-                    modifier =
-                        Modifier.align(Alignment.TopStart)
-                            .safeDrawingPadding()
-                            .padding(top = 12.dp, start = 20.dp),
-                )
                 PlayerCenterControls(
                     isPlaying = state.isPlaying,
                     onRewindClick = { onAction(PlayerAction.OnSeekBackward) },
@@ -602,7 +626,6 @@ fun PlayerScreen(
                     onAudioClick = { onAction(PlayerAction.OnPanelChange(PlayerPanel.AUDIO)) },
                     onSpeedClick = { onAction(PlayerAction.OnPanelChange(PlayerPanel.SPEED)) },
                     onAspectClick = { onAction(PlayerAction.OnAspectCycle) },
-                    onInfoClick = { onAction(PlayerAction.OnPanelChange(PlayerPanel.INFO)) },
                     onNextClick = { onAction(PlayerAction.OnPlayNext) },
                     onEpisodesClick = {
                         onAction(PlayerAction.OnPanelChange(PlayerPanel.EPISODES))
@@ -645,21 +668,36 @@ fun PlayerScreen(
             }
         }
 
-        AnimatedVisibility(
-            visible = showPlaybackControls || (showControls && state.isLocked),
-            enter = fadeIn(),
-            exit = fadeOut(),
+        Row(
             modifier =
-                Modifier.align(Alignment.TopEnd)
+                Modifier.align(Alignment.TopCenter)
+                    .fillMaxWidth()
                     .safeDrawingPadding()
-                    .padding(top = 12.dp, end = 20.dp),
+                    .padding(top = 12.dp, start = 20.dp, end = 20.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            PlayerTopActions(
-                isLocked = state.isLocked,
-                isExternalLoading = state.isExternalFallbackLoading,
-                onLockClick = { onAction(PlayerAction.OnLockChange(!state.isLocked)) },
-                onExternalClick = { onAction(PlayerAction.OnExternalFallback) },
-            )
+            AnimatedVisibility(
+                visible = showPlaybackControls,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.weight(1f).padding(end = LionLayout.SpaceS),
+            ) {
+                PlayerTopLeading(clockTime = clockTime, onBackClick = onBack)
+            }
+            AnimatedVisibility(
+                visible = showPlaybackControls || (showControls && state.isLocked),
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                PlayerTopActions(
+                    isLocked = state.isLocked,
+                    isExternalLoading = state.isExternalFallbackLoading,
+                    onInfoClick = { onAction(PlayerAction.OnPanelChange(PlayerPanel.INFO)) },
+                    onLockClick = { onAction(PlayerAction.OnLockChange(!state.isLocked)) },
+                    onExternalClick = { onAction(PlayerAction.OnExternalFallback) },
+                )
+            }
         }
 
         AspectFeedback(
@@ -893,21 +931,6 @@ private fun PlayerVideoSurface(engineType: EngineType, onAttach: (ViewGroup) -> 
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         useController = false
-                        // VLC-style subtitles.
-                        subtitleView?.apply {
-                            setStyle(
-                                CaptionStyleCompat(
-                                    android.graphics.Color.WHITE,
-                                    android.graphics.Color.TRANSPARENT,
-                                    android.graphics.Color.TRANSPARENT,
-                                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                                    android.graphics.Color.BLACK,
-                                    Typeface.DEFAULT,
-                                )
-                            )
-                            setApplyEmbeddedFontSizes(false)
-                            // Size and height come from the engine (SubtitleLayout) on attach.
-                        }
                         layoutParams =
                             ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,

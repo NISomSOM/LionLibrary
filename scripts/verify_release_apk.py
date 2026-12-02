@@ -35,7 +35,10 @@ with zipfile.ZipFile(apk) as archive, apk.open('rb') as raw:
         native.append(dict(name=item.filename, elf_alignment=min(alignments), zip_offset=data_offset))
     assert native and {entry['name'].split('/')[1] for entry in native} == {'arm64-v8a'}
     assets = set(archive.namelist())
-    for name in ['THIRD_PARTY_NOTICES.md', 'licenses/Apache-2.0.txt', 'licenses/LGPL-2.1.txt', 'licenses/Inter-OFL.txt']:
+    for name in [
+        'THIRD_PARTY_NOTICES.md', 'licenses/Apache-2.0.txt', 'licenses/LGPL-2.1.txt',
+        'licenses/Inter-OFL.txt', 'licenses/Arimo-OFL.txt', 'licenses/Roboto-OFL.txt',
+    ]:
         assert 'assets/' + name in assets, f'Missing notice: {name}'
 
 with apk.open('rb') as source:

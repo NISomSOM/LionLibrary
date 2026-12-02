@@ -11,7 +11,6 @@ import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Speed
@@ -57,7 +56,6 @@ internal fun PlayerBottomControls(
     onAudioClick: () -> Unit,
     onSpeedClick: () -> Unit,
     onAspectClick: () -> Unit,
-    onInfoClick: () -> Unit,
     onNextClick: () -> Unit,
     modifier: Modifier = Modifier,
     chapters: List<PlaybackChapter> = emptyList(),
@@ -154,11 +152,6 @@ internal fun PlayerBottomControls(
                             ),
                         onClick = onAspectClick,
                         isActive = aspectMode != AspectMode.FIT,
-                    )
-                    PlayerActionIcon(
-                        icon = Icons.Outlined.Info,
-                        contentDescription = stringResource(R.string.ui_info),
-                        onClick = onInfoClick,
                     )
                     if (isEpisode) {
                         PlayerActionIcon(
@@ -295,7 +288,6 @@ private fun BottomControlsPreview(
             onAudioClick = {},
             onSpeedClick = {},
             onAspectClick = {},
-            onInfoClick = {},
             onNextClick = {},
             modifier = Modifier.padding(horizontal = 24.dp),
         )

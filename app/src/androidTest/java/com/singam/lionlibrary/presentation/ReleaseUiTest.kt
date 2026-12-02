@@ -68,7 +68,6 @@ class ReleaseUiTest {
                             onAudioClick = { options += "audio" },
                             onSpeedClick = { options += "speed" },
                             onAspectClick = { options += "aspect" },
-                            onInfoClick = { options += "info" },
                             onNextClick = { options += "next" },
                             modifier =
                                 Modifier.align(Alignment.BottomCenter)
@@ -103,7 +102,6 @@ class ReleaseUiTest {
                     "+90s" to "90",
                     "Subtitles" to "subs",
                     "Audio Tracks" to "audio",
-                    "Info" to "info",
                     "Next episode" to "next",
                 )
             for ((label, expected) in actions) {
@@ -335,9 +333,10 @@ class ReleaseUiTest {
     }
 
     @Test
-    fun playerLockAndUnlockUseTheSameTopRightSlot() {
+    fun playerTopBarKeepsInfoNextToExternalAndKeepsTheLockInItsSlot() {
         var state by androidx.compose.runtime.mutableStateOf(PlayerState(showControls = true))
         var externalRequests = 0
+        var openedPanel = PlayerPanel.NONE
         compose.setContent {
             LionLibraryTheme {
                 PlayerScreen(
@@ -354,11 +353,13 @@ class ReleaseUiTest {
                                     )
                             is PlayerAction.OnControlsVisibilityChanged ->
                                 state = state.copy(showControls = action.isVisible)
+                            is PlayerAction.OnPanelChange -> openedPanel = action.panel
                             PlayerAction.OnExternalFallback -> externalRequests++
                             else -> Unit
                         }
                     },
                     onBack = {},
+                    clockTime = "12:05PM",
                 )
             }
         }
@@ -366,24 +367,44 @@ class ReleaseUiTest {
         val lock = compose.onNodeWithContentDescription("Lock controls")
         val unlock = compose.onNodeWithContentDescription("Unlock")
         val external = compose.onNodeWithContentDescription("Open External")
+        val info = compose.onNodeWithContentDescription("Info")
+        val back = compose.onNodeWithContentDescription("Back")
+        val clock = compose.onNodeWithText("12:05PM")
         val video = compose.onNodeWithTag("player-gestures")
         val lockBounds = lock.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val externalBounds = external.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val infoBounds = info.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val backBounds = back.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val clockBounds = clock.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val videoCenter = video.fetchSemanticsNode().boundsInRoot.center
         assertTrue(lockBounds.center.x > videoCenter.x)
         assertTrue(lockBounds.center.y < videoCenter.y)
-        assertTrue(external.fetchSemanticsNode().boundsInRoot.right <= lockBounds.left)
+        assertTrue(externalBounds.right <= lockBounds.left)
+        assertTrue(infoBounds.right <= externalBounds.left)
+        assertEquals(lockBounds.top, infoBounds.top)
+        assertTrue(backBounds.right <= clockBounds.left)
+        assertTrue(clockBounds.center.x < videoCenter.x)
+        assertTrue(clockBounds.center.y in backBounds.top..backBounds.bottom)
+        info.performClick()
         external.performClick()
-        compose.runOnIdle { assertEquals(1, externalRequests) }
+        compose.runOnIdle {
+            assertEquals(PlayerPanel.INFO, openedPanel)
+            assertEquals(1, externalRequests)
+        }
 
         lock.performClick()
         unlock.assertDoesNotExist()
         video.performTouchInput { click(center) }
         assertEquals(lockBounds, unlock.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         external.assertDoesNotExist()
+        info.assertDoesNotExist()
+        clock.assertDoesNotExist()
 
         unlock.performClick()
         lock.assertIsDisplayed()
         external.assertIsDisplayed()
+        info.assertIsDisplayed()
+        clock.assertIsDisplayed()
     }
 
     @Test

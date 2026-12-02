@@ -168,7 +168,7 @@ private class EngineFactoryFake : PlayerEngineFactory {
     val types = mutableListOf<EngineType>()
     val engines = mutableListOf<EngineFake>()
 
-    override suspend fun create(type: EngineType): LionPlayerEngine {
+    override suspend fun create(type: EngineType, subtitleStyle: SubtitleStyle): LionPlayerEngine {
         types += type
         return EngineFake(type).also { engines += it }
     }

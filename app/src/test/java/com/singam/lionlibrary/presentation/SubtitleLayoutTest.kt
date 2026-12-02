@@ -4,6 +4,8 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import com.singam.lionlibrary.domain.model.EngineType
 import com.singam.lionlibrary.presentation.player.engine.SubtitleLayout
+import com.singam.lionlibrary.presentation.player.engine.SubtitleStyle.ANIME
+import com.singam.lionlibrary.presentation.player.engine.SubtitleStyle.MOVIES_AND_TV
 import org.junit.jupiter.api.Test
 
 class SubtitleLayoutTest {
@@ -11,13 +13,20 @@ class SubtitleLayoutTest {
     // width, and positions moving subtitles below the view or past the limits.
 
     @Test
-    fun `phones keep 18 sp and tablets grow with the shorter side up to double`() {
-        assertThat(SubtitleLayout.baseTextSp(360)).isEqualTo(18f)
-        assertThat(SubtitleLayout.baseTextSp(400)).isEqualTo(18f)
-        assertThat(SubtitleLayout.baseTextSp(600)).isEqualTo(27f)
-        assertThat(SubtitleLayout.baseTextSp(800)).isEqualTo(36f)
-        assertThat(SubtitleLayout.baseTextSp(1_200)).isEqualTo(36f)
-        assertThat(SubtitleLayout.baseTextSp(0)).isEqualTo(18f)
+    fun `screen based fallback works before the picture is measured`() {
+        assertThat(SubtitleLayout.textSizePx(ANIME, 0, 360, 2f)).isEqualTo(38f)
+        assertThat(SubtitleLayout.textSizePx(ANIME, 0, 600, 2f)).isEqualTo(57f)
+        assertThat(SubtitleLayout.textSizePx(ANIME, 0, 1_200, 1f)).isEqualTo(38f)
+        assertThat(SubtitleLayout.textSizePx(ANIME, -1, 0, 1f)).isEqualTo(19f)
+        assertThat(SubtitleLayout.textSizePx(MOVIES_AND_TV, 0, 360, 2f)).isEqualTo(44.8f)
+    }
+
+    @Test
+    fun `measured picture height controls text size through letterboxing and rotation`() {
+        assertThat(SubtitleLayout.textSizePx(ANIME, 720, 368, 3.3f)).isEqualTo(36f)
+        assertThat(SubtitleLayout.textSizePx(ANIME, 1_216, 368, 3.3f)).isEqualTo(60.8f)
+        assertThat(SubtitleLayout.textSizePx(ANIME, 1_216, 600, 2f)).isEqualTo(60.8f)
+        assertThat(SubtitleLayout.textSizePx(MOVIES_AND_TV, 1_190, 368, 3.3f)).isEqualTo(70f)
     }
 
     @Test

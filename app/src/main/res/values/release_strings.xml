@@ -154,6 +154,8 @@
     <string name="license_apache">Apache License 2.0</string>
     <string name="license_vlc">VLC — LGPL 2.1</string>
     <string name="license_font">Inter — Open Font License</string>
+    <string name="license_anime_subtitle_font">Arimo — Open Font License</string>
+    <string name="license_roboto_subtitle_font">Roboto — Open Font License</string>
     <string name="rating_value">%1$.1f</string>
     <string name="star_rating_value">★ %1$.1f</string>
     <string name="tmdb_logo_description">The Movie Database</string>

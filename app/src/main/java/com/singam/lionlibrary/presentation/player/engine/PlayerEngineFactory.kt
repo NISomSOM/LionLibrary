@@ -6,13 +6,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 interface PlayerEngineFactory {
-    suspend fun create(type: EngineType): LionPlayerEngine
+    suspend fun create(
+        type: EngineType,
+        subtitleStyle: SubtitleStyle = SubtitleStyle.MOVIES_AND_TV,
+    ): LionPlayerEngine
 }
 
 class AndroidPlayerEngineFactory(private val context: Context) : PlayerEngineFactory {
-    override suspend fun create(type: EngineType) =
+    override suspend fun create(type: EngineType, subtitleStyle: SubtitleStyle) =
         when (type) {
-            EngineType.EXOPLAYER -> ExoPlayerEngine(context)
-            EngineType.LIBVLC -> withContext(Dispatchers.IO) { LibVlcPlayerEngine(context) }
+            EngineType.EXOPLAYER -> ExoPlayerEngine(context, subtitleStyle)
+            EngineType.LIBVLC ->
+                withContext(Dispatchers.IO) { LibVlcPlayerEngine(context, subtitleStyle) }
         }
 }

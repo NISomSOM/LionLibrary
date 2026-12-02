@@ -46,6 +46,12 @@ independent application and is not affiliated with or endorsed by VideoLAN.
 **Inter** — SIL Open Font License 1.1, Copyright 2016 The Inter Project Authors
 https://github.com/rsms/inter
 
+**Arimo** — SIL Open Font License 1.1, Copyright 2026 The Arimo Project Authors
+https://github.com/googlefonts/arimo
+
+**Roboto** — SIL Open Font License 1.1, Copyright 2011 The Roboto Project Authors
+https://github.com/googlefonts/roboto-classic
+
 ## Core Framework & Architecture
 
 **Kotlin** — Apache License 2.0, JetBrains

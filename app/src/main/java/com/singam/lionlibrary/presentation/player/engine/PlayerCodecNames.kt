@@ -33,7 +33,7 @@ object PlayerCodecNames {
             "application/x-media3-cues" to "Text",
         )
 
-    // libVLC reports four-character codes, sometimes space padded.
+    // libVLC reports either a four-character code or its native description.
     private val fourccNames =
         mapOf(
             "h264" to "H.264",
@@ -57,6 +57,7 @@ object PlayerCodecNames {
             "mpga" to "MP3",
             "mp3" to "MP3",
             "subt" to "SRT",
+            "text subtitles with various tags" to "SRT",
             "ssa" to "ASS",
             "webv" to "WebVTT",
             "pgs" to "PGS",

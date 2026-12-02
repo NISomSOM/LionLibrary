@@ -5,7 +5,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.presentation.player.engine.EngineTrackInfo
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 /** Subtitle languages with how many tracks each has, in first-seen order. */
@@ -29,9 +32,12 @@ internal data class PlayerFormatLabels(
     val seconds: String = "%1\$s s",
 )
 
-/** Pure formatting for the player panels; no Android or engine access. */
+/** Pure formatting for player controls and panels. */
 internal object PlayerFormatting {
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+    fun wallClock(timeMs: Long, zone: TimeZone): String =
+        SimpleDateFormat("h:mma", Locale.US).apply { timeZone = zone }.format(Date(timeMs))
 
     /** Key used for a track's language: lowercase code, or "" when it has none. */
     fun languageKey(track: EngineTrackInfo): String = track.language?.trim()?.lowercase().orEmpty()

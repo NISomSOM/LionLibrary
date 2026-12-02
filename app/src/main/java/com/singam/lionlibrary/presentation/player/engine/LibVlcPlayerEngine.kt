@@ -25,11 +25,14 @@ import org.videolan.libvlc.interfaces.IVLCVout
 import org.videolan.libvlc.util.VLCVideoLayout
 
 /** Native/view operations are main-thread owned; SAF preparation runs on IO. */
-class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
+class LibVlcPlayerEngine(
+    private val context: Context,
+    subtitleStyle: SubtitleStyle = SubtitleStyle.MOVIES_AND_TV,
+) : LionPlayerEngine {
     override val engineType = EngineType.LIBVLC
     private val mutableState = MutableStateFlow(EngineState())
     override val state = mutableState.asStateFlow()
-    private val libVLC = LibVlcProvider.getSharedInstance(context)
+    private val libVLC = LibVlcProvider.getSharedInstance(context, subtitleStyle)
     private val mediaPlayer = MediaPlayer(libVLC)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val commands = PendingPlayback()
@@ -39,6 +42,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
     private var subtitlesHidden = false
     private var subtitleScale = 1f
     private var subtitlePosition = 0f
+    private var hasSubRipDialogue = false
     private var subtitleSurface: SurfaceView? = null
     private val subtitleLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         applySubtitleLayout()
@@ -102,6 +106,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
                         }
                         applyPendingSeek()
                         applyPlaybackOptions()
+                        updateSubtitleBaseline()
                         if (mediaPlayer.isSeekable) readChapters()
                     }
                     MediaPlayer.Event.SeekableChanged ->
@@ -171,10 +176,12 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
                         mutableState.update {
                             it.copy(trackRevision = it.trackRevision + 1)
                         }
+                        updateSubtitleBaseline()
                     }
                     MediaPlayer.Event.ESSelected -> {
                         if (restoreSubtitleOff && mediaPlayer.spuTrack >= 0)
                             mediaPlayer.spuTrack = -1
+                        updateSubtitleBaseline()
                     }
                 }
             }
@@ -278,7 +285,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         val hasSidecar = activeMedia?.subtitleUri != null
         return tracks.mapNotNull { track ->
             if (track.id < 0) return@mapNotNull null
-            val detail = details[track.id]
+            val detail = details[track.id] as? IMedia.SubtitleTrack
             EngineTrackInfo(
                 id = track.id.toString(),
                 label = track.name?.takeIf { it.isNotBlank() } ?: "Subtitle ${track.id}",
@@ -297,7 +304,10 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         val track = id?.toIntOrNull() ?: -1
         selectedSubtitleId = track
         restoreSubtitleOff = track == -1
-        if (mediaLoaded && mediaPlayer.spuTrack != track) mediaPlayer.spuTrack = track
+        if (mediaLoaded) {
+            if (mediaPlayer.spuTrack != track) mediaPlayer.spuTrack = track
+            updateSubtitleBaseline(track)
+        }
     }
 
     override fun setSubtitlesHidden(hidden: Boolean) {
@@ -341,9 +351,19 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         surface.pivotY = surface.height / 2f
         surface.scaleX = subtitleScale
         surface.scaleY = subtitleScale
+        val baseline = if (hasSubRipDialogue) SubtitleLayout.VLC_SRT_BOTTOM_OFFSET_STEPS else 0f
         surface.translationY =
             if (subtitlesHidden) (surface.height + (currentLayout?.height ?: 0)) * 2f
-            else SubtitleLayout.translationY(subtitlePosition, surface.height)
+            else SubtitleLayout.translationY(subtitlePosition + baseline, surface.height)
+    }
+
+    private fun updateSubtitleBaseline(selected: Int = mediaPlayer.spuTrack) {
+        val track = if (selected >= 0) mediaTracks()[selected] as? IMedia.SubtitleTrack else null
+        hasSubRipDialogue =
+            selected >= 0 &&
+                if (track != null) PlayerCodecNames.fromFourcc(track.codec) == "SRT"
+                else activeMedia?.subtitleUri?.endsWith(".srt", ignoreCase = true) == true
+        applySubtitleLayout()
     }
 
     private fun detachViews() {
@@ -584,6 +604,7 @@ class LibVlcPlayerEngine(private val context: Context) : LionPlayerEngine {
         selectedAudioId = null
         selectedSubtitleId = null
         restoreSubtitleOff = false
+        hasSubRipDialogue = false
         mediaPlayer.setEventListener(null)
         mediaPlayer.stop()
         mediaPlayer.media = null

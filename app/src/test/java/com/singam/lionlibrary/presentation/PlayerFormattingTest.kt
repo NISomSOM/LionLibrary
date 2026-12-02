@@ -6,15 +6,32 @@ import com.singam.lionlibrary.presentation.player.PlayerFormatting
 import com.singam.lionlibrary.presentation.player.SubtitleLanguageGroup
 import com.singam.lionlibrary.presentation.player.engine.EngineTrackInfo
 import com.singam.lionlibrary.presentation.player.engine.PlayerCodecNames
+import java.time.Instant
 import java.util.Locale
+import java.util.TimeZone
 import org.junit.jupiter.api.Test
 
 // Break vectors: missing/blank/"und"/mixed-case language tags, unknown codecs and padded VLC
 // fourccs, zero/negative/NaN stream values, ultrawide and portrait resolutions, fractional
-// speeds and negative delays. Pure functions only; locale is passed in where it matters.
+// speeds, negative delays, midnight/noon rollover, and time zones with partial-hour offsets.
 class PlayerFormattingTest {
     private fun track(id: String, language: String?) =
         EngineTrackInfo(id, id, isSelected = false, language = language)
+
+    @Test
+    fun `wall clock uses twelve hours with a padded minute and an adjacent period marker`() {
+        val utc = TimeZone.getTimeZone("UTC")
+        assertThat(PlayerFormatting.wallClock(0L, utc)).isEqualTo("12:00AM")
+        assertThat(PlayerFormatting.wallClock(43_200_000L, utc)).isEqualTo("12:00PM")
+        assertThat(PlayerFormatting.wallClock(46_980_000L, utc)).isEqualTo("1:03PM")
+    }
+
+    @Test
+    fun `wall clock uses the supplied time zone including its partial-hour offset`() {
+        val instant = Instant.parse("2026-12-01T21:35:00Z").toEpochMilli()
+        val india = TimeZone.getTimeZone("Asia/Kolkata")
+        assertThat(PlayerFormatting.wallClock(instant, india)).isEqualTo("3:05AM")
+    }
 
     @Test
     fun `languages group case-insensitively and untagged tracks share one bucket`() {
@@ -110,6 +127,7 @@ class PlayerFormattingTest {
         assertThat(PlayerCodecNames.fromMime("")).isNull()
         assertThat(PlayerCodecNames.fromFourcc("a52 ")).isEqualTo("AC3")
         assertThat(PlayerCodecNames.fromFourcc("h264")).isEqualTo("H.264")
+        assertThat(PlayerCodecNames.fromFourcc("Text subtitles with various tags")).isEqualTo("SRT")
         assertThat(PlayerCodecNames.fromFourcc("wxyz")).isEqualTo("WXYZ")
         assertThat(PlayerCodecNames.fromFourcc(null)).isNull()
     }

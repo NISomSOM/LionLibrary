@@ -68,6 +68,8 @@ fun SettingsRoot(
                         R.string.license_apache to "licenses/Apache-2.0.txt",
                         R.string.license_vlc to "licenses/LGPL-2.1.txt",
                         R.string.license_font to "licenses/Inter-OFL.txt",
+                        R.string.license_anime_subtitle_font to "licenses/Arimo-OFL.txt",
+                        R.string.license_roboto_subtitle_font to "licenses/Roboto-OFL.txt",
                     )
                     .map { (title, path) ->
                         LicenseNotice(

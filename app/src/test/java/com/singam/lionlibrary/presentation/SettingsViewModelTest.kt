@@ -34,10 +34,10 @@ import org.junit.jupiter.api.Test
 /**
  * Break vectors: whitespace or emoji around a pasted key, a double tap starting two verifications,
  * offline treated as invalid (or as verified), an invalid key being saved, editing the key keeping
- * the verified badge, the bundled key leaking into the editable field, removing a custom key
- * disabling scans or needing a connection, a manual scan started while one runs, a cancelled/failed
- * scan moving the "last scan" time, and a failing DataStore write flipping a switch that was never
- * saved.
+ * the verified badge, needing to verify a custom key before scanning on a fresh install, the
+ * bundled key leaking into the editable field, removing a custom key disabling scans or needing a
+ * connection, a manual scan started while one runs, a cancelled/failed scan moving the "last scan"
+ * time, and a failing DataStore write flipping a switch that was never saved.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -164,7 +164,7 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `bundled key enables scans without appearing in the custom key field`() =
+    fun `first scan uses the bundled key without saving or verifying a custom key`() =
         runTest(dispatcher) {
             val repository =
                 object : SettingsRepository by settings {
@@ -172,11 +172,22 @@ class SettingsViewModelTest {
                     override val tmdbApiKey = flowOf("bundled")
                 }
 
-            val state = viewModel(repository).also { it.viewModelScope.cancel() }.state.value
+            val vm = viewModel(repository)
+            try {
+                val folder = "content://tree/movies"
+                vm.onAction(SettingsAction.OnMoviesFolderSelected(folder))
+                val state = vm.state.value
 
-            assertThat(state.hasTmdbApiKey).isTrue()
-            assertThat(state.hasCustomTmdbApiKey).isFalse()
-            assertThat(state.apiKeyInput).isEmpty()
+                assertThat(state.moviesFolderUri).isEqualTo(folder)
+                assertThat(state.hasTmdbApiKey).isTrue()
+                assertThat(state.hasCustomTmdbApiKey).isFalse()
+                assertThat(state.apiKeyInput).isEmpty()
+                vm.onAction(SettingsAction.OnScanLibrary)
+                assertThat(scans.started).containsExactly(ScanTrigger.MANUAL)
+                assertThat(metadata.validated).isEmpty()
+            } finally {
+                vm.viewModelScope.cancel()
+            }
         }
 
     @Test

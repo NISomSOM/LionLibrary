@@ -444,10 +444,6 @@ class ExoPlayerEngine(
             width = format.width.coerceAtLeast(0),
             height = format.height.coerceAtLeast(0),
             frameRate = format.frameRate.takeIf { it > 0f },
-            bitrate =
-                listOf(format.averageBitrate, format.bitrate, format.peakBitrate).firstOrNull {
-                    it > 0
-                },
         )
     }
 

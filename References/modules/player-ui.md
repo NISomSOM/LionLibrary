@@ -13,6 +13,7 @@ Code: `app/src/main/java/com/singam/lionlibrary/presentation/player/`: `PlayerGe
 - Back and the device clock share the top-left edge. The clock uses `h:mmAM/PM` (for example, `9:05PM`)
   and updates at each minute tick and after changes to the device time or time zone.
 - Info opens the playback information panel from the top right, beside external playback and lock.
+  Its Video section shows codec, resolution and frame rate.
   When locked, the controls show only the unlock button in its usual corner.
 
 ## Gestures (one handler: `Modifier.playerGestures`)
@@ -89,7 +90,8 @@ Player strings and units come from `player_strings.xml`; `PlayerFormatLabels` ke
 
 Tests: `PlayerGestureMathTest`, `PlayerFormattingTest`, `PlayerPauseCardTest`, `SubtitleLayoutTest`, `PlayerViewModelTest`.
 
-Last verified: 2026-12-01 on an API 35 emulator for both subtitle styles with SRT on both engines.
-On the vivo X300, top controls and Info were verified on 2026-12-01. An active PGS cue survived the
-pause card and responded to live resize and position on 2026-11-24. UNVERIFIED: the new styles on
-physical devices and authored ASS with the expanded VLC font cache.
+Last verified: 2026-12-03 for the Info fields in source and the debug APK. Both subtitle styles with
+SRT on both engines were verified on an API 35 emulator on 2026-12-01. On the vivo X300, top controls
+and Info were verified on 2026-12-01. An active PGS cue survived the pause card and responded to live
+resize and position on 2026-11-24. UNVERIFIED: the updated Info panel on a device, the new subtitle
+styles on physical devices, and authored ASS with the expanded VLC font cache.

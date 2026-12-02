@@ -1,6 +1,8 @@
 package com.singam.lionlibrary.data.repository
 
+import android.net.Uri
 import androidx.room.withTransaction
+import com.singam.lionlibrary.data.intro.IntroMatchCache
 import com.singam.lionlibrary.data.local.db.MediaDatabase
 import com.singam.lionlibrary.data.local.db.dao.*
 import com.singam.lionlibrary.data.local.db.entity.*
@@ -18,6 +20,7 @@ class RoomPlaybackRepository(
     private val episodes: EpisodeDao,
     private val history: WatchProgressDao,
     private val database: MediaDatabase,
+    private val introMatches: IntroMatchCache? = null,
 ) : PlaybackRepository {
     private val writer =
         OrderedProgressWriter(CoroutineScope(SupervisorJob() + Dispatchers.IO)) { snapshot ->
@@ -107,6 +110,24 @@ class RoomPlaybackRepository(
             else
                 episodes.getPreviousEpisode(target.mediaId, target.season ?: 0, target.episode ?: 0)
         return episode?.let { episodeTarget(it) }
+    }
+
+    override suspend fun localIntro(target: PlaybackTarget): SkipSegment? {
+        val cache = introMatches ?: return null
+        if (
+            target.episodeId == 0L ||
+                target.episodeEnd != null ||
+                (target.type != MediaType.TV_SHOW && target.type != MediaType.ANIME)
+        )
+            return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                target.filePath
+                    ?.let { cache.identity(Uri.parse(it)) }
+                    ?.let { cache.episode(target.episodeId, it)?.intro }
+            }
+                .getOrNull()
+        }
     }
 
     override suspend fun progress(target: PlaybackTarget) =

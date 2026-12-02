@@ -431,7 +431,6 @@ class LibVlcPlayerEngine(
                     if (it.frameRateDen > 0 && it.frameRateNum > 0)
                         it.frameRateNum.toFloat() / it.frameRateDen
                     else null,
-                bitrate = it.bitrate.takeIf { rate -> rate > 0 },
             )
         }
     }

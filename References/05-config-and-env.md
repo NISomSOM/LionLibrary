@@ -19,8 +19,9 @@ Build-machine variables: `JAVA_HOME` (JDK 21) and optionally `GRADLE_USER_HOME` 
 
 Gradle reads `LIONLIBRARY_TMDB_API_KEY` from the environment first, then from the root `.env` file.
 Use one `LIONLIBRARY_TMDB_API_KEY=` assignment with the unquoted, 32-character hexadecimal v3 API key.
-`.env` is gitignored. Release builds embed the key and it can be recovered from the APK. Debug builds
-and release builds without a configured value require a custom key.
+`.env` is gitignored. Debug and release builds both embed the configured key, which can be recovered
+from the APK. Either build requires a custom key when this value is absent. A clean install of a build
+with a bundled key can scan as soon as a library folder is selected.
 
 ## Secrets handling
 
@@ -89,5 +90,5 @@ permission: library access is SAF; app downloads go to private storage. The mani
 - Release: R8 minify + resource shrink, `abiFilters` = `arm64-v8a` only; debug keeps every ABI. ProGuard keeps `MediaType`/`EngineType` constants. See [modules/release.md](modules/release.md).
 - Room schema export: `app/schemas/` (`room.schemaLocation`); the androidTest source set adds it as assets for migration tests.
 
-TMDB configuration reviewed 2026-11-29. Other configuration last verified 2026-11-23.
+TMDB configuration reviewed 2026-12-03. Other configuration last verified 2026-11-23.
 UNVERIFIED: release signing with the four variables.

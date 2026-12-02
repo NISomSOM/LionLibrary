@@ -101,6 +101,23 @@ class SkipSegmentSessionTest {
         }
 
     @Test
+    fun `local intro works offline and a named opening takes priority`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val repository = FakeRepository()
+            val session = session(repository, online = false)
+            val local = SkipSegment(INTRO, 42_000, 61_000, SkipSource.LOCAL_THEME)
+            session.start(key) { local }
+            session.onPlayback(hour, emptyList())
+            assertThat(session.segments.value).containsExactly(local)
+            session.onPlayback(hour, listOf(PlaybackChapter(40_000, 59_000, "Opening")))
+            assertThat(session.segments.value.single().source).isEqualTo(SkipSource.CHAPTER)
+            session.start(key.copy(episode = 2))
+            session.onPlayback(hour, emptyList())
+            assertThat(session.segments.value).isEmpty()
+            assertThat(repository.requests).isEmpty()
+        }
+
+    @Test
     fun `chapters for every type need no online request at all`() =
         runTest(UnconfinedTestDispatcher()) {
             val repository = FakeRepository()

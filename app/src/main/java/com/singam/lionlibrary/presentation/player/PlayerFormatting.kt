@@ -25,8 +25,6 @@ internal data class PlayerFormatLabels(
     val channels: String = "%1\$d ch",
     /** %1$s = number. */
     val kilohertz: String = "%1\$s kHz",
-    val kilobits: String = "%1\$s kbps",
-    val megabits: String = "%1\$s Mbps",
     val framesPerSecond: String = "%1\$s fps",
     val speed: String = "%1\$sx",
     val seconds: String = "%1\$s s",
@@ -75,16 +73,6 @@ internal object PlayerFormatting {
         val number =
             if (khz % 1f == 0f) khz.toInt().toString() else String.format(Locale.US, "%.1f", khz)
         return labels.kilohertz.format(Locale.US, number)
-    }
-
-    fun bitrate(bitsPerSecond: Int?, labels: PlayerFormatLabels = PlayerFormatLabels()): String? {
-        if (bitsPerSecond == null || bitsPerSecond <= 0) return null
-        return if (bitsPerSecond >= 1_000_000)
-            labels.megabits.format(
-                Locale.US,
-                String.format(Locale.US, "%.1f", bitsPerSecond / 1_000_000f),
-            )
-        else labels.kilobits.format(Locale.US, (bitsPerSecond / 1000f).roundToInt().toString())
     }
 
     fun frameRate(fps: Float?, labels: PlayerFormatLabels = PlayerFormatLabels()): String? {
@@ -144,8 +132,6 @@ internal fun rememberPlayerFormatLabels(): PlayerFormatLabels {
             stereo = resources.getString(R.string.player_audio_stereo),
             channels = resources.getString(R.string.player_audio_channels),
             kilohertz = resources.getString(R.string.player_unit_khz),
-            kilobits = resources.getString(R.string.player_unit_kbps),
-            megabits = resources.getString(R.string.player_unit_mbps),
             framesPerSecond = resources.getString(R.string.player_unit_fps),
             speed = resources.getString(R.string.player_unit_speed),
             seconds = resources.getString(R.string.player_unit_seconds),

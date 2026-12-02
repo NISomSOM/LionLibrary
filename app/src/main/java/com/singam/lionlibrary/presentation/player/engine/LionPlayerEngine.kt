@@ -50,7 +50,6 @@ data class EngineVideoInfo(
     val width: Int,
     val height: Int,
     val frameRate: Float?,
-    val bitrate: Int?,
 )
 
 enum class AspectMode {

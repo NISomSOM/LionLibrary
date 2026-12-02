@@ -23,8 +23,6 @@
     <string name="player_audio_stereo">Stereo</string>
     <string name="player_audio_channels">%1$d ch</string>
     <string name="player_unit_khz">%1$s kHz</string>
-    <string name="player_unit_kbps">%1$s kbps</string>
-    <string name="player_unit_mbps">%1$s Mbps</string>
     <string name="player_unit_fps">%1$s fps</string>
     <string name="player_unit_speed">%1$sx</string>
     <string name="player_unit_seconds">%1$s s</string>

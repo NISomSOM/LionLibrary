@@ -1,5 +1,8 @@
 package com.singam.lionlibrary.di
 
+import com.singam.lionlibrary.data.intro.IntroMatchAnalyzer
+import com.singam.lionlibrary.data.intro.IntroMatchCache
+import com.singam.lionlibrary.data.intro.IntroMatchScheduler
 import com.singam.lionlibrary.data.local.preferences.PreferencesManager
 import com.singam.lionlibrary.data.player.AndroidLaunchPlayerUseCase
 import com.singam.lionlibrary.data.remote.ImdbIdDataSource
@@ -43,6 +46,7 @@ import com.singam.lionlibrary.domain.repository.TitleCreditsRepository
 import com.singam.lionlibrary.domain.repository.TitleRatingLinks
 import com.singam.lionlibrary.domain.repository.TrackPreferenceRepository
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
+import com.singam.lionlibrary.domain.usecase.IntroMatchPlaybackGate
 import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.domain.usecase.ScanCoordinator
 import com.singam.lionlibrary.domain.usecase.ScanLibraryUseCase
@@ -87,6 +91,10 @@ val dataModule = module {
         )
     } bind TitleCreditsRepository::class
 
+    single { IntroMatchCache(androidContext()) }
+    single { IntroMatchAnalyzer(androidContext(), get(), get(), get(), get()) }
+    single { IntroMatchScheduler(androidContext(), get()) }
+    singleOf(::IntroMatchPlaybackGate)
     singleOf(::RoomPlaybackRepository) bind PlaybackRepository::class
     singleOf(::RoomMediaRepository) bind MediaRepository::class
 
@@ -114,8 +122,10 @@ val dataModule = module {
         )
     } bind ScanLibraryUseCase::class
 
-    single { AndroidScanCoordinator(androidContext(), get(), get(), get()) } bind
-        ScanCoordinator::class
+    single {
+        val scheduler = get<IntroMatchScheduler>()
+        AndroidScanCoordinator(androidContext(), get(), get(), get(), scheduler::afterScan)
+    } bind ScanCoordinator::class
 
     single { AndroidLaunchPlayerUseCase(androidContext()) } bind LaunchPlayerUseCase::class
 

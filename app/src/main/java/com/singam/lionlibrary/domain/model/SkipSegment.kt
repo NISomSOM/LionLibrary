@@ -12,9 +12,12 @@ enum class SkipSegmentType {
     CREDITS,
 }
 
-/** Where a segment came from, in priority order: file chapters win over online providers. */
+/**
+ * Where a segment came from, in priority order: file chapters, local audio, then online providers.
+ */
 enum class SkipSource {
     CHAPTER,
+    LOCAL_THEME,
     THEINTRODB,
     SKIPDB,
 }

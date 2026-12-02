@@ -33,11 +33,16 @@ the player also asks two keyless services while a file plays, once its length is
 
 Both see your IP address and a `LionLibrary/<version> Android` User-Agent, like any
 web request. No file names, paths, titles, account or device identifiers are sent.
-Answers, misses and IMDb IDs are kept in memory for the current player session only;
-nothing is written to disk, the database or backups. Nothing is requested during
-scans or for upcoming episodes. Unidentified and combined-episode files use chapters
-only. Turning the switch off cancels lookups in progress and removes online-sourced
-buttons; chapter buttons keep working.
+Online playback answers, misses and IMDb IDs are kept in memory for the current player
+session. After a library scan, the app can compare opening audio across local TV and
+anime episode files. It stores the opening samples, file fingerprints and verified
+timestamps in private app storage excluded from backups. Audio and fingerprints stay
+on the device. With Online skip times enabled, background analysis can ask TheIntroDB
+for a starting hint using the episode ID fields and duration described above.
+
+Unidentified and combined-episode files use chapters only. Turning online skip times
+off removes online-sourced buttons. Chapter and verified local intro buttons continue
+to work offline.
 
 **Online and saved subtitles** in the player searches SubDL when you tap Search.
 SubDL receives your SubDL API key, the selected language, the movie or show title or TMDB

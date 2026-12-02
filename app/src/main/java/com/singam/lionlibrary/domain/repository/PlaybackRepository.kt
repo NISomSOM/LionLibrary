@@ -9,6 +9,8 @@ interface PlaybackRepository {
 
     suspend fun adjacent(target: PlaybackTarget, next: Boolean): PlaybackTarget?
 
+    suspend fun localIntro(target: PlaybackTarget): SkipSegment? = null
+
     suspend fun progress(target: PlaybackTarget): WatchProgress?
 
     /** Every local episode of a show, in season and episode order. */

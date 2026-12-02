@@ -6,9 +6,11 @@ import com.singam.lionlibrary.data.remote.api.SkipDbApiService
 import com.singam.lionlibrary.data.remote.api.TheIntroDbApiService
 import com.singam.lionlibrary.data.remote.api.TmdbApiService
 import com.singam.lionlibrary.domain.model.DataError
+import com.singam.lionlibrary.domain.model.IntroHint
 import com.singam.lionlibrary.domain.model.OperationResult
 import com.singam.lionlibrary.domain.model.SkipLookupKey
 import com.singam.lionlibrary.domain.model.SkipSegment
+import com.singam.lionlibrary.domain.model.SkipSegmentType
 import com.singam.lionlibrary.domain.model.map
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import java.io.IOException
@@ -18,6 +20,18 @@ import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 
 interface TheIntroDbDataSource {
+    suspend fun introHint(
+        key: SkipLookupKey,
+        durationMs: Long,
+    ): OperationResult<IntroHint?, DataError> =
+        segments(key, durationMs).map { segments ->
+            segments.firstNotNullOfOrNull { segment ->
+                segment.endMs
+                    ?.takeIf { segment.type == SkipSegmentType.INTRO }
+                    ?.let { IntroHint(segment.startMs, it) }
+            }
+        }
+
     suspend fun segments(
         key: SkipLookupKey,
         durationMs: Long,
@@ -41,6 +55,26 @@ class RetrofitTheIntroDbDataSource(
     private val api: TheIntroDbApiService,
     private val gate: ProviderRequestGate,
 ) : TheIntroDbDataSource {
+    override suspend fun introHint(key: SkipLookupKey, durationMs: Long) =
+        gate
+            .call { api.media(key.tmdbId, key.season, key.episode, durationMs) }
+            .map { response ->
+                response
+                    ?.intro
+                    .orEmpty()
+                    .sortedByDescending { it.confidence ?: 0.0 }
+                    .firstNotNullOfOrNull { segment ->
+                        val start = segment.startMs?.takeIf { it.isFinite() && it >= 0 }
+                        val end =
+                            segment.endMs?.takeIf {
+                                it.isFinite() && it <= minOf(durationMs / 4, 600_000L)
+                            }
+                        if (start != null && end != null && end - start in 5_000.0..120_000.0)
+                            IntroHint(start.toLong(), end.toLong())
+                        else null
+                    }
+            }
+
     override suspend fun segments(key: SkipLookupKey, durationMs: Long) =
         gate
             .call { api.media(key.tmdbId, key.season, key.episode, durationMs) }

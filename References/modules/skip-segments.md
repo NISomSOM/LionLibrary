@@ -15,7 +15,7 @@ Code: `domain/model/SkipSegment.kt`, `domain/model/SkipSegmentPolicy.kt`, `domai
 
 ## Sources and priority
 
-Per type (RECAP, INTRO, CREDITS), use named file chapters first, then duration-matched TheIntroDB and SkipDB candidates, then approximate candidates.
+Per type (RECAP, INTRO, CREDITS), use named file chapters first, then a verified local INTRO, followed by duration-matched TheIntroDB and SkipDB candidates and finally approximate candidates.
 
 - **Chapters:** Media3 attaches MKV, MP4 QuickTime and Nero `chpl` chapters to each track's `Format.metadata`
   (`androidx.media3.extractor.metadata.Chapter`); Exo maps them in `onTracksChanged`. libVLC reads
@@ -23,6 +23,7 @@ Per type (RECAP, INTRO, CREDITS), use named file chapters first, then duration-m
 - **Labels:** Intro/Opening/OP and Credits/Ending/ED/Outro, case-insensitive, NFKC, numbered variants;
   Opening/OP outranks Intro; adjacent same-kind chapters merge; Recap/Previously (On) is RECAP (a label
   mixing recap with OP/ED words is ignored). "Preview", "Next", "Prologue" and generic "Chapter N"/"Scene N" make no segment.
+- **Local intro:** `data/intro` schedules audio-only analysis after scanning for identified TV and anime episodes. Three different episodes must confirm a recurring opening before two audio anchors can locate that opening in another file. Named openings can seed the reference. When online times are enabled, a TheIntroDB hint can narrow the search. Media3 demuxes the audio and the bundled LibVLC handles Dolby tracks on devices without an Android decoder. Without a hint, analysis searches the first 150 seconds. Matches are stored privately against the URI, file size and last-modified time, and remain available offline. Analysis yields while the scanner or player is open.
 - **Online:** `SkipSegmentSession` starts once a positive duration is known, never delays playback, asks
   only for types the chapters lack, cancels on file change, close or the switch going off, and revalidates
   once if the duration changes by more than 2 s. `OnlineSkipSegmentRepository` is a Koin factory per player;

@@ -18,6 +18,7 @@ class AndroidScanCoordinator(
     private val scanLibraryUseCase: ScanLibraryUseCase,
     private val settingsRepository: SettingsRepository,
     private val metadataRepository: MetadataRepository,
+    private val onScanComplete: () -> Unit = {},
 ) : ScanCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val running = AtomicBoolean(false)
@@ -134,6 +135,7 @@ class AndroidScanCoordinator(
                                 }
                             }
                         }
+                        if (summary.outcome == ScanOutcome.COMPLETE) onScanComplete()
                     }
                 }
             }

@@ -7,6 +7,7 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
+import com.singam.lionlibrary.data.intro.IntroMatchScheduler
 import com.singam.lionlibrary.di.dataModule
 import com.singam.lionlibrary.di.databaseModule
 import com.singam.lionlibrary.di.domainModule
@@ -27,11 +28,12 @@ class LionLibraryApp : Application(), SingletonImageLoader.Factory {
         // Prewarm LibVLC and fontconfig.
         LibVlcProvider.prewarm(this)
 
-        startKoin {
+        val dependencies = startKoin {
             androidLogger(Level.ERROR)
             androidContext(this@LionLibraryApp)
             modules(networkModule, databaseModule, dataModule, domainModule, presentationModule)
         }
+        dependencies.koin.get<IntroMatchScheduler>().backfill()
     }
 
     override fun newImageLoader(context: Context): ImageLoader {

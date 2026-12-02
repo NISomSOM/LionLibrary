@@ -10,6 +10,7 @@ import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.repository.*
 import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
+import com.singam.lionlibrary.domain.usecase.IntroMatchPlaybackGate
 import com.singam.lionlibrary.domain.usecase.SkipSegmentSession
 import com.singam.lionlibrary.presentation.common.*
 import com.singam.lionlibrary.presentation.player.engine.*
@@ -247,6 +248,7 @@ class PlayerViewModel(
     private val trackPreferences: TrackPreferenceRepository,
     skipSegments: SkipSegmentRepository,
     private val subtitleRepository: OnlineSubtitleRepository? = null,
+    private val introMatchPlaybackGate: IntroMatchPlaybackGate? = null,
 ) : ViewModel() {
     private val mediaType =
         // Typed route arguments arrive as the enum; restored/legacy state may hold its name.
@@ -296,6 +298,7 @@ class PlayerViewModel(
     private var pendingSubtitle: OnlineSubtitle? = null
 
     init {
+        introMatchPlaybackGate?.opened()
         viewModelScope.launch {
             settings.onlineSkipTimes.distinctUntilChanged().collect {
                 skipSession.setOnlineEnabled(it)
@@ -365,7 +368,7 @@ class PlayerViewModel(
             scrubbing = false
             pendingSeekMs = null
             confirmedPositionMs = 0L
-            skipSession.start(next.skipLookupKey())
+            skipSession.start(next.skipLookupKey()) { repository.localIntro(next) }
             cancelCountdown()
             manualOnly.clear()
             trackDefaults.reset(trackPreferences.get(next.mediaId))
@@ -1207,5 +1210,6 @@ class PlayerViewModel(
         focus.abandon()
         engine?.release()
         engine = null
+        introMatchPlaybackGate?.closed()
     }
 }

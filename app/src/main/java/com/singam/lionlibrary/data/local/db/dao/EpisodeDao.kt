@@ -6,8 +6,30 @@ import androidx.room.Upsert
 import com.singam.lionlibrary.data.local.db.entity.EpisodeEntity
 import kotlinx.coroutines.flow.Flow
 
+data class IntroEpisodeFile(
+    val id: Long,
+    val tmdbId: Int,
+    val seasonNumber: Int,
+    val episodeNumber: Int,
+    val filePath: String,
+)
+
 @Dao
 interface EpisodeDao {
+    @Query(
+        """
+        SELECT e.id, m.tmdbId, e.seasonNumber, e.episodeNumber, e.filePath
+        FROM episodes e JOIN media m ON m.id = e.showId
+        LEFT JOIN (
+            SELECT mediaId, MAX(lastWatched) AS latest FROM watch_progress GROUP BY mediaId
+        ) w ON w.mediaId = m.id
+        WHERE m.mediaType IN ('TV_SHOW', 'ANIME') AND m.tmdbId > 0 AND m.isUnidentified = 0
+          AND e.seasonNumber > 0 AND e.episodeEndNumber IS NULL
+        ORDER BY COALESCE(w.latest, 0) DESC, m.id, e.seasonNumber, e.episodeNumber
+        """
+    )
+    suspend fun introCandidates(): List<IntroEpisodeFile>
+
     @Query("DELETE FROM episodes WHERE id=:id") suspend fun deleteById(id: Long)
 
     @Query("SELECT COUNT(*) FROM episodes WHERE showId=:showId")

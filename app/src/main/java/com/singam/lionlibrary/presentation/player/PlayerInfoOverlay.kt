@@ -66,10 +66,6 @@ internal fun PlayerInfoOverlay(
                 stringResource(R.string.ui_info_frame_rate),
                 PlayerFormatting.frameRate(video?.frameRate, formatLabels) ?: unknown,
             )
-            InfoValue(
-                stringResource(R.string.ui_info_bitrate),
-                PlayerFormatting.bitrate(video?.bitrate, formatLabels) ?: unknown,
-            )
         }
         InfoSection(stringResource(R.string.ui_info_audio)) {
             val audio = info.audio
@@ -157,7 +153,7 @@ private fun InfoFullPreview() {
             PlayerInfoUi(
                 fileName = "Frieren - S01E12 - A Real Hero [1080p].mkv",
                 engineType = EngineType.LIBVLC,
-                video = EngineVideoInfo("HEVC", 1920, 1080, 23.976f, 4_200_000),
+                video = EngineVideoInfo("HEVC", 1920, 1080, 23.976f),
                 audio =
                     EngineTrackInfo(
                         "a",

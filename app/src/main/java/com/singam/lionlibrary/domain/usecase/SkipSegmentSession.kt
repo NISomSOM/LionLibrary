@@ -33,6 +33,8 @@ class SkipSegmentSession(
     private var key: SkipLookupKey? = null
     private var chapters: List<PlaybackChapter> = emptyList()
     private var chapterSegments: List<SkipSegment> = emptyList()
+    private var local: SkipSegment? = null
+    private var localLookup: Job? = null
     private var online: List<SkipSegment> = emptyList()
     private var durationMs = 0L
     private var onlineEnabled = false
@@ -42,8 +44,10 @@ class SkipSegmentSession(
     private var generation = 0L
 
     /** Starts a new file; [key] is null when it can use chapters only. */
-    fun start(key: SkipLookupKey?) {
+    fun start(key: SkipLookupKey?, localIntro: (suspend () -> SkipSegment?)? = null) {
         cancelLookup()
+        localLookup?.cancel()
+        local = null
         this.key = key
         chapters = emptyList()
         chapterSegments = emptyList()
@@ -52,6 +56,12 @@ class SkipSegmentSession(
         lookupDurationMs = null
         revalidated = false
         publish()
+        localLookup = localIntro?.let { read ->
+            scope.launch {
+                local = read()
+                publish()
+            }
+        }
     }
 
     /** Latest engine facts for the current file. A non-positive duration is still unknown. */
@@ -100,7 +110,7 @@ class SkipSegmentSession(
             publish()
         }
         // Types already named by chapters need no online request.
-        val types = SkipSegmentType.entries.toSet() - chapterSegments.map { it.type }.toSet()
+        val types = SkipSegmentType.entries.toSet() - fileSegments().map { it.type }.toSet()
         if (types.isEmpty()) return
         val requested = generation
         lookup = scope.launch {
@@ -118,10 +128,14 @@ class SkipSegmentSession(
         lookup = null
     }
 
+    private fun fileSegments(): List<SkipSegment> =
+        chapterSegments +
+            listOfNotNull(local?.takeIf { durationMs > 0 && (it.endMs ?: 0) <= durationMs })
+
     private fun publish() {
         mutableSegments.value =
             SkipSegmentPolicy.combine(
-                chapterSegments,
+                fileSegments(),
                 online.mapNotNull { SkipSegmentPolicy.resolveOnline(it, chapters, durationMs) },
             )
     }

@@ -30,7 +30,7 @@ android {
         versionCode = 3
         versionName = "2.1.0"
 
-        buildConfigField("String", "TMDB_API_KEY", "\"\"")
+        buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -49,7 +49,6 @@ android {
     }
     buildTypes {
         release {
-            buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
             if (canSignRelease) signingConfig = signingConfigs.getByName("publicRelease")
             isMinifyEnabled = true
             isShrinkResources = true

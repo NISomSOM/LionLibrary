@@ -78,14 +78,10 @@ class PlayerFormattingTest {
     }
 
     @Test
-    fun `sample rate and bitrate format across unit boundaries`() {
+    fun `sample rates format whole and fractional kilohertz`() {
         assertThat(PlayerFormatting.sampleRate(48_000)).isEqualTo("48 kHz")
         assertThat(PlayerFormatting.sampleRate(44_100)).isEqualTo("44.1 kHz")
         assertThat(PlayerFormatting.sampleRate(0)).isNull()
-        assertThat(PlayerFormatting.bitrate(999_999)).isEqualTo("1000 kbps")
-        assertThat(PlayerFormatting.bitrate(1_000_000)).isEqualTo("1.0 Mbps")
-        assertThat(PlayerFormatting.bitrate(Int.MAX_VALUE)).isEqualTo("2147.5 Mbps")
-        assertThat(PlayerFormatting.bitrate(-5)).isNull()
     }
 
     @Test

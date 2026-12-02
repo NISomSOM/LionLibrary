@@ -11,8 +11,8 @@ LionLibrary is an offline-first Android media manager and player. It organizes y
 
 ## Features
 
-* **Built-in Video Player:** Plays files directly in the app. Uses ExoPlayer by default, with a libVLC fallback for unsupported formats. The top controls show the device time beside Back and group Info with external playback and lock. Gestures cover seeking, 2x speed, volume and brightness. Headphone media buttons work while the player is open. Settings > Playback can start the player at maximum brightness.
-* **Skip Recaps, Intros and Credits:** Segments come from named chapters in the file, and optionally from the TheIntroDB and SkipDB services (Settings > Playback > Online skip times). Detected segments can skip automatically after a four-second countdown, including approximate online timings. Tap the picture to cancel the countdown, or use the skip button to skip immediately. Episodes are marked watched when playback reaches detected credits.
+* **Built-in Video Player:** Plays files directly in the app. Uses ExoPlayer by default, with a libVLC fallback for unsupported formats. The top controls show the device time beside Back and group Info with external playback and lock. Info shows the file name, playback engine and video, audio and subtitle details. Gestures cover seeking, 2x speed, volume and brightness. Headphone media buttons work while the player is open. Settings > Playback can start the player at maximum brightness.
+* **Skip Recaps, Intros and Credits:** Segments come from named chapters, on-device intro matching for TV and anime episodes, and optionally TheIntroDB and SkipDB (Settings > Playback > Online skip times). Detected segments can skip automatically after a four-second countdown, including approximate online timings. Tap the picture to cancel the countdown, or use the skip button to skip immediately. Episodes are marked watched when playback reaches detected credits.
 * **Subtitle Defaults:** Movies and TV use Roboto Bold with a black outline. Anime uses Arial-compatible Arimo Bold with a heavier outline and a soft shadow. Dialogue size follows the picture height. The Subs panel adjusts size, position and delay.
 * **Offline-First:** Once you scan your library, all metadata and images are cached locally. You don't need an internet connection to browse or play your media.
 * **Watch Progress and Watchlist:** Tracks what you've watched. The "Jump Back In" section lets you resume episodes right where you left off, and a separate watchlist keeps titles for later.
@@ -27,9 +27,9 @@ LionLibrary is an offline-first Android media manager and player. It organizes y
 2. Choose your Movies folder for films and your Shows folder for TV and anime series. Anime films appear in both Movies and Anime.
 3. Tap **Scan Library** just below **Library Folders** to identify your files and download metadata.
 
-Release builds can include a built-in TMDB key. You can save your own v3 API key in Settings to use it instead. Remove your custom key to switch back to the built-in key. Builds without a built-in key require your own key to scan.
+A build with a built-in TMDB key can scan as soon as you select a library folder. You can save your own v3 API key in Settings to use it instead. Remove your custom key to switch back to the built-in key. Builds without a built-in key require your own key to scan.
 
-To include a key in a local release build, create a `.env` file in the repository root with `LIONLIBRARY_TMDB_API_KEY=` followed by your TMDB v3 API key. The file is gitignored. For automated builds, set `LIONLIBRARY_TMDB_API_KEY` as a private environment variable to override the file. The release APK contains the built-in credential, so use a key dedicated to LionLibrary.
+To include a key in local debug and release builds, create a `.env` file in the repository root with `LIONLIBRARY_TMDB_API_KEY=` followed by your TMDB v3 API key. The file is gitignored. For automated builds, set `LIONLIBRARY_TMDB_API_KEY` as a private environment variable to override the file. APKs built with this setting contain the credential, so use a key dedicated to LionLibrary.
 
 ## Tech Stack
 

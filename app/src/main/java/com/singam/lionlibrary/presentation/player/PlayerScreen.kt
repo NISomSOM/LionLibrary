@@ -108,6 +108,7 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
             (state.playbackState == EnginePlaybackState.READY || state.isPlaying)
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val miniUnavailableMessage = stringResource(R.string.player_mini_unavailable)
     val scope = rememberCoroutineScope()
     SideEffect {
         pictureInPicture?.updateAutoEnter(
@@ -223,7 +224,7 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         viewModel.events.collect { event ->
             when (event) {
                 is PlayerEvent.NavigateBack -> {
-                    if (pictureInPicture?.compact == true) activity?.finish() else onBack()
+                    if (pictureInPicture?.compact == true) activity.finish() else onBack()
                 }
                 is PlayerEvent.LaunchExternalPlayer -> {
                     try {
@@ -299,9 +300,7 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
                     {
                         if (!miniPlayer.enter()) {
                             scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    context.getString(R.string.player_mini_unavailable)
-                                )
+                                snackbarHostState.showSnackbar(miniUnavailableMessage)
                             }
                         }
                     }

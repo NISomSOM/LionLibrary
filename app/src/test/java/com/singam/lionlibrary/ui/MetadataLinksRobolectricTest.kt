@@ -3,16 +3,21 @@ package com.singam.lionlibrary.ui
 import android.app.Application
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -46,6 +51,27 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
 class MetadataLinksRobolectricTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun castRowKeepsItsHeightWhenLongCreditsScrollIntoView() {
+        val longName = "An actor with a long name that wraps"
+        val cast =
+            List(10) { CastMember("Actor ${it + 1}", null) } +
+                CastMember(longName, "A long character name that also wraps")
+        compose.setContent {
+            LionLibraryTheme {
+                Column(Modifier.width(260.dp)) {
+                    CastCreditsRow(cast)
+                    Text("Below cast")
+                }
+            }
+        }
+        val below = compose.onNodeWithText("Below cast")
+        val before = below.fetchSemanticsNode().boundsInRoot.top
+        compose.onNode(hasScrollAction()).performScrollToIndex(cast.lastIndex)
+        compose.onNodeWithText(longName).assertExists()
+        assertEquals(before, below.fetchSemanticsNode().boundsInRoot.top, 0.5f)
+    }
 
     @Test
     fun directorCastAndGenreTapsDispatchTheSelectedLabel() {

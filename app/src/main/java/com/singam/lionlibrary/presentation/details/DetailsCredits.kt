@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.CastMember
@@ -80,14 +81,22 @@ internal fun CastCreditsRow(
                         modifier = Modifier.padding(LionLayout.SpaceM),
                         verticalArrangement = Arrangement.spacedBy(LionLayout.SpaceXs),
                     ) {
-                        Text(member.name, style = MaterialTheme.typography.titleSmall)
-                        member.character?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        // Offscreen cards must measure to the same height, even without a role.
+                        Text(
+                            member.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            minLines = 2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            member.character.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            minLines = 2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

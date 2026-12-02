@@ -19,10 +19,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
@@ -66,6 +68,7 @@ fun LionLibraryNavHost(
     // elsewhere every Details page crossfades.
     val configuration = LocalConfiguration.current
     val context = LocalContext.current
+    val externalLinkError by rememberUpdatedState(stringResource(R.string.error_not_found))
     val snackbarScope = rememberCoroutineScope()
     val titleRatingLinks = koinInject<TitleRatingLinks>()
     var ratingRequest by remember { mutableStateOf<Job?>(null) }
@@ -74,7 +77,7 @@ fun LionLibraryNavHost(
             context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         } catch (_: ActivityNotFoundException) {
             snackbarScope.launch {
-                snackbarHostState.showSnackbar(context.getString(R.string.error_not_found))
+                snackbarHostState.showSnackbar(externalLinkError)
             }
         }
     }

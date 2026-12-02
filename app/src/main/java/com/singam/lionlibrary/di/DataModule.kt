@@ -19,6 +19,7 @@ import com.singam.lionlibrary.data.repository.SafMediaDeletionRepository
 import com.singam.lionlibrary.data.repository.TmdbMetadataRepository
 import com.singam.lionlibrary.data.repository.TmdbTitleCreditsRepository
 import com.singam.lionlibrary.data.repository.WebLetterboxdRepository
+import com.singam.lionlibrary.data.repository.WebTitleRatingLinks
 import com.singam.lionlibrary.data.scanner.AndroidMediaScanner
 import com.singam.lionlibrary.data.scanner.AndroidScanCoordinator
 import com.singam.lionlibrary.data.scanner.FileNameParser
@@ -37,6 +38,7 @@ import com.singam.lionlibrary.domain.repository.PlaybackRepository
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import com.singam.lionlibrary.domain.repository.SkipSegmentRepository
 import com.singam.lionlibrary.domain.repository.TitleCreditsRepository
+import com.singam.lionlibrary.domain.repository.TitleRatingLinks
 import com.singam.lionlibrary.domain.repository.TrackPreferenceRepository
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
@@ -114,6 +116,7 @@ val dataModule = module {
     single { AndroidLaunchPlayerUseCase(androidContext()) } bind LaunchPlayerUseCase::class
 
     single { WebLetterboxdRepository(get(), get()) } bind LetterboxdRepository::class
+    singleOf(::WebTitleRatingLinks) bind TitleRatingLinks::class
 
     // Providers are app-wide so their request spacing and 429 cooldowns span players.
     single { RetrofitTheIntroDbDataSource(get(), ProviderRequestGate(minIntervalMs = 350)) } bind

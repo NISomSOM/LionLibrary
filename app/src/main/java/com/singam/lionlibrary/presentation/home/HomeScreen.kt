@@ -98,6 +98,7 @@ import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.TitleCreditsKey
 import com.singam.lionlibrary.domain.model.titleCreditsKey
+import com.singam.lionlibrary.domain.repository.TitleRatingSite
 import com.singam.lionlibrary.presentation.components.ArtworkTitle
 import com.singam.lionlibrary.presentation.components.DeletionDialog
 import com.singam.lionlibrary.presentation.components.HomeSkeleton
@@ -138,6 +139,8 @@ fun HomeRoot(
     onSettingsClick: () -> Unit = {},
     onMediaClick: (Long, MediaType) -> Unit = { _, _ -> },
     onLibraryClick: (MediaFilter) -> Unit = {},
+    onPersonClick: ((String) -> Unit)? = null,
+    onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -177,6 +180,8 @@ fun HomeRoot(
         onLibraryClick = onNavigateToLibrary,
         onGenreClick = onNavigateToGenre,
         onFeaturedTitle = viewModel::selectFeaturedTitle,
+        onPersonClick = onPersonClick,
+        onRatingClick = onRatingClick,
     )
 }
 
@@ -192,6 +197,8 @@ fun HomeScreen(
     onLibraryClick: (MediaFilter) -> Unit = {},
     onGenreClick: (String) -> Unit = {},
     onFeaturedTitle: (MediaItem) -> Unit = {},
+    onPersonClick: ((String) -> Unit)? = null,
+    onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
     val selectedJumpBackInItem = state.selectedJumpBackInItem
     DeletionDialog(
@@ -283,6 +290,9 @@ fun HomeScreen(
                     onItemLongClick = { onAction(HomeAction.MediaOptions(it)) },
                     featuredCredits = state.featuredCredits,
                     onFeaturedTitle = onFeaturedTitle,
+                    onGenreClick = onGenreClick,
+                    onPersonClick = onPersonClick,
+                    onRatingClick = onRatingClick,
                 )
             }
         } else {
@@ -465,6 +475,9 @@ internal fun HeroBannerCarousel(
     onItemLongClick: (MediaItem) -> Unit = {},
     featuredCredits: Map<TitleCreditsKey, List<String>> = emptyMap(),
     onFeaturedTitle: (MediaItem) -> Unit = {},
+    onGenreClick: ((String) -> Unit)? = null,
+    onPersonClick: ((String) -> Unit)? = null,
+    onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
     if (mediaItems.isEmpty()) return
     val pagerState = rememberPagerState(pageCount = { mediaItems.size })
@@ -630,6 +643,9 @@ internal fun HeroBannerCarousel(
                 key(mediaItems[page].id) {
                     val media = mediaItems[page]
                     // Larger logo and facts on tablets, where phone sizes look small.
+                    // The fading neighbor pages still occupy the same area as the settled hero.
+                    val linksEnabled =
+                        page == pagerState.settledPage && !pagerState.isScrollInProgress
                     TabletScale(TABLET_HERO_TEXT_SCALE) {
                         Column(
                             Modifier.align(Alignment.BottomCenter)
@@ -664,6 +680,33 @@ internal fun HeroBannerCarousel(
                                 language = media.originalLanguage,
                                 creditNames =
                                     media.titleCreditsKey()?.let(featuredCredits::get).orEmpty(),
+                                onGenreClick =
+                                    onGenreClick
+                                        ?.takeIf { linksEnabled }
+                                        ?.let { handle ->
+                                            { genre ->
+                                                interacted = true
+                                                handle(genre)
+                                            }
+                                        },
+                                onPersonClick =
+                                    onPersonClick
+                                        ?.takeIf { linksEnabled }
+                                        ?.let { handle ->
+                                            { person ->
+                                                interacted = true
+                                                handle(person)
+                                            }
+                                        },
+                                onRatingClick =
+                                    onRatingClick
+                                        ?.takeIf { linksEnabled }
+                                        ?.let { handle ->
+                                            { site ->
+                                                interacted = true
+                                                handle(media, site)
+                                            }
+                                        },
                             )
                         }
                     }

@@ -97,8 +97,6 @@ sealed interface DetailsAction {
     data class OnMarkWatchedUpTo(val episode: Episode) : DetailsAction
 
     data class OnPlayEpisodeExternal(val episode: Episode) : DetailsAction
-
-    data object OnOpenLetterboxd : DetailsAction
 }
 
 sealed interface DetailsEvent {
@@ -111,8 +109,6 @@ sealed interface DetailsEvent {
     data class ShowError(val message: UiText) : DetailsEvent
 
     data class LaunchPlayer(val intent: Intent) : DetailsEvent
-
-    data class OpenUrl(val url: String) : DetailsEvent
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -296,12 +292,6 @@ class DetailsViewModel(
             is DetailsAction.OnSeasonSelected -> {
                 savedStateHandle["season"] = action.seasonNumber
                 selectedSeasonFlow.value = action.seasonNumber
-            }
-            is DetailsAction.OnOpenLetterboxd -> {
-                val tmdbId = state.value.media?.tmdbId ?: return
-                viewModelScope.launch {
-                    _events.send(DetailsEvent.OpenUrl(letterboxdRepository.filmUrl(tmdbId)))
-                }
             }
             is DetailsAction.OnPlayMovie -> {
                 val media = state.value.media

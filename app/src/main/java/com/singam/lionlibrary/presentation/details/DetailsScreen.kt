@@ -1,9 +1,6 @@
 package com.singam.lionlibrary.presentation.details
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
@@ -15,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,11 +98,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -116,10 +114,12 @@ import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.genreList
 import com.singam.lionlibrary.domain.model.isSingleFile
+import com.singam.lionlibrary.domain.repository.TitleRatingSite
 import com.singam.lionlibrary.presentation.components.ArtworkTitle
 import com.singam.lionlibrary.presentation.components.DeletionDialog
 import com.singam.lionlibrary.presentation.components.DetailsSkeleton
 import com.singam.lionlibrary.presentation.components.EpisodeCard
+import com.singam.lionlibrary.presentation.components.GenreLinks
 import com.singam.lionlibrary.presentation.components.ImdbBadge
 import com.singam.lionlibrary.presentation.components.ImdbYellow
 import com.singam.lionlibrary.presentation.components.LeadCreditLine
@@ -165,6 +165,8 @@ fun DetailsRoot(
     onRelatedGenresClick: (List<String>) -> Unit = {},
     // Set when a poster card opened this page: the hero then shares that poster with the card.
     posterTransition: PosterTransition? = null,
+    onPersonClick: ((String) -> Unit)? = null,
+    onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
     viewModel: DetailsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -192,18 +194,6 @@ fun DetailsRoot(
                         showSnackbar(resources.getString(R.string.external_launch_error))
                     }
                 }
-                is DetailsEvent.OpenUrl -> {
-                    try {
-                        context.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse(event.url),
-                            )
-                        )
-                    } catch (e: ActivityNotFoundException) {
-                        showSnackbar(resources.getString(R.string.error_not_found))
-                    }
-                }
             }
         }
     }
@@ -216,6 +206,8 @@ fun DetailsRoot(
         onMediaClick = onMediaClick,
         onRelatedGenresClick = onRelatedGenresClick,
         posterTransition = posterTransition,
+        onPersonClick = onPersonClick,
+        onRatingClick = onRatingClick,
     )
 }
 
@@ -229,6 +221,8 @@ fun DetailsScreen(
     onMediaClick: (Long) -> Unit = {},
     onRelatedGenresClick: (List<String>) -> Unit = {},
     posterTransition: PosterTransition? = null,
+    onPersonClick: ((String) -> Unit)? = null,
+    onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
     val configuration = LocalConfiguration.current
     // Only the phone-portrait hero is a full poster; other layouts keep the plain fades.
@@ -400,6 +394,8 @@ fun DetailsScreen(
                 onBack = onBack,
                 onMediaClick = onMediaClick,
                 onRelatedGenresClick = onRelatedGenresClick,
+                onPersonClick = onPersonClick,
+                onRatingClick = onRatingClick,
                 externalHero = shared,
                 listState = listState,
                 heroPullState = heroPull,
@@ -497,6 +493,8 @@ private fun DetailsContent(
     onBack: () -> Unit = {},
     onMediaClick: (Long) -> Unit = {},
     onRelatedGenresClick: (List<String>) -> Unit = {},
+    onPersonClick: ((String) -> Unit)? = null,
+    onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
     // True when the caller draws the ambient backdrop and the portrait hero image itself (a page
     // opened from a poster card); the hero's place in the list is then left empty.
     externalHero: Boolean = false,
@@ -672,10 +670,15 @@ private fun DetailsContent(
                             onAction,
                             bannerHero = bannerHero,
                             creditNames = state.credits?.leadNames.orEmpty(),
+                            onGenreClick = { onRelatedGenresClick(listOf(it)) },
+                            onPersonClick = onPersonClick,
+                            onRatingClick =
+                                onRatingClick?.let { open -> { site -> open(media, site) } },
                         )
                         CastCreditsRow(
                             state.credits?.cast.orEmpty(),
                             Modifier.padding(bottom = LionLayout.SectionGap),
+                            onPersonClick = onPersonClick,
                         )
                         // Two panes: related titles fill the space under the banner and synopsis.
                         RelatedMediaRow(
@@ -729,6 +732,10 @@ private fun DetailsContent(
                             showArtwork = !externalHero,
                             bannerHero = bannerHero,
                             creditNames = state.credits?.leadNames.orEmpty(),
+                            onGenreClick = { onRelatedGenresClick(listOf(it)) },
+                            onPersonClick = onPersonClick,
+                            onRatingClick =
+                                onRatingClick?.let { open -> { site -> open(media, site) } },
                         )
                     }
                     val cast = state.credits?.cast.orEmpty()
@@ -737,6 +744,7 @@ private fun DetailsContent(
                             CastCreditsRow(
                                 cast,
                                 Modifier.padding(bottom = LionLayout.SectionGap).bodyRevealGroup(1),
+                                onPersonClick = onPersonClick,
                             )
                         }
                     }
@@ -857,6 +865,9 @@ private fun HeroHeaderSection(
     // The title's banner with its logo and genres over it, instead of the full poster.
     bannerHero: Boolean = false,
     creditNames: List<String> = emptyList(),
+    onGenreClick: (String) -> Unit = {},
+    onPersonClick: ((String) -> Unit)? = null,
+    onRatingClick: ((TitleRatingSite) -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     Column(modifier = modifier.fillMaxWidth()) {
@@ -877,7 +888,15 @@ private fun HeroHeaderSection(
             // same picture and shape as its card. Landscape keeps the centred 16:9 backdrop; a
             // title without a poster crops its backdrop around the subject as before.
             if (showArtwork && bannerHero) {
-                BannerHeroArtwork(media, isLandscapeMode, motionEnabled, scrollOffset, creditNames)
+                BannerHeroArtwork(
+                    media,
+                    isLandscapeMode,
+                    motionEnabled,
+                    scrollOffset,
+                    creditNames,
+                    onGenreClick,
+                    onPersonClick,
+                )
             } else if (showArtwork) {
                 val posterHero = !isLandscapeMode && media.posterPath != null
                 LocalArtwork(
@@ -903,18 +922,10 @@ private fun HeroHeaderSection(
                     .padding(top = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val showGenres = !bannerHero && !media.genres.isNullOrBlank()
+            val genres = media.genreList.take(3)
+            val showGenres = !bannerHero && genres.isNotEmpty()
             if (showGenres) {
-                Text(
-                    modifier = Modifier.bodyRevealGroup(0),
-                    text = media.genres.split(",").take(3).joinToString(" • ") { it.trim() },
-                    style =
-                        MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                GenreLinks(genres, onGenreClick, Modifier.bodyRevealGroup(0))
             }
             if (!bannerHero || !showArtwork) {
                 LeadCreditLine(
@@ -922,6 +933,7 @@ private fun HeroHeaderSection(
                     media.mediaType == MediaType.MOVIE,
                     Modifier.bodyRevealGroup(0)
                         .padding(top = if (showGenres) LionLayout.SpaceXs else 0.dp),
+                    onPersonClick = onPersonClick,
                 )
                 if (showGenres || creditNames.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(LionLayout.SpaceL))
@@ -1054,9 +1066,19 @@ private fun HeroHeaderSection(
                             R.string.hero_score_description,
                             media.rating,
                         )
+                    val openLabel = stringResource(R.string.rating_open_imdb)
+                    val ratingClick =
+                        if (onRatingClick == null) Modifier
+                        else
+                            Modifier.clickable(
+                                role = Role.Button,
+                                onClickLabel = openLabel,
+                            ) {
+                                onRatingClick(TitleRatingSite.IMDB)
+                            }
                     Row(
                         modifier =
-                            Modifier.semantics(mergeDescendants = true) {
+                            ratingClick.semantics(mergeDescendants = true) {
                                 contentDescription = ratingDescription
                             },
                         verticalAlignment = Alignment.CenterVertically,
@@ -1077,10 +1099,12 @@ private fun HeroHeaderSection(
                     }
                 }
 
-                if (media.isSingleFile && media.tmdbId != null) {
+                if (
+                    (media.isSingleFile && media.tmdbId != null) || media.letterboxdRating != null
+                ) {
                     val letterboxdLabel = stringResource(R.string.ui_letterboxd)
                     TextButton(
-                        onClick = { onAction(DetailsAction.OnOpenLetterboxd) },
+                        onClick = { onRatingClick?.invoke(TitleRatingSite.LETTERBOXD) },
                         modifier = Modifier.semantics { contentDescription = letterboxdLabel },
                         contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
@@ -1169,6 +1193,8 @@ private fun BannerHeroArtwork(
     motionEnabled: Boolean,
     scrollOffset: () -> Float,
     creditNames: List<String>,
+    onGenreClick: (String) -> Unit,
+    onPersonClick: ((String) -> Unit)?,
 ) {
     val focus = rememberBackdropAlignment(media.backdropPath ?: media.posterPath)
     LocalArtwork(
@@ -1204,23 +1230,17 @@ private fun BannerHeroArtwork(
                 Modifier.fillMaxWidth(.72f)
                     .height(80.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)),
             )
-            if (!media.genres.isNullOrBlank()) {
+            val genres = media.genreList.take(3)
+            if (genres.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = media.genres.split(",").take(3).joinToString(" • ") { it.trim() },
-                    style =
-                        MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                GenreLinks(genres, onGenreClick)
             }
             LeadCreditLine(
                 creditNames,
                 media.mediaType == MediaType.MOVIE,
                 Modifier.padding(top = LionLayout.SpaceXs),
                 maxLines = 2,
+                onPersonClick = onPersonClick,
             )
         }
     }

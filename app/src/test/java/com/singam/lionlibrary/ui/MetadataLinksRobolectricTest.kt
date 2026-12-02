@@ -1,0 +1,179 @@
+package com.singam.lionlibrary.ui
+
+import android.app.Application
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import com.singam.lionlibrary.domain.model.CastMember
+import com.singam.lionlibrary.domain.model.TitleCreditsKey
+import com.singam.lionlibrary.domain.repository.TitleRatingSite
+import com.singam.lionlibrary.presentation.components.GenreLinks
+import com.singam.lionlibrary.presentation.components.LeadCreditLine
+import com.singam.lionlibrary.presentation.components.PreviewFilm
+import com.singam.lionlibrary.presentation.details.CastCreditsRow
+import com.singam.lionlibrary.presentation.details.DetailsScreen
+import com.singam.lionlibrary.presentation.details.DetailsState
+import com.singam.lionlibrary.presentation.home.HeroBannerCarousel
+import com.singam.lionlibrary.ui.theme.LionLibraryTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
+class MetadataLinksRobolectricTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun directorCastAndGenreTapsDispatchTheSelectedLabel() {
+        val people = mutableListOf<String>()
+        val genres = mutableListOf<String>()
+        compose.setContent {
+            LionLibraryTheme {
+                Column {
+                    LeadCreditLine(
+                        names = listOf("First Director", "Second Director"),
+                        isMovie = true,
+                        onPersonClick = { people += it },
+                    )
+                    GenreLinks(listOf("Drama", "Comedy"), onGenreClick = { genres += it })
+                    CastCreditsRow(
+                        listOf(CastMember("An Actor", "A Character")),
+                        onPersonClick = { people += it },
+                    )
+                }
+            }
+        }
+
+        tapWithinText("Directed by First Director, Second Director", "Second Director")
+        tapWithinText("Drama • Comedy", "Comedy")
+        compose.onNodeWithText("An Actor").performTouchInput { click() }
+        compose.runOnIdle {
+            assertEquals(listOf("Second Director", "An Actor"), people)
+            assertEquals(listOf("Comedy"), genres)
+        }
+    }
+
+    @Test
+    fun featuredMovieLinksUseTheVisibleSlideAndPreserveTextStyle() {
+        val people = mutableListOf<String>()
+        val genres = mutableListOf<String>()
+        val ratings = mutableListOf<Pair<Long, TitleRatingSite>>()
+        val first =
+            PreviewFilm.copy(
+                id = 1,
+                tmdbId = 101,
+                genres = "Drama",
+                duration = null,
+                year = 2000,
+                isUnidentified = false,
+                rating = 7.5f,
+                letterboxdRating = 4f,
+            )
+        val next = first.copy(id = 2, tmdbId = 102, genres = "Crime")
+        compose.setContent {
+            LionLibraryTheme {
+                HeroBannerCarousel(
+                    listOf(first, next),
+                    onInfoClick = { _, _ -> },
+                    featuredCredits =
+                        mapOf(
+                            TitleCreditsKey(101, true) to listOf("The Director"),
+                            TitleCreditsKey(102, true) to listOf("Another Director"),
+                        ),
+                    onGenreClick = { genres += it },
+                    onPersonClick = { people += it },
+                    onRatingClick = { media, site -> ratings += media.id to site },
+                )
+            }
+        }
+        activateOnlyLink("Movie  •  Drama  •  2000", "Drama")
+        activateOnlyLink("Directed by The Director", "The Director")
+        compose
+            .onNodeWithContentDescription("Rating 7.5 out of 10")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose
+            .onNodeWithContentDescription("Letterboxd rating 4.0 out of 5")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.runOnIdle {
+            assertEquals(listOf("The Director"), people)
+            assertEquals(listOf("Drama"), genres)
+            assertEquals(
+                listOf(1L to TitleRatingSite.IMDB, 1L to TitleRatingSite.LETTERBOXD),
+                ratings,
+            )
+        }
+    }
+
+    @Test
+    fun titleDetailsRatingBadgesSendTheCurrentTitleAndProvider() {
+        val ratings = mutableListOf<Pair<Long, TitleRatingSite>>()
+        val movie = PreviewFilm.copy(id = 7, tmdbId = 77, rating = 8f, letterboxdRating = 4f)
+        compose.setContent {
+            LionLibraryTheme {
+                DetailsScreen(
+                    state = DetailsState(media = movie, isLoading = false),
+                    windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(360.dp, 800.dp)),
+                    onAction = {},
+                    onRatingClick = { media, site -> ratings += media.id to site },
+                )
+            }
+        }
+        compose
+            .onNodeWithContentDescription("Rating 8.0 out of 10")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose
+            .onNodeWithContentDescription("Letterboxd")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.runOnIdle {
+            assertEquals(
+                listOf(7L to TitleRatingSite.IMDB, 7L to TitleRatingSite.LETTERBOXD),
+                ratings,
+            )
+        }
+    }
+
+    private fun tapWithinText(fullText: String, segment: String) {
+        val node = compose.onNodeWithText(fullText)
+        val layout = textLayout(fullText, segment)
+        val position = layout.getBoundingBox(fullText.indexOf(segment) + segment.length / 2).center
+        node.performTouchInput { click(position) }
+    }
+
+    private fun activateOnlyLink(fullText: String, segment: String) {
+        textLayout(fullText, segment)
+        compose
+            .onNode(hasAnyAncestor(hasText(fullText)) and hasClickAction(), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    private fun textLayout(fullText: String, segment: String): TextLayoutResult {
+        val node = compose.onNodeWithText(fullText)
+        val results = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val offset = fullText.indexOf(segment) + segment.length / 2
+        val layout = results.single()
+        val link = layout.layoutInput.text.getLinkAnnotations(offset, offset + 1).single().item
+        assertEquals(TextDecoration.None, link.styles?.style?.textDecoration)
+        return layout
+    }
+}

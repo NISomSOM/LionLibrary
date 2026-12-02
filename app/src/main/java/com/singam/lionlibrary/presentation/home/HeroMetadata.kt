@@ -1,5 +1,6 @@
 package com.singam.lionlibrary.presentation.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,8 +15,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -27,10 +30,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.MediaType
+import com.singam.lionlibrary.domain.repository.TitleRatingSite
 import com.singam.lionlibrary.presentation.components.ImdbBadge
 import com.singam.lionlibrary.presentation.components.ImdbYellow
 import com.singam.lionlibrary.presentation.components.LeadCreditLine
 import com.singam.lionlibrary.presentation.components.LetterboxdMark
+import com.singam.lionlibrary.presentation.components.appendMetadataLink
 import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 
@@ -68,6 +73,9 @@ internal fun HeroMetadata(
     language: String?,
     modifier: Modifier = Modifier,
     creditNames: List<String> = emptyList(),
+    onGenreClick: ((String) -> Unit)? = null,
+    onPersonClick: ((String) -> Unit)? = null,
+    onRatingClick: ((TitleRatingSite) -> Unit)? = null,
 ) {
     val runtime =
         heroRuntimeParts(durationMinutes)?.let { (hours, minutes) ->
@@ -83,6 +91,8 @@ internal fun HeroMetadata(
             else R.string.hero_type_series
         )
     val facts = heroFacts(type, genres, runtime, year)
+    val featuredGenre = firstHeroGenre(genres)
+    val genreIndex = if (type.isBlank()) 0 else 1
     val shadow = Shadow(MaterialTheme.colorScheme.scrim.copy(alpha = .7f), Offset(0f, 2f), 8f)
     val tmdb = tmdbRating?.takeIf { it > 0f }
     val letterboxd = letterboxdRating?.takeIf { it > 0f }
@@ -98,7 +108,9 @@ internal fun HeroMetadata(
                 facts.forEachIndexed { index, fact ->
                     if (index > 0)
                         withStyle(SpanStyle(color = separatorColor)) { append(FACT_SEPARATOR) }
-                    append(fact)
+                    if (featuredGenre != null && index == genreIndex)
+                        appendMetadataLink(fact, onGenreClick)
+                    else append(fact)
                 }
             }
             Text(
@@ -120,6 +132,7 @@ internal fun HeroMetadata(
             isMovie = mediaType == MediaType.MOVIE,
             modifier = Modifier.padding(top = LionLayout.SpaceXs),
             maxLines = 1,
+            onPersonClick = onPersonClick,
         )
         if (tmdb != null || letterboxd != null || languageCode != null) {
             val ratingStyle =
@@ -138,6 +151,8 @@ internal fun HeroMetadata(
                         value = stringResource(R.string.rating_value, tmdb),
                         description = stringResource(R.string.hero_score_description, tmdb),
                         style = ratingStyle.copy(color = ImdbYellow),
+                        openLabel = stringResource(R.string.rating_open_imdb),
+                        onClick = onRatingClick?.let { open -> { open(TitleRatingSite.IMDB) } },
                     ) {
                         ImdbBadge()
                     }
@@ -148,6 +163,9 @@ internal fun HeroMetadata(
                         description =
                             stringResource(R.string.hero_letterboxd_description, letterboxd),
                         style = ratingStyle,
+                        openLabel = stringResource(R.string.rating_open_letterboxd),
+                        onClick =
+                            onRatingClick?.let { open -> { open(TitleRatingSite.LETTERBOXD) } },
                     ) {
                         LetterboxdMark()
                     }
@@ -173,16 +191,28 @@ private fun RatingBadge(
     value: String,
     description: String,
     style: TextStyle,
+    openLabel: String,
+    onClick: (() -> Unit)?,
     mark: @Composable () -> Unit,
 ) {
     Row(
-        Modifier.clearAndSetSemantics { contentDescription = description },
+        Modifier.then(
+                if (onClick == null) Modifier
+                else
+                    Modifier.clickable(
+                        role = Role.Button,
+                        onClickLabel = openLabel,
+                        onClick = onClick,
+                    )
+            )
+            .semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         mark()
         Text(
             value,
+            modifier = Modifier.clearAndSetSemantics {},
             style = style,
             color = style.color.takeOrElse { MaterialTheme.colorScheme.onBackground },
             maxLines = 1,

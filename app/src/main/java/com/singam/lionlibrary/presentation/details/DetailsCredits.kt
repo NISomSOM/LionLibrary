@@ -1,6 +1,7 @@
 package com.singam.lionlibrary.presentation.details
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -31,7 +33,11 @@ import com.singam.lionlibrary.ui.theme.LionTheme
 import com.singam.lionlibrary.ui.theme.cardEdge
 
 @Composable
-internal fun CastCreditsRow(cast: List<CastMember>, modifier: Modifier = Modifier) {
+internal fun CastCreditsRow(
+    cast: List<CastMember>,
+    modifier: Modifier = Modifier,
+    onPersonClick: ((String) -> Unit)? = null,
+) {
     if (cast.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val glassTint = lerp(colors.surfaceVariant, colors.onSurface, .12f)
@@ -58,7 +64,14 @@ internal fun CastCreditsRow(cast: List<CastMember>, modifier: Modifier = Modifie
                             )
                             .clip(shape)
                             .cardEdge(LionLayout.CardRadius, LionTheme.colors)
-                            .background(glassFill),
+                            .background(glassFill)
+                            .then(
+                                if (onPersonClick == null) Modifier
+                                else
+                                    Modifier.clickable(role = Role.Button) {
+                                        onPersonClick(member.name)
+                                    }
+                            ),
                     shape = shape,
                     color = Color.Transparent,
                     contentColor = colors.onSurface,

@@ -1,5 +1,7 @@
 package com.singam.lionlibrary.presentation.navigation
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
@@ -14,16 +16,25 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import androidx.navigation.toRoute
+import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.MediaFilter
+import com.singam.lionlibrary.domain.model.MediaItem
+import com.singam.lionlibrary.domain.repository.TitleRatingLinks
+import com.singam.lionlibrary.domain.repository.TitleRatingSite
 import com.singam.lionlibrary.presentation.components.LocalLongPressOrigin
 import com.singam.lionlibrary.presentation.components.LongPressOrigin
 import com.singam.lionlibrary.presentation.details.DetailsRoot
@@ -32,6 +43,9 @@ import com.singam.lionlibrary.presentation.library.LibraryRoot
 import com.singam.lionlibrary.presentation.player.PlayerRoot
 import com.singam.lionlibrary.presentation.settings.SettingsRoot
 import com.singam.lionlibrary.ui.theme.LionMotion
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -51,6 +65,31 @@ fun LionLibraryNavHost(
     // The poster only flies on a phone held upright (the only layout whose hero is the poster);
     // elsewhere every Details page crossfades.
     val configuration = LocalConfiguration.current
+    val context = LocalContext.current
+    val snackbarScope = rememberCoroutineScope()
+    val titleRatingLinks = koinInject<TitleRatingLinks>()
+    var ratingRequest by remember { mutableStateOf<Job?>(null) }
+    val openExternalLink: (String) -> Unit = { url ->
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        } catch (_: ActivityNotFoundException) {
+            snackbarScope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.error_not_found))
+            }
+        }
+    }
+    val openPerson: (String) -> Unit = { name ->
+        ratingRequest?.cancel()
+        openExternalLink(letterboxdPersonSearchUrl(name))
+    }
+    val openRating: (MediaItem, TitleRatingSite) -> Unit = { media, site ->
+        ratingRequest?.cancel()
+        val source = navController.currentBackStackEntry
+        ratingRequest = snackbarScope.launch {
+            val url = titleRatingLinks.url(media, site)
+            if (navController.currentBackStackEntry == source) openExternalLink(url)
+        }
+    }
     val posterFlight =
         posterTransitions &&
             configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
@@ -122,6 +161,8 @@ fun LionLibraryNavHost(
                         },
                         onNavigateToLibrary = { openLibrary(it, emptyList()) },
                         onNavigateToGenre = { openLibrary(null, listOf(it)) },
+                        onPersonClick = openPerson,
+                        onRatingClick = openRating,
                         onSettingsClick = { navController.navigate(SettingsRoute) },
                     )
                 }
@@ -185,6 +226,8 @@ fun LionLibraryNavHost(
                         onBack = { navController.popBackStack() },
                         onMediaClick = openDetails,
                         onRelatedGenresClick = { openLibrary(null, it) },
+                        onPersonClick = openPerson,
+                        onRatingClick = openRating,
                         posterTransition = posterTransition,
                     )
                 }

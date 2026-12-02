@@ -14,6 +14,11 @@ to fetch cast and director or creator credits.
 Credits are stored in the app's local cache for offline viewing. Opening movie details may
 also fetch a Letterboxd rating. Its link launches your browser. External playback grants
 temporary read access to the selected player.
+Tapping a director, creator or cast credit opens a Letterboxd Cast, Crew or Studios
+search for that person's name.
+Tapping a rating opens the corresponding title on IMDb or Letterboxd. An IMDb tap may
+look up the title's IMDb ID using its TMDB ID. If a direct link is unavailable, the app
+opens a search for the title and year.
 
 Recap, intro and credits skips come first from named chapters inside the file, which
 needs no network. With **Online skip times** on (Settings > Playback, on by default),

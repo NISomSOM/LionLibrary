@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.*
+import com.singam.lionlibrary.domain.repository.TitleRatingSite
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.components.ArtworkTitle
 import com.singam.lionlibrary.presentation.library.*
@@ -241,7 +242,7 @@ class ReleaseUiTest {
                 certification = "NR",
                 letterboxdRating = 4.1f,
             )
-        var action: com.singam.lionlibrary.presentation.details.DetailsAction? = null
+        var opened: Pair<Long, TitleRatingSite>? = null
         compose.setContent {
             LionLibraryTheme {
                 CompositionLocalProvider(
@@ -255,7 +256,8 @@ class ReleaseUiTest {
                             ),
                             androidx.compose.material3.windowsizeclass.WindowSizeClass
                                 .calculateFromSize(androidx.compose.ui.unit.DpSize(360.dp, 800.dp)),
-                            { action = it },
+                            onAction = {},
+                            onRatingClick = { media, site -> opened = media.id to site },
                         )
                     }
                 }
@@ -281,10 +283,7 @@ class ReleaseUiTest {
         assertTrue(geometry, lastGlyph.right <= layout.size.width + 1f)
         compose.onNodeWithText("Letterboxd").performClick()
         compose.runOnIdle {
-            assertEquals(
-                com.singam.lionlibrary.presentation.details.DetailsAction.OnOpenLetterboxd,
-                action,
-            )
+            assertEquals(item.id to TitleRatingSite.LETTERBOXD, opened)
         }
         snapshot("details-large-text-ratings")
     }

@@ -57,8 +57,12 @@ its own engine (never pin the first episode's engine). Next/previous/retry and a
 
 ## Lifecycle and audio focus
 
-Focus loss, noisy output and lifecycle pause all pause and save. Lifecycle-paused state stops a newly
-prepared file from auto-playing; a manual play clears it. Only `LOSS`/`LOSS_TRANSIENT` pause; a duck
+Focus loss, noisy output and a hidden activity pause and save. Android's mini player keeps the
+same visible video surface and media session when playback enters picture-in-picture. The full
+player's Minimize button enters this mode, and going Home while a video is playing can enter it
+automatically. Android 12 and higher provides pinch resizing and the tapped window's close and
+full-screen controls. Lifecycle-paused state stops a newly prepared file from auto-playing; a
+manual play clears it. Only `LOSS`/`LOSS_TRANSIENT` pause; a duck
 request lowers volume (`setWillPauseWhenDucked(false)`) *(uncommitted)*. No resume on focus gain (owner
 rejected it). Keep the screen on while playing, both engines; release it on pause. Track failures get one
 default-selection recovery per file (reloading at the old position); other failures show Retry/external/Back.

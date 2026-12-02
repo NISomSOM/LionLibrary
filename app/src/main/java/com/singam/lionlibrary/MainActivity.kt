@@ -1,12 +1,16 @@
 package com.singam.lionlibrary
 
 import android.annotation.SuppressLint
+import android.app.PictureInPictureUiState
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
@@ -53,6 +57,7 @@ import com.singam.lionlibrary.presentation.navigation.*
 import com.singam.lionlibrary.presentation.navigation.BottomNavBar
 import com.singam.lionlibrary.presentation.navigation.LionLibraryNavHost
 import com.singam.lionlibrary.presentation.navigation.NavigationScrollConnection
+import com.singam.lionlibrary.presentation.player.PlayerPictureInPicture
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import com.singam.lionlibrary.ui.theme.LionMotion
 import kotlinx.coroutines.FlowPreview
@@ -67,8 +72,28 @@ private const val ARTWORK_SAMPLE_MS = 300L
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class, FlowPreview::class)
 class MainActivity : ComponentActivity() {
 
+    internal val playerPictureInPicture by lazy { PlayerPictureInPicture(this) }
     internal var adjustPlayerVolume: ((Int) -> Boolean)? = null
     private val playerVolumeKeys = mutableSetOf<Pair<Int, Int>>()
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        playerPictureInPicture.onUserLeaveHint()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    override fun onPictureInPictureModeChanged(inPictureInPicture: Boolean, config: Configuration) {
+        super.onPictureInPictureModeChanged(inPictureInPicture, config)
+        playerPictureInPicture.onModeChanged(inPictureInPicture)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    override fun onPictureInPictureUiStateChanged(state: PictureInPictureUiState) {
+        super.onPictureInPictureUiStateChanged(state)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            playerPictureInPicture.onTransitionChanged(state.isTransitioningToPip)
+        }
+    }
 
     // Override the framework callback to give the player first chance at volume keys.
     // Delegate unhandled keys through the AndroidX superclass for normal dispatch.

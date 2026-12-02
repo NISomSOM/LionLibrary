@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -50,7 +51,7 @@ internal fun PlayerTopLeading(
     }
 }
 
-/** The lock toggle stays in the corner. Info and external playback are available while unlocked. */
+/** The lock toggle stays in the corner, with the other actions available while unlocked. */
 @Composable
 internal fun PlayerTopActions(
     isLocked: Boolean,
@@ -59,9 +60,18 @@ internal fun PlayerTopActions(
     onLockClick: () -> Unit,
     onExternalClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onMinimizeClick: (() -> Unit)? = null,
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(LionLayout.SpaceS)) {
         if (!isLocked) {
+            if (onMinimizeClick != null) {
+                PlayerTonalIconButton(onClick = onMinimizeClick) {
+                    Icon(
+                        Icons.Outlined.PictureInPictureAlt,
+                        contentDescription = stringResource(R.string.player_minimize),
+                    )
+                }
+            }
             PlayerTonalIconButton(onClick = onInfoClick) {
                 Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.ui_info))
             }

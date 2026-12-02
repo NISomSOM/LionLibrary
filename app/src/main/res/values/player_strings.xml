@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="player_minimize">Minimize player</string>
+    <string name="player_mini_unavailable">Picture-in-picture is unavailable. Check Android’s picture-in-picture settings for LionLibrary.</string>
     <!-- Seek bar and gesture feedback -->
     <string name="cd_seek_bar">Playback position</string>
     <string name="player_seek_back_seconds">−%1$d s</string>

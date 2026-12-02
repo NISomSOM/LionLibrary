@@ -100,9 +100,32 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         remember(context) { context.playerClockTimes() }
             .collectAsStateWithLifecycle(initialValue = "")
     val activity = context.findActivity()
+    val host = activity as? MainActivity
+    val pictureInPicture = host?.playerPictureInPicture
+    val compact = pictureInPicture?.compact == true
+    val canMinimize =
+        state.failure == null &&
+            (state.playbackState == EnginePlaybackState.READY || state.isPlaying)
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    SideEffect {
+        pictureInPicture?.updateAutoEnter(
+            canMinimize &&
+                state.isPlaying &&
+                state.panel == PlayerPanel.NONE &&
+                !state.isExternalFallbackLoading
+        )
+    }
+    DisposableEffect(pictureInPicture) {
+        onDispose { pictureInPicture?.updateAutoEnter(false) }
+    }
+    LaunchedEffect(compact, viewModel) {
+        if (compact) {
+            viewModel.onAction(PlayerAction.OnHoldSpeedChange(false))
+            viewModel.onAction(PlayerAction.OnControlsVisibilityChanged(true))
+        }
+    }
     val view = LocalView.current
 
     DisposableEffect(view, state.isPlaying) {
@@ -144,8 +167,8 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         }
     }
 
-    // Pause on background.
-    DisposableEffect(lifecycleOwner, viewModel) {
+    // A pinned window is still visible after the activity loses focus.
+    DisposableEffect(lifecycleOwner, viewModel, pictureInPicture) {
         val noisy =
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
@@ -162,15 +185,25 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         val mediaState = scope.launch {
             viewModel.state.collect { mediaSession.update(it, viewModel.positionMs.value) }
         }
+        var pausedOnFocusLoss = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> mediaSession.setForeground(true)
-                Lifecycle.Event.ON_PAUSE -> {
-                    mediaSession.setForeground(false)
-                    viewModel.onAction(PlayerAction.Pause)
+                Lifecycle.Event.ON_RESUME -> {
+                    pausedOnFocusLoss = false
+                    mediaSession.setForeground(true)
                 }
-                Lifecycle.Event.ON_STOP ->
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (pictureInPicture?.keepPlayingOnPause != true) {
+                        pausedOnFocusLoss = true
+                        mediaSession.setForeground(false)
+                        viewModel.onAction(PlayerAction.Pause)
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    if (!pausedOnFocusLoss) viewModel.onAction(PlayerAction.Pause)
+                    mediaSession.setForeground(false)
                     viewModel.onAction(PlayerAction.OnHostVisibilityChanged(false))
+                }
                 Lifecycle.Event.ON_START ->
                     viewModel.onAction(PlayerAction.OnHostVisibilityChanged(true))
                 else -> Unit
@@ -189,9 +222,12 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
     LaunchedEffect(viewModel.events) {
         viewModel.events.collect { event ->
             when (event) {
-                is PlayerEvent.NavigateBack -> onBack()
+                is PlayerEvent.NavigateBack -> {
+                    if (pictureInPicture?.compact == true) activity?.finish() else onBack()
+                }
                 is PlayerEvent.LaunchExternalPlayer -> {
                     try {
+                        pictureInPicture?.updateAutoEnter(false)
                         context.startActivity(event.intent)
                         viewModel.onAction(PlayerAction.ExternalLaunchResult(true))
                     } catch (_: ActivityNotFoundException) {
@@ -226,7 +262,6 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
         )
     }
-    val host = activity as? MainActivity
     DisposableEffect(host, lifecycleOwner, viewModel, levels) {
         val adjust: (Int) -> Boolean = { step ->
             if (
@@ -256,6 +291,21 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         buttonVolumeLevels = buttonVolumeLevels,
         gestures = gestures,
         clockTime = clockTime,
+        compact = compact,
+        onMinimize =
+            pictureInPicture
+                ?.takeIf { it.supported && canMinimize }
+                ?.let { miniPlayer ->
+                    {
+                        if (!miniPlayer.enter()) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.player_mini_unavailable)
+                                )
+                            }
+                        }
+                    }
+                },
     )
 }
 
@@ -297,6 +347,8 @@ fun PlayerScreen(
     buttonVolumeLevels: Flow<Float> = emptyFlow(),
     gestures: PlayerGesturePreferences = PlayerGesturePreferences(),
     clockTime: String = "",
+    compact: Boolean = false,
+    onMinimize: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
 
@@ -482,9 +534,12 @@ fun PlayerScreen(
     }
 
     // Auto-hide controls; an open panel keeps them up. Locked, the unlock button always fades.
-    LaunchedEffect(showControls, state.isPlaying, state.panel, state.isLocked) {
+    LaunchedEffect(compact, showControls, state.isPlaying, state.panel, state.isLocked) {
         if (
-            showControls && state.panel == PlayerPanel.NONE && (state.isPlaying || state.isLocked)
+            !compact &&
+                showControls &&
+                state.panel == PlayerPanel.NONE &&
+                (state.isPlaying || state.isLocked)
         ) {
             delay(3500)
             onAction(PlayerAction.OnControlsVisibilityChanged(false))
@@ -494,6 +549,7 @@ fun PlayerScreen(
     // After 5 s paused and untouched, the controls step aside for the "You're watching" card.
     // Seeking or scrubbing changes the position and restarts the wait.
     LaunchedEffect(
+        compact,
         showControls,
         state.isPlaying,
         state.playbackState,
@@ -502,7 +558,8 @@ fun PlayerScreen(
         state.seekRevision,
     ) {
         if (
-            showControls &&
+            !compact &&
+                showControls &&
                 !state.isPlaying &&
                 !state.isLocked &&
                 state.playbackState == EnginePlaybackState.READY &&
@@ -516,7 +573,7 @@ fun PlayerScreen(
     }
 
     // Back closes an open panel or sheet before it leaves the player.
-    BackHandler(enabled = state.panel != PlayerPanel.NONE) {
+    BackHandler(enabled = !compact && state.panel != PlayerPanel.NONE) {
         val previous =
             if (state.panel == PlayerPanel.SUBTITLE_FILES) PlayerPanel.SUBTITLES
             else PlayerPanel.NONE
@@ -525,6 +582,7 @@ fun PlayerScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(LionTheme.colors.playerBackground)) {
         videoSurface()
+        if (compact) return@Box
 
         Box(
             Modifier.fillMaxSize()
@@ -700,6 +758,7 @@ fun PlayerScreen(
                     onInfoClick = { onAction(PlayerAction.OnPanelChange(PlayerPanel.INFO)) },
                     onLockClick = { onAction(PlayerAction.OnLockChange(!state.isLocked)) },
                     onExternalClick = { onAction(PlayerAction.OnExternalFallback) },
+                    onMinimizeClick = onMinimize,
                 )
             }
         }

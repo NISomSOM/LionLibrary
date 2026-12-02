@@ -9,9 +9,7 @@ import android.view.KeyEvent
 import androidx.core.content.IntentCompat
 import com.singam.lionlibrary.presentation.player.engine.EnginePlaybackState
 
-/**
- * The platform routes headset buttons to this session only while the player owns the foreground.
- */
+/** The platform routes media controls to this session while the player is visible. */
 internal class PlayerMediaSession(context: Context, private val onAction: (PlayerAction) -> Unit) {
     private val session =
         MediaSession(context, "LionLibraryPlayer").apply {

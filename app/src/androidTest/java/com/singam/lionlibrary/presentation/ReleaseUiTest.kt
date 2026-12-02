@@ -4,11 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -329,6 +332,43 @@ class ReleaseUiTest {
         } finally {
             check(file.canonicalFile.parentFile == context.cacheDir.canonicalFile)
             file.delete()
+        }
+    }
+
+    @Test
+    fun minimizeKeepsTheVideoMountedAndHidesFullPlayerControls() {
+        var compact by mutableStateOf(false)
+        var surfaceMounts = 0
+        var surfaceDisposals = 0
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state = PlayerState(showControls = true),
+                    positionMs = { 0L },
+                    videoSurface = {
+                        DisposableEffect(Unit) {
+                            surfaceMounts++
+                            onDispose { surfaceDisposals++ }
+                        }
+                        Box(Modifier.fillMaxSize().testTag("mini-player-video"))
+                    },
+                    onAction = {},
+                    onBack = {},
+                    compact = compact,
+                    onMinimize = { compact = true },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Minimize player").performClick()
+        compose.onNodeWithTag("mini-player-video").assertIsDisplayed()
+        compose.onNodeWithTag("player-gestures").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Minimize player").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.runOnIdle { compact = false }
+        compose.onNodeWithContentDescription("Minimize player").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(1, surfaceMounts)
+            assertEquals(0, surfaceDisposals)
         }
     }
 

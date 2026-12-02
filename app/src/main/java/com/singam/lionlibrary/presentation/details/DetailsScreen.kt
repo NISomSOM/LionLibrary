@@ -631,6 +631,8 @@ private fun DetailsContent(
     val isTwoPane = isTablet && isLandscapeMode && !media.isSingleFile
     val isTabletPortrait = isTablet && isPortrait
     val isTabletPortraitMovie = isTabletPortrait && media.isSingleFile
+    val cast = state.credits?.cast.orEmpty()
+    var castExpanded by rememberSaveable(media.id) { mutableStateOf(false) }
 
     val motionEnabled = rememberSystemMotionEnabled()
     // Only the phone portrait hero has a fixed height that can stretch with a pull.
@@ -676,8 +678,10 @@ private fun DetailsContent(
                                 onRatingClick?.let { open -> { site -> open(media, site) } },
                         )
                         CastCreditsRow(
-                            state.credits?.cast.orEmpty(),
-                            Modifier.padding(bottom = LionLayout.SectionGap),
+                            cast = cast,
+                            expanded = castExpanded,
+                            onToggle = { castExpanded = !castExpanded },
+                            modifier = Modifier.padding(bottom = LionLayout.SectionGap),
                             onPersonClick = onPersonClick,
                         )
                         // Two panes: related titles fill the space under the banner and synopsis.
@@ -738,12 +742,15 @@ private fun DetailsContent(
                                 onRatingClick?.let { open -> { site -> open(media, site) } },
                         )
                     }
-                    val cast = state.credits?.cast.orEmpty()
                     if (cast.isNotEmpty()) {
                         item(key = "cast", contentType = "cast") {
                             CastCreditsRow(
-                                cast,
-                                Modifier.padding(bottom = LionLayout.SectionGap).bodyRevealGroup(1),
+                                cast = cast,
+                                expanded = castExpanded,
+                                onToggle = { castExpanded = !castExpanded },
+                                modifier =
+                                    Modifier.padding(bottom = LionLayout.SectionGap)
+                                        .bodyRevealGroup(1),
                                 onPersonClick = onPersonClick,
                             )
                         }

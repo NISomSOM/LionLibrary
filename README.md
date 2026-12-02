@@ -20,6 +20,7 @@ LionLibrary is an offline-first Android media manager and player. It organizes y
 * **Smart Scanning:** Parses your folder names to group seasons and identify content using TMDB. Launch auto-scans and Scan Library retry unmatched files and recover missing artwork.
 * **Local-file Fallback:** Files without a confident metadata match remain visible and playable in Library, which includes search, filters and sorting.
 * **Phones and Tablets:** Compact and two-pane layouts, with an optional poster animation into Details.
+* **Cast Credits.** Tap the down arrow next to **Cast** in Details to show the cast. Tap the up arrow to hide it again.
 
 ## Setup Instructions
 
@@ -27,7 +28,7 @@ LionLibrary is an offline-first Android media manager and player. It organizes y
 2. Choose your Movies folder for films and your Shows folder for TV and anime series. Anime films appear in both Movies and Anime.
 3. Tap **Scan Library** just below **Library Folders** to identify your files and download metadata.
 
-A build with a built-in TMDB key can scan as soon as you select a library folder. You can save your own v3 API key in Settings to use it instead. Remove your custom key to switch back to the built-in key. Builds without a built-in key require your own key to scan.
+A build with a built-in TMDB key can scan as soon as you select a library folder. To use your own v3 key, save it in the TMDB API key section near the bottom of Settings. Remove your custom key to switch back to the built-in key. Builds without a built-in key require your own key to scan.
 
 To include a key in local debug and release builds, create a `.env` file in the repository root with `LIONLIBRARY_TMDB_API_KEY=` followed by your TMDB v3 API key. The file is gitignored. For automated builds, set `LIONLIBRARY_TMDB_API_KEY` as a private environment variable to override the file. APKs built with this setting contain the credential, so use a key dedicated to LionLibrary.
 

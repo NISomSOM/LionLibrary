@@ -158,85 +158,6 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PageHeading(stringResource(R.string.settings))
-            SettingsSection(stringResource(R.string.api_key)) {
-                OutlinedTextField(
-                    value = state.apiKeyInput,
-                    onValueChange = { onAction(SettingsAction.OnApiKeyInputChange(it)) },
-                    label = { Text(stringResource(R.string.custom_tmdb_api_key)) },
-                    singleLine = true,
-                    visualTransformation =
-                        if (revealKey) VisualTransformation.None
-                        else PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = state.apiKeyLoaded && !state.keyChecking,
-                    shape = RoundedCornerShape(12.dp),
-                    trailingIcon = {
-                        IconButton(
-                            onClick = { revealKey = !revealKey },
-                            enabled = state.apiKeyLoaded && !state.keyChecking,
-                        ) {
-                            Icon(
-                                if (revealKey) Icons.Default.VisibilityOff
-                                else Icons.Default.Visibility,
-                                stringResource(
-                                    if (revealKey) R.string.hide_key else R.string.show_key
-                                ),
-                            )
-                        }
-                    },
-                )
-                val keyStatus =
-                    when {
-                        state.isApiKeySaved ->
-                            if (state.keyVerified) R.string.key_verified
-                            else R.string.key_unverified
-                        state.apiKeyLoaded &&
-                            state.hasBundledTmdbApiKey &&
-                            !state.hasCustomTmdbApiKey -> R.string.using_bundled_tmdb_key
-                        else -> null
-                    }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    if (keyStatus != null)
-                        Text(
-                            stringResource(keyStatus),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    Button(
-                        onClick = { onAction(SettingsAction.OnSaveApiKey) },
-                        enabled =
-                            state.apiKeyLoaded &&
-                                !state.keyChecking &&
-                                state.apiKeyInput.isNotBlank(),
-                    ) {
-                        Text(stringResource(R.string.save_key))
-                    }
-                }
-                if (state.hasCustomTmdbApiKey) {
-                    TextButton(
-                        onClick = {
-                            revealKey = false
-                            onAction(SettingsAction.OnRemoveApiKey)
-                        },
-                        enabled = !state.keyChecking,
-                    ) {
-                        Text(stringResource(R.string.remove_custom_tmdb_key))
-                    }
-                }
-                if (state.keyChecking) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-            SettingsSection(stringResource(R.string.subtitle_key_settings)) {
-                SubtitleKeyForm(
-                    configured = state.subtitleKeyConfigured == true,
-                    enabled = state.subtitleKeyConfigured != null && !state.savingSubtitleKey,
-                    onSave = { onAction(SettingsAction.OnSaveSubtitleKey(it)) },
-                )
-                if (state.savingSubtitleKey) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
             SettingsSection(stringResource(R.string.library_folders)) {
                 FolderSetting(
                     stringResource(R.string.movies_folder),
@@ -430,6 +351,85 @@ fun SettingsScreen(
                     state.detailsBlur,
                     { onAction(SettingsAction.OnDetailsBlurToggle(it)) },
                 )
+            }
+            SettingsSection(stringResource(R.string.api_key)) {
+                OutlinedTextField(
+                    value = state.apiKeyInput,
+                    onValueChange = { onAction(SettingsAction.OnApiKeyInputChange(it)) },
+                    label = { Text(stringResource(R.string.custom_tmdb_api_key)) },
+                    singleLine = true,
+                    visualTransformation =
+                        if (revealKey) VisualTransformation.None
+                        else PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = state.apiKeyLoaded && !state.keyChecking,
+                    shape = RoundedCornerShape(12.dp),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { revealKey = !revealKey },
+                            enabled = state.apiKeyLoaded && !state.keyChecking,
+                        ) {
+                            Icon(
+                                if (revealKey) Icons.Default.VisibilityOff
+                                else Icons.Default.Visibility,
+                                stringResource(
+                                    if (revealKey) R.string.hide_key else R.string.show_key
+                                ),
+                            )
+                        }
+                    },
+                )
+                val keyStatus =
+                    when {
+                        state.isApiKeySaved ->
+                            if (state.keyVerified) R.string.key_verified
+                            else R.string.key_unverified
+                        state.apiKeyLoaded &&
+                            state.hasBundledTmdbApiKey &&
+                            !state.hasCustomTmdbApiKey -> R.string.using_bundled_tmdb_key
+                        else -> null
+                    }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    if (keyStatus != null)
+                        Text(
+                            stringResource(keyStatus),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    Button(
+                        onClick = { onAction(SettingsAction.OnSaveApiKey) },
+                        enabled =
+                            state.apiKeyLoaded &&
+                                !state.keyChecking &&
+                                state.apiKeyInput.isNotBlank(),
+                    ) {
+                        Text(stringResource(R.string.save_key))
+                    }
+                }
+                if (state.hasCustomTmdbApiKey) {
+                    TextButton(
+                        onClick = {
+                            revealKey = false
+                            onAction(SettingsAction.OnRemoveApiKey)
+                        },
+                        enabled = !state.keyChecking,
+                    ) {
+                        Text(stringResource(R.string.remove_custom_tmdb_key))
+                    }
+                }
+                if (state.keyChecking) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            SettingsSection(stringResource(R.string.subtitle_key_settings)) {
+                SubtitleKeyForm(
+                    configured = state.subtitleKeyConfigured == true,
+                    enabled = state.subtitleKeyConfigured != null && !state.savingSubtitleKey,
+                    onSave = { onAction(SettingsAction.OnSaveSubtitleKey(it)) },
+                )
+                if (state.savingSubtitleKey) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             OutlinedButton(
                 onClick = { onAction(SettingsAction.OnClearHistoryClick) },

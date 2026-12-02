@@ -16,7 +16,10 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -61,7 +64,7 @@ class MetadataLinksRobolectricTest {
         compose.setContent {
             LionLibraryTheme {
                 Column(Modifier.width(260.dp)) {
-                    CastCreditsRow(cast)
+                    CastCreditsRow(cast, expanded = true, onToggle = {})
                     Text("Below cast")
                 }
             }
@@ -88,6 +91,8 @@ class MetadataLinksRobolectricTest {
                     GenreLinks(listOf("Drama", "Comedy"), onGenreClick = { genres += it })
                     CastCreditsRow(
                         listOf(CastMember("An Actor", "A Character")),
+                        expanded = true,
+                        onToggle = {},
                         onPersonClick = { people += it },
                     )
                 }
@@ -101,6 +106,48 @@ class MetadataLinksRobolectricTest {
             assertEquals(listOf("Second Director", "An Actor"), people)
             assertEquals(listOf("Comedy"), genres)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1000dp-port")
+    fun detailsCastStartsHiddenAndCanBeShownAndHiddenAgain() {
+        showDetailsWithCast(DpSize(412.dp, 1000.dp))
+        compose.onNodeWithTag("details-list").performScrollToIndex(1)
+        assertCastDisclosure()
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp-w1000dp-h700dp-land")
+    fun twoPaneDetailsAlsoLetsUsersShowAndHideCast() {
+        showDetailsWithCast(DpSize(1000.dp, 700.dp))
+        assertCastDisclosure()
+    }
+
+    private fun showDetailsWithCast(size: DpSize) {
+        compose.setContent {
+            LionLibraryTheme {
+                DetailsScreen(
+                    state =
+                        DetailsState(
+                            media = PreviewFilm.copy(mediaType = MediaType.TV_SHOW),
+                            credits = TitleCredits(emptyList(), listOf(CastMember("An Actor"))),
+                            isLoading = false,
+                        ),
+                    windowSizeClass = WindowSizeClass.calculateFromSize(size),
+                    onAction = {},
+                )
+            }
+        }
+    }
+
+    private fun assertCastDisclosure() {
+        compose.onNodeWithText("Cast").assertExists()
+        compose.onNodeWithText("An Actor").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show cast").performScrollTo().performClick()
+        compose.onNodeWithText("An Actor").assertExists()
+        compose.onNodeWithContentDescription("Hide cast").performClick()
+        compose.onNodeWithText("An Actor").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show cast").assertExists()
     }
 
     @Test

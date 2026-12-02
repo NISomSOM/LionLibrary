@@ -15,6 +15,8 @@
     <string name="details_directed_by">Directed by %1$s</string>
     <string name="details_created_by">Created by %1$s</string>
     <string name="details_cast">Cast</string>
+    <string name="details_show_cast">Show cast</string>
+    <string name="details_hide_cast">Hide cast</string>
     <string name="search_library">Search titles, genres, or overview</string>
     <string name="filter_options">Filters and sorting</string>
     <string name="all">All</string>

@@ -42,7 +42,7 @@ Details observes its row (`observeById`), so watchlist, rating and artwork chang
 ## Restoration (`SavedStateHandle`)
 
 - Library: query, filters, `selectedGenres` (an `ArrayList`), `filtersVisible`; a legacy `genre` string is read once.
-- Details: season selection; synopsis expansion is saved per media ID.
+- Details: season selection. The synopsis and Cast expansion states are saved per media ID.
 - **Never reuse a route argument's name as a saved-state key** (crash d290565, see [../07-gotchas.md](../07-gotchas.md)).
 - Restoration doesn't persist an in-flight scan or a live engine session.
 
@@ -68,9 +68,10 @@ haptics); the split isn't total.
   shared genre, most shared first, then same type, then title, never itself) at the end of single-column
   layouts and in the left pane of tablet two-pane; a failing query only empties it. Show more only when the synopsis passes three lines.
   Director or creator credits sit with the genres in the hero. Cast follows the synopsis in
-  both layouts. Individual credits open a Letterboxd search. Tapping a genre opens Library
+  both layouts and starts collapsed. The arrow next to Cast shows or hides the cast cards.
+  Individual credits open a Letterboxd search. Tapping a genre opens Library
   filtered to that genre. The IMDb and Letterboxd badges open the corresponding title pages.
-- **Settings:** the Scan Library card follows Library Folders and shows scan progress and cancellation; history clearing needs confirmation; About shows privacy, TMDB attribution and licences offline.
+- **Settings:** The Scan Library card follows Library Folders and shows scan progress and cancellation. Clearing history requires confirmation. About shows privacy, TMDB attribution and licences offline. The TMDB API key and Online subtitles cards are between Appearance and Clear watch history.
 - Episode actions (mark watched/up to here, external play, restart, hide from history) stay; overflow buttons complement long press.
 
 ## Floating navigation bar
@@ -89,5 +90,8 @@ Tests: `HomeViewModelTest`, `LibraryViewModelTest`, `DetailsViewModelTest`, `Set
 `HeroCarouselSelectionTest`, `RelatedMediaTest`, `NavigationScrollConnectionTest`, Robolectric
 `NavigationBarRobolectricTest`; instrumented `AppNavigationSmokeTest`, `NavigationRegressionTest`.
 
-Last verified: 2026-11-29 for Settings card order and folder-picker opening on the vivo X300.
-Other screen notes last verified 2026-11-23. UNVERIFIED: instrumented navigation tests (not run).
+Last verified: 2026-12-03 for Settings section order and key-entry visibility on the vivo X300.
+Folder-picker opening on the vivo X300 was verified on 2026-11-29.
+Cast disclosure verified in both Details layouts with Robolectric on 2026-12-03.
+Other screen notes last verified 2026-11-23.
+UNVERIFIED: instrumented navigation tests and Cast disclosure on a device.

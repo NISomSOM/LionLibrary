@@ -9,8 +9,8 @@ import androidx.lifecycle.*
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.repository.*
-import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.domain.usecase.IntroMatchPlaybackGate
+import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.domain.usecase.SkipSegmentSession
 import com.singam.lionlibrary.presentation.common.*
 import com.singam.lionlibrary.presentation.player.engine.*
@@ -347,7 +347,7 @@ class PlayerViewModel(
         if (active == null) onResult(null) else active.testSubtitleTouch(windowX, windowY, onResult)
     }
 
-    private suspend fun open(next: PlaybackTarget) {
+    private suspend fun open(next: PlaybackTarget, vlcResumeMs: Long? = null) {
         transitioning = true
         try {
             subtitleJob?.cancel()
@@ -374,10 +374,12 @@ class PlayerViewModel(
             trackDefaults.reset(trackPreferences.get(next.mediaId))
             observeEpisodes(next)
             val preferred =
-                if (settings.forceLibVlc.first()) EngineType.LIBVLC
-                else
-                    EngineType.entries.find { it.name == next.preferredEngine }
-                        ?: EngineType.EXOPLAYER
+                when {
+                    vlcResumeMs != null || settings.forceLibVlc.first() -> EngineType.LIBVLC
+                    next.preferredEngine == EngineType.LIBVLC.name &&
+                        !repository.supportsExoPlayback(next) -> EngineType.LIBVLC
+                    else -> EngineType.EXOPLAYER
+                }
             val languageType = next.languageType()
             val subtitleStyle =
                 if (languageType == MediaType.ANIME) SubtitleStyle.ANIME
@@ -438,7 +440,9 @@ class PlayerViewModel(
             val progress = repository.progress(next)
             // The engine opens the file at the resume point; no seek once playback has begun.
             val resumeMs =
-                progress?.takeIf { !it.completed && it.lastPositionMs > 0 }?.lastPositionMs ?: 0L
+                vlcResumeMs
+                    ?: progress?.takeIf { !it.completed && it.lastPositionMs > 0 }?.lastPositionMs
+                    ?: 0L
             confirmedPositionMs = resumeMs
             mutablePosition.value = resumeMs
             selected.setMedia(Uri.parse(path), next.subtitlePath?.let(Uri::parse), resumeMs)
@@ -503,7 +507,7 @@ class PlayerViewModel(
                         mutableEvents.send(
                             PlayerEvent.ShowError(UiText.Resource(R.string.audio_track_recovered))
                         )
-                    } else {
+                    } else if (!tryVlcFallback(selected, failure)) {
                         selected.pause()
                         focus.abandon()
                         mutableState.update {
@@ -521,6 +525,21 @@ class PlayerViewModel(
                 }
             }
         }
+    }
+
+    private fun tryVlcFallback(selected: LionPlayerEngine, failure: PlaybackFailure): Boolean {
+        val current = target ?: return false
+        if (
+            transitioning ||
+                selected.engineType != EngineType.EXOPLAYER ||
+                (failure != PlaybackFailure.DECODER && failure != PlaybackFailure.TRACK)
+        )
+            return false
+
+        val resumeMs = confirmedPosition(selected)
+        transitioning = true
+        runTransition { open(current, vlcResumeMs = resumeMs) }
+        return true
     }
 
     private fun refreshReadyTracks(value: EngineState) {

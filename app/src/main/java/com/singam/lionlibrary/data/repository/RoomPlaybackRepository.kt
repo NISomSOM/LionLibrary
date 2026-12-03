@@ -1,5 +1,6 @@
 package com.singam.lionlibrary.data.repository
 
+import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.singam.lionlibrary.data.intro.IntroMatchCache
@@ -8,6 +9,7 @@ import com.singam.lionlibrary.data.local.db.dao.*
 import com.singam.lionlibrary.data.local.db.entity.*
 import com.singam.lionlibrary.data.mapper.toEpisode
 import com.singam.lionlibrary.data.mapper.toWatchProgress
+import com.singam.lionlibrary.data.scanner.CodecCapabilityChecker
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.repository.PlaybackRepository
 import com.singam.lionlibrary.domain.usecase.OrderedProgressWriter
@@ -21,6 +23,7 @@ class RoomPlaybackRepository(
     private val history: WatchProgressDao,
     private val database: MediaDatabase,
     private val introMatches: IntroMatchCache? = null,
+    private val context: Context? = null,
 ) : PlaybackRepository {
     private val writer =
         OrderedProgressWriter(CoroutineScope(SupervisorJob() + Dispatchers.IO)) { snapshot ->
@@ -110,6 +113,14 @@ class RoomPlaybackRepository(
             else
                 episodes.getPreviousEpisode(target.mediaId, target.season ?: 0, target.episode ?: 0)
         return episode?.let { episodeTarget(it) }
+    }
+
+    override suspend fun supportsExoPlayback(target: PlaybackTarget): Boolean {
+        val appContext = context ?: return false
+        val path = target.filePath ?: return false
+        return withContext(Dispatchers.IO) {
+            CodecCapabilityChecker.supportsExoPlayback(appContext, Uri.parse(path))
+        }
     }
 
     override suspend fun localIntro(target: PlaybackTarget): SkipSegment? {

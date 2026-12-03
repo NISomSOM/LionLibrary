@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.inspector.MetadataRetriever
@@ -34,8 +35,8 @@ object CodecCapabilityChecker {
     // Cache video capabilities.
     private val videoCapabilityCache = ConcurrentHashMap<VideoCapabilityKey, Boolean>()
 
-    // Blocked Audio MIMEs: ExoPlayer can't decode these without extensions.
-    private val UNSUPPORTED_AUDIO_MIMES =
+    // These formats can depend on optional platform decoders or the bundled FFmpeg extension.
+    private val OPTIONAL_AUDIO_MIMES =
         setOf(
             MimeTypes.AUDIO_AC3, // "audio/ac3"
             MimeTypes.AUDIO_E_AC3, // "audio/eac3"
@@ -86,8 +87,7 @@ object CodecCapabilityChecker {
         }
     }
 
-    // Check if all tracks are HW supported.
-    suspend fun canHardwareDecode(context: Context, uri: Uri): Boolean {
+    suspend fun supportsExoPlayback(context: Context, uri: Uri): Boolean {
         return withTimeoutOrNull(PROBE_TIMEOUT_MS) {
             try {
                 val mediaItem = MediaItem.Builder().setUri(uri).build()
@@ -144,8 +144,11 @@ object CodecCapabilityChecker {
 
                         Log.d(TAG, "Probe: audio track mime='$mime' lang='$lang' in $uri")
 
-                        if (mime in UNSUPPORTED_AUDIO_MIMES) {
-                            Log.d(TAG, "Probe: BLOCKED audio mime='$mime' -> will assign LIBVLC")
+                        if (
+                            mime in OPTIONAL_AUDIO_MIMES &&
+                                !isOptionalAudioSupported(context, format, mime)
+                        ) {
+                            Log.d(TAG, "Probe: no audio decoder for '$mime' -> will assign LIBVLC")
                             allTracksSupported = false
                         }
                     }
@@ -160,6 +163,16 @@ object CodecCapabilityChecker {
             }
         } ?: false
     }
+
+    private fun isOptionalAudioSupported(context: Context, format: Format, mime: String): Boolean =
+        FfmpegLibrary.supportsFormat(mime) ||
+            MediaCodecUtil.getDecoderInfosSoftMatch(
+                    MediaCodecSelector.DEFAULT,
+                    format,
+                    false,
+                    false,
+                )
+                .any { it.isFormatSupported(context, format) }
 
     // Await ListenableFuture.
     private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { cont ->

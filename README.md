@@ -11,7 +11,7 @@ LionLibrary is an offline-first Android media manager and player. It organizes y
 
 ## Features
 
-* **Built-in Video Player:** Plays files directly in the app. Uses ExoPlayer by default, with a libVLC fallback for unsupported formats. The top controls show the device time beside Back and group Info with external playback and lock. Info shows the file name, playback engine and video, audio and subtitle details. Gestures cover seeking, 2x speed, volume and brightness. Headphone media buttons work while the player is open. Settings > Playback can start the player at maximum brightness.
+* **Built-in Video Player:** Uses ExoPlayer with FFmpeg audio decoding for formats such as Dolby Digital Plus and DTS. libVLC handles unsupported formats and ExoPlayer decoder failures. The top controls show the device time beside Back and group Info with external playback and lock. Info shows the file name, playback engine and video, audio and subtitle details. Gestures cover seeking, 2x speed, volume and brightness. Headphone media buttons work while the player is open. Settings > Playback can start the player at maximum brightness.
 * **Skip Recaps, Intros and Credits:** Segments come from named chapters, on-device intro matching for TV and anime episodes, and optionally TheIntroDB and SkipDB (Settings > Playback > Online skip times). Detected segments can skip automatically after a four-second countdown, including approximate online timings. Tap the picture to cancel the countdown, or use the skip button to skip immediately. Episodes are marked watched when playback reaches detected credits.
 * **Subtitle Defaults:** Movies and TV use Roboto Bold with a black outline. Anime uses Arial-compatible Arimo Bold with a heavier outline and a soft shadow. Dialogue size follows the picture height. The Subs panel adjusts size, position and delay.
 * **Offline-First:** Once you scan your library, all metadata and images are cached locally. You don't need an internet connection to browse or play your media.
@@ -45,7 +45,7 @@ LionLibrary uses Clean Architecture and MVI in a single `:app` module. It requir
 
 * This product uses the TMDB API but is not endorsed or certified by TMDB.
 * Movie ratings and links come from Letterboxd. Intro and credits times come from TheIntroDB and SkipDB (ODbL 1.0).
-* Video playback is powered by ExoPlayer and libVLC.
+* Video playback is powered by ExoPlayer and libVLC, with FFmpeg for additional audio codecs.
 * UI inspiration: [NuvioMobile](https://github.com/NuvioMedia/NuvioMobile), independently implemented with LionLibrary’s orange brand.
 * Inter, Roboto and Arimo use the SIL Open Font License 1.1. The app includes their licenses in About and credits.
 

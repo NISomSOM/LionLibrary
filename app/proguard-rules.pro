@@ -38,6 +38,9 @@
 -keep class org.videolan.libvlc.** { *; }
 -keepclassmembers class org.videolan.libvlc.** { *; }
 
+# Media3 discovers this optional renderer by class and constructor name.
+-keep class androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer { public <init>(...); }
+
 # Release logcat: drop verbose/debug/info diagnostics (they include content URIs).
 # Warnings and errors are kept.
 -assumenosideeffects class android.util.Log {

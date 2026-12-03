@@ -38,7 +38,8 @@ import org.robolectric.annotation.Config
  * hold; position ticks leaking into the main state; chapters not reaching the seek bar; anime
  * defaults; a manual subtitle choice not remembered; completion not saved before auto-next; and an
  * untouched file creating history on exit; the player staying open after a movie or a show's final
- * episode.
+ * episode. Routing risks: stale VLC entries after adding a decoder, an explicit VLC override, and a
+ * decoder failure losing the position or repeatedly reopening VLC.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -108,6 +109,39 @@ class PlayerViewModelTest {
             )
         runCurrent()
         return factory.engines.last()
+    }
+
+    @Test
+    fun rechecksPreviouslyVlcEpisodeWhenItsAudioIsNowSupported() = playerTest {
+        repository.preferredEngine = EngineType.LIBVLC
+        repository.exoSupported = true
+
+        assertEquals(EngineType.EXOPLAYER, start().engineType)
+    }
+
+    @Test
+    fun staysOnVlcWhenExistingEpisodeStillNeedsIt() = playerTest {
+        repository.preferredEngine = EngineType.LIBVLC
+
+        assertEquals(EngineType.LIBVLC, start().engineType)
+    }
+
+    @Test
+    fun decoderFailureOpensVlcAtCurrentPositionAndDoesNotLoop() = playerTest {
+        val exo = start()
+        exo.position = 650L
+        exo.emit { it.copy(error = PlaybackFailure.DECODER, isPlaying = false) }
+        runCurrent()
+
+        val vlc = factory.engines.last()
+        assertEquals(EngineType.LIBVLC, vlc.engineType)
+        assertEquals(650L, vlc.position)
+        assertTrue(exo.released)
+
+        vlc.emit { it.copy(error = PlaybackFailure.DECODER, isPlaying = false) }
+        runCurrent()
+        assertEquals(2, factory.engines.size)
+        assertNotNull(vm.state.value.failure)
     }
 
     @Test
@@ -594,6 +628,8 @@ private class PlaybackFake : PlaybackRepository {
     var type = MediaType.TV_SHOW
     var animeFilm = false
     var hasNext = true
+    var preferredEngine = EngineType.EXOPLAYER
+    var exoSupported = false
     val saved = mutableListOf<PlaybackSnapshot>()
 
     private fun first() =
@@ -604,7 +640,7 @@ private class PlaybackFake : PlaybackRepository {
             "Show",
             "content://fixture/one",
             null,
-            "EXOPLAYER",
+            preferredEngine.name,
             season = 1,
             episode = 1,
             preferJapaneseAudio = type == MediaType.ANIME || animeFilm,
@@ -621,6 +657,8 @@ private class PlaybackFake : PlaybackRepository {
         else null
 
     override suspend fun progress(target: PlaybackTarget): WatchProgress? = null
+
+    override suspend fun supportsExoPlayback(target: PlaybackTarget): Boolean = exoSupported
 
     override fun episodes(showId: Long) = kotlinx.coroutines.flow.flowOf(emptyList<Episode>())
 

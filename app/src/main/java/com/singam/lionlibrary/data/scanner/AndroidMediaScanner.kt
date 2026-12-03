@@ -742,7 +742,7 @@ class AndroidMediaScanner(
 
     // Probe codecs to pick engine.
     private suspend fun determineEngine(uri: Uri): String {
-        return if (CodecCapabilityChecker.canHardwareDecode(context, uri)) {
+        return if (CodecCapabilityChecker.supportsExoPlayback(context, uri)) {
             EngineType.EXOPLAYER.name
         } else {
             EngineType.LIBVLC.name

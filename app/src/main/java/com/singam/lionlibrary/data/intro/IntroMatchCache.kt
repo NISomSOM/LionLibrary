@@ -119,8 +119,7 @@ class IntroMatchCache(private val context: Context) {
             writeLong(System.currentTimeMillis())
         }
 
-    internal fun backfillComplete(): Boolean =
-        read(BACKFILL_MARKER) { readBoolean() } == true
+    internal fun backfillComplete(): Boolean = read(BACKFILL_MARKER) { readBoolean() } == true
 
     internal fun markBackfillComplete() = write(BACKFILL_MARKER) { writeBoolean(true) }
 

@@ -25,6 +25,12 @@ Jetsnack sample (android/compose-samples): Copyright 2020 The Android Open Sourc
 Apache License 2.0. The poster-to-Details shared transition is adapted from it.
 https://github.com/android/compose-samples
 
+FFmpeg audio for Media3 1.11.1: FFmpeg 6.0.2 is LGPL 2.1 or later. The AndroidX
+wrapper is Apache 2.0. Full texts: licenses/LGPL-2.1.txt and licenses/Apache-2.0.txt.
+Exact source, build scripts and replacement instructions:
+https://github.com/linusbjorklund/matinee-ffmpeg/tree/v1.11.1-1
+https://github.com/FFmpeg/FFmpeg/tree/b4a62c32549b8295691a8e0ff2c9b82188923159
+
 libVLC Android 3.7.7: LGPL 2.1 or later. Distributed as separate shared libraries;
 LionLibrary does not modify them. Full text: licenses/LGPL-2.1.txt.
 Upstream and corresponding build source: https://code.videolan.org/videolan/vlc-android/

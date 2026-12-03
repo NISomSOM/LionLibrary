@@ -30,6 +30,10 @@ redistribute or publish a derived database.
 Copyright Google LLC.
 https://github.com/androidx/media
 
+**FFmpeg audio for Media3** uses FFmpeg under LGPL 2.1 or later and the AndroidX
+wrapper under Apache 2.0. The [decoder source and build details](app/libs/README.md)
+identify the exact binary and explain how to rebuild or replace the shared library.
+
 **libVLC (VideoLAN)** — GNU Lesser General Public License v2.1 (LGPLv2.1)
 Copyright VideoLAN and VLC authors.
 https://code.videolan.org/videolan/vlc-android

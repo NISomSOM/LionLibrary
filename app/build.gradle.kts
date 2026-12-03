@@ -144,6 +144,7 @@ dependencies {
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.common)
     implementation(libs.androidx.media3.inspector)
+    implementation(files("libs/media3-ffmpeg-decoder-${libs.versions.media3.get()}-1.aar"))
 
     // VLC Fallback
     implementation(libs.libvlc.all)

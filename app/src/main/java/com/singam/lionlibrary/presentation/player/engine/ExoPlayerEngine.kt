@@ -66,7 +66,7 @@ class ExoPlayerEngine(
                 context,
                 renderersFactory.apply {
                     setEnableDecoderFallback(true)
-                    // Platform decoders are preferred; VLC supplies the alternate codec path.
+                    // Prefer platform decoders, then use the bundled FFmpeg audio renderer.
                     setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 },
             )

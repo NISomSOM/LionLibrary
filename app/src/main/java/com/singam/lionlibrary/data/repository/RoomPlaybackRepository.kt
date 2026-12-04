@@ -123,6 +123,14 @@ class RoomPlaybackRepository(
         }
     }
 
+    override suspend fun videoHasHdr(target: PlaybackTarget): Boolean? {
+        val appContext = context ?: return null
+        val path = target.filePath ?: return null
+        return withContext(Dispatchers.IO) {
+            CodecCapabilityChecker.videoHasHdr(appContext, Uri.parse(path))
+        }
+    }
+
     override suspend fun localIntro(target: PlaybackTarget): SkipSegment? {
         val cache = introMatches ?: return null
         if (

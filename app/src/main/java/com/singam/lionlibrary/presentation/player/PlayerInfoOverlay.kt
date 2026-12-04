@@ -25,6 +25,7 @@ import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 @Composable
 internal fun PlayerInfoOverlay(
     info: PlayerInfoUi,
+    hdrStatus: PlayerHdrStatus,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -65,6 +66,18 @@ internal fun PlayerInfoOverlay(
             InfoValue(
                 stringResource(R.string.ui_info_frame_rate),
                 PlayerFormatting.frameRate(video?.frameRate, formatLabels) ?: unknown,
+            )
+            InfoValue(
+                stringResource(R.string.ui_info_hdr),
+                stringResource(
+                    when (hdrStatus) {
+                        PlayerHdrStatus.ON -> R.string.ui_info_hdr_on
+                        PlayerHdrStatus.OFF -> R.string.ui_info_hdr_off
+                        PlayerHdrStatus.NOT_AVAILABLE -> R.string.ui_info_hdr_not_available
+                        PlayerHdrStatus.AVAILABLE_BUT_UNREPORTED -> R.string.ui_info_hdr_unreported
+                        PlayerHdrStatus.UNKNOWN -> R.string.ui_info_unknown
+                    }
+                ),
             )
         }
         InfoSection(stringResource(R.string.ui_info_audio)) {
@@ -167,6 +180,7 @@ private fun InfoFullPreview() {
                 subtitle =
                     EngineTrackInfo("s", "English", true, language = "en", isExternal = true),
             ),
+            PlayerHdrStatus.ON,
             {},
             Modifier.padding(24.dp),
         )
@@ -179,6 +193,7 @@ private fun InfoSparsePreview() {
     LionLibraryTheme {
         PlayerInfoOverlay(
             PlayerInfoUi("movie.mp4", EngineType.EXOPLAYER, null, null, null),
+            PlayerHdrStatus.AVAILABLE_BUT_UNREPORTED,
             {},
             Modifier.padding(24.dp),
         )

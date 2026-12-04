@@ -147,6 +147,7 @@ data class PlayerInfoUi(
     val video: EngineVideoInfo?,
     val audio: EngineTrackInfo?,
     val subtitle: EngineTrackInfo?,
+    val videoHasHdr: Boolean? = null,
 )
 
 sealed interface PlayerAction {
@@ -295,6 +296,7 @@ class PlayerViewModel(
     private var engineSeekable = false
     private var episodesJob: Job? = null
     private var subtitleJob: Job? = null
+    private var infoHdrJob: Job? = null
     private var pendingSubtitle: OnlineSubtitle? = null
 
     init {
@@ -351,6 +353,7 @@ class PlayerViewModel(
         transitioning = true
         try {
             subtitleJob?.cancel()
+            infoHdrJob?.cancel()
             pendingSubtitle = null
             // Previous progress has already been captured. Detach its observer before releasing it.
             observer?.cancelAndJoin()
@@ -961,6 +964,7 @@ class PlayerViewModel(
 
     private fun openPanel(panel: PlayerPanel) {
         if (panel == PlayerPanel.EPISODES && !state.value.isEpisode) return
+        infoHdrJob?.cancel()
         if (panel == PlayerPanel.SUBTITLES || panel == PlayerPanel.AUDIO) refreshTracks()
         if (panel == PlayerPanel.SUBTITLE_FILES) {
             subtitleTask { source, current ->
@@ -981,6 +985,18 @@ class PlayerViewModel(
                 // Keep controls up underneath so closing a panel returns to them.
                 showControls = it.showControls || panel != PlayerPanel.NONE,
             )
+        }
+        if (panel == PlayerPanel.INFO && state.value.info != null) {
+            val current = target ?: return
+            val session = state.value.session
+            infoHdrJob = viewModelScope.launch {
+                val hasHdr = repository.videoHasHdr(current)
+                mutableState.update {
+                    if (it.session == session && it.panel == PlayerPanel.INFO)
+                        it.copy(info = it.info?.copy(videoHasHdr = hasHdr))
+                    else it
+                }
+            }
         }
     }
 

@@ -11,7 +11,7 @@ LionLibrary is an offline-first Android media manager and player. It organizes y
 
 ## Features
 
-* **Built-in Video Player:** Uses ExoPlayer with FFmpeg audio decoding for formats such as Dolby Digital Plus and DTS. libVLC handles unsupported formats and ExoPlayer decoder failures. The top controls show the device time beside Back and group Info with external playback and lock. Info shows the file name, playback engine and video, audio and subtitle details. Gestures cover seeking, 2x speed, volume and brightness. Headphone media buttons work while the player is open. Settings > Playback can start the player at maximum brightness.
+* **Built-in Video Player:** Uses ExoPlayer with FFmpeg audio decoding for formats such as Dolby Digital Plus and DTS. libVLC handles unsupported formats and ExoPlayer decoder failures. The top controls show the device time beside Back and group Info with external playback and lock. Info shows the file name, playback engine, whether the file has HDR, and whether HDR output is active. It also shows video, audio and subtitle details. Gestures cover seeking, 2x speed, volume and brightness. Headphone media buttons work while the player is open. Settings > Playback can start the player at maximum brightness.
 * **Skip Recaps, Intros and Credits:** Segments come from named chapters, on-device intro matching for TV and anime episodes, and optionally TheIntroDB and SkipDB (Settings > Playback > Online skip times). Detected segments can skip automatically after a four-second countdown, including approximate online timings. Tap the picture to cancel the countdown, or use the skip button to skip immediately. Episodes are marked watched when playback reaches detected credits.
 * **Subtitle Defaults:** Movies and TV use Roboto Bold with a black outline. Anime uses Arial-compatible Arimo Bold with a heavier outline and a soft shadow. Dialogue size follows the picture height. The Subs panel adjusts size, position and delay.
 * **Offline-First:** Once you scan your library, all metadata and images are cached locally. You don't need an internet connection to browse or play your media.
@@ -26,7 +26,7 @@ LionLibrary is an offline-first Android media manager and player. It organizes y
 
 1. Open the app and go to the Settings screen.
 2. Choose your Movies folder for films and your Shows folder for TV and anime series. Anime films appear in both Movies and Anime.
-3. Tap **Scan Library** just below **Library Folders** to identify your files and download metadata.
+3. Tap **Scan Library** just below **Library Folders** to identify your files and download metadata. If a scan fails, tap the info button in that section for network troubleshooting.
 
 A build with a built-in TMDB key can scan as soon as you select a library folder. To use your own v3 key, save it in the TMDB API key section near the bottom of Settings. Remove your custom key to switch back to the built-in key. Builds without a built-in key require your own key to scan.
 

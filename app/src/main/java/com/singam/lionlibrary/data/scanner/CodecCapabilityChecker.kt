@@ -90,13 +90,7 @@ object CodecCapabilityChecker {
     suspend fun supportsExoPlayback(context: Context, uri: Uri): Boolean {
         return withTimeoutOrNull(PROBE_TIMEOUT_MS) {
             try {
-                val mediaItem = MediaItem.Builder().setUri(uri).build()
-
-                // Parse tracks without renderers
-                val trackGroups =
-                    MetadataRetriever.Builder(context, mediaItem).build().use {
-                        it.retrieveTrackGroups().await()
-                    }
+                val trackGroups = readTrackGroups(context, uri)
 
                 val audioGroups = mutableListOf<TrackGroup>()
                 val videoGroups = mutableListOf<TrackGroup>()
@@ -163,6 +157,37 @@ object CodecCapabilityChecker {
             }
         } ?: false
     }
+
+    suspend fun videoHasHdr(context: Context, uri: Uri): Boolean? =
+        withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+            try {
+                val groups = readTrackGroups(context, uri)
+                var hasVideo = false
+                for (index in 0 until groups.length) {
+                    val group = groups.get(index)
+                    if (group.type != C.TRACK_TYPE_VIDEO) continue
+                    for (track in 0 until group.length) {
+                        hasVideo = true
+                        val format = group.getFormat(track)
+                        if (
+                            format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+                                ColorInfo.isTransferHdr(format.colorInfo)
+                        )
+                            return@withTimeoutOrNull true
+                    }
+                }
+                if (hasVideo) false else null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+    private suspend fun readTrackGroups(context: Context, uri: Uri) =
+        MetadataRetriever.Builder(context, MediaItem.Builder().setUri(uri).build()).build().use {
+            it.retrieveTrackGroups().await()
+        }
 
     private fun isOptionalAudioSupported(context: Context, format: Format, mime: String): Boolean =
         FfmpegLibrary.supportsFormat(mime) ||

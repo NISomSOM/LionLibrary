@@ -34,16 +34,13 @@
     <string name="max_player_brightness">Max brightness in player</string>
     <string name="player_gestures">Player gestures</string>
     <string name="double_tap_to_seek_backward">Double-tap to seek backward</string>
-    <string name="double_tap_to_seek_backward_description">Double-tap the left side of the video.</string>
     <string name="double_tap_to_seek_forward">Double-tap to seek forward</string>
-    <string name="double_tap_to_seek_forward_description">Double-tap the right side of the video.</string>
     <string name="double_tap_duration">Jump length</string>
     <string name="double_tap_duration_seconds">%1$d seconds</string>
     <string name="double_tap_backward_duration">Backward double-tap jump length</string>
     <string name="double_tap_forward_duration">Forward double-tap jump length</string>
     <string name="hold_for_double_speed">Hold for 2× speed</string>
     <string name="swipe_to_seek">Swipe to seek</string>
-    <string name="swipe_to_seek_description">Drag horizontally on the video to seek backward or forward.</string>
 
     <string name="subtitle_files">Online and saved subtitles</string>
     <string name="subtitle_files_title">Subtitle files</string>
@@ -51,7 +48,7 @@
     <string name="subtitle_online_tab">Search SubDL</string>
     <string name="subtitle_saved_tab">Saved in folder</string>
     <string name="subtitle_saved_empty">No subtitle files for this video. Choose an online result to download and use it.</string>
-    <string name="subtitle_provider_setup">A free SubDL API key is required to search. Your key is stored on this device.</string>
+    <string name="subtitle_provider_setup">A free SubDL API key is required to search.</string>
     <string name="subtitle_api_key">SubDL API key</string>
     <string name="subtitle_key_settings">Online subtitles</string>
     <string name="subtitle_key_saved">SubDL key saved on this device.</string>

@@ -16,8 +16,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -139,6 +141,7 @@ fun SettingsScreen(
     var selectedNotice by remember { mutableStateOf<LicenseNotice?>(null) }
     var revealKey by remember { mutableStateOf(false) }
     var showCredits by remember { mutableStateOf(false) }
+    var showScanNetworkHelp by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier
             .fillMaxSize()
@@ -166,7 +169,29 @@ fun SettingsScreen(
                 )
                 FolderSetting(stringResource(R.string.shows_folder), state.showsFolderUri, onShows)
             }
-            SettingsSection(stringResource(R.string.scan_library)) {
+            SettingsSection(
+                title = stringResource(R.string.scan_library),
+                headerAction = {
+                    IconButton(onClick = { showScanNetworkHelp = !showScanNetworkHelp }) {
+                        Icon(
+                            Icons.Outlined.Info,
+                            contentDescription =
+                                stringResource(
+                                    if (showScanNetworkHelp) R.string.hide_scan_network_help
+                                    else R.string.show_scan_network_help
+                                ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+            ) {
+                if (showScanNetworkHelp) {
+                    Text(
+                        stringResource(R.string.scan_network_help),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (state.isScanning) {
                     val progress = state.scanProgress
                     if (
@@ -270,7 +295,6 @@ fun SettingsScreen(
                             )
                         )
                     },
-                    description = stringResource(R.string.double_tap_to_seek_backward_description),
                 )
                 DoubleTapDurationSlider(
                     label = stringResource(R.string.double_tap_backward_duration),
@@ -297,7 +321,6 @@ fun SettingsScreen(
                             )
                         )
                     },
-                    description = stringResource(R.string.double_tap_to_seek_forward_description),
                 )
                 DoubleTapDurationSlider(
                     label = stringResource(R.string.double_tap_forward_duration),
@@ -332,7 +355,6 @@ fun SettingsScreen(
                     {
                         onAction(SettingsAction.OnPlayerGestureToggle(PlayerGesture.SWIPE_SEEK, it))
                     },
-                    description = stringResource(R.string.swipe_to_seek_description),
                 )
             }
             SettingsSection(stringResource(R.string.appearance)) {
@@ -524,6 +546,7 @@ fun SettingsScreen(
 private fun SettingsSection(
     title: String,
     modifier: Modifier = Modifier,
+    headerAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
@@ -533,11 +556,15 @@ private fun SettingsSection(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = .8.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = .8.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                headerAction?.invoke()
+            }
             content()
         }
     }

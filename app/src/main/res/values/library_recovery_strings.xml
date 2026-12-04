@@ -5,4 +5,7 @@
     <string name="hide_key">Hide key</string>
     <string name="recovering_artwork">Checking library artwork…</string>
     <string name="ui_next_up">Next up</string>
+    <string name="show_scan_network_help">Show scan network help</string>
+    <string name="hide_scan_network_help">Hide scan network help</string>
+    <string name="scan_network_help">Some ISPs may block TMDB, if your scan is failing then try using a VPN or a different network</string>
 </resources>

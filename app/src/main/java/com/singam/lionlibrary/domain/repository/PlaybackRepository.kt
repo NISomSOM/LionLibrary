@@ -11,6 +11,9 @@ interface PlaybackRepository {
 
     suspend fun supportsExoPlayback(target: PlaybackTarget): Boolean = false
 
+    /** Null when the file's video tracks could not be inspected. */
+    suspend fun videoHasHdr(target: PlaybackTarget): Boolean? = null
+
     suspend fun localIntro(target: PlaybackTarget): SkipSegment? = null
 
     suspend fun progress(target: PlaybackTarget): WatchProgress?

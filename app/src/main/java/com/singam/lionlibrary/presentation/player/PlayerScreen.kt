@@ -945,8 +945,13 @@ private fun PlayerPanelHost(state: PlayerState, onAction: (PlayerAction) -> Unit
                 )
             PlayerPanel.INFO ->
                 state.info?.let {
+                    val view = LocalView.current
+                    val hdrOutputActive by
+                        remember(view) { view.hdrOutputStates() }
+                            .collectAsStateWithLifecycle(initialValue = null)
                     PlayerInfoOverlay(
                         info = it,
+                        hdrStatus = PlayerHdrStatus.fromReports(it.videoHasHdr, hdrOutputActive),
                         onDismiss = dismiss,
                         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     )

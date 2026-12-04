@@ -47,10 +47,11 @@ to work offline.
 **Online and saved subtitles** in the player searches SubDL when you tap Search.
 SubDL receives your SubDL API key, the selected language, the movie or show title or TMDB
 ID, and any applicable release year, season and episode numbers. It receives the selected
-release ID when you download a subtitle. You can save or remove the key in Settings
-under **Online subtitles**. The player uses the same key, which is stored privately on
-this device and excluded from backups. On the first download to a read-only library folder, Android asks
-you to grant write access to that same folder. Downloads are saved beside the video.
+release ID when you download a subtitle. Search requires a free SubDL API key. You can
+save or remove the key in Settings under **Online subtitles**. The player uses the same
+key, which is stored privately on this device and excluded from backups. On the first
+download to a read-only library folder, Android asks you to grant write access to that
+same folder. Downloads are saved beside the video.
 You can switch to these files offline.
 
 Room stores titles, local URIs, metadata, watchlist and progress on this device.

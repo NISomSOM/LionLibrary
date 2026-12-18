@@ -272,10 +272,19 @@ class ReleaseUiTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val label = context.getString(R.string.ui_letterboxd)
         val score = context.getString(R.string.rating_value, letterboxdRating)
+        val ratingsRow =
+            compose.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+                    hasAnyDescendant(hasContentDescription(label))
+            )
+        ratingsRow.performScrollTo().assertIsDisplayed()
         val button = compose.onNodeWithContentDescription(label)
         button.performScrollTo().assertIsDisplayed()
         val scoreNode =
-            compose.onNode(hasText(score) and hasAnyAncestor(hasContentDescription(label)), true)
+            compose.onNode(
+                hasText(score) and hasAnyAncestor(hasContentDescription(label)),
+                useUnmergedTree = true,
+            )
         scoreNode.assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
         scoreNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }

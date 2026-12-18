@@ -340,7 +340,7 @@ class PolishUiTest {
 
     @Test
     fun navigationLabelsRemainCompleteAndSelectableAtLargeText() {
-        var selected: Int? = null
+        var selected by androidx.compose.runtime.mutableIntStateOf(0)
         compose.setContent {
             LionLibraryTheme {
                 CompositionLocalProvider(
@@ -348,14 +348,14 @@ class PolishUiTest {
                 ) {
                     Box(Modifier.width(360.dp)) {
                         com.singam.lionlibrary.presentation.navigation.BottomNavBarContent(
-                            0,
+                            selected,
                             { selected = it },
                         )
                     }
                 }
             }
         }
-        for (label in listOf("Home", "Library", "Settings")) {
+        for (label in listOf("Home", "Library", "Downloader", "Settings")) {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             compose.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
@@ -372,7 +372,9 @@ class PolishUiTest {
         }
         compose.onNodeWithText("Home").assertIsSelected()
         compose.onNodeWithText("Settings").performClick()
-        compose.runOnIdle { assertEquals(2, selected) }
+        compose.runOnIdle { assertEquals(3, selected) }
+        compose.onNodeWithText("Settings").assertIsSelected()
+        compose.onNodeWithText("Home").assertIsNotSelected()
         snapshot("navigation-large-text")
     }
 

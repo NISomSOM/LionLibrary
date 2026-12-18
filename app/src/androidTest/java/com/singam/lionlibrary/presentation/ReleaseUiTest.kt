@@ -16,8 +16,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.repository.TitleRatingSite
@@ -71,6 +73,7 @@ class ReleaseUiTest {
                             onAudioClick = { options += "audio" },
                             onSpeedClick = { options += "speed" },
                             onAspectClick = { options += "aspect" },
+                            onEpisodesClick = { options += "episodes" },
                             onNextClick = { options += "next" },
                             modifier =
                                 Modifier.align(Alignment.BottomCenter)
@@ -105,13 +108,16 @@ class ReleaseUiTest {
                     "+90s" to "90",
                     "Subtitles" to "subs",
                     "Audio Tracks" to "audio",
+                    "Playback speed, 1x" to "speed",
+                    "Aspect ratio, Fit" to "aspect",
+                    "Episodes" to "episodes",
                     "Next episode" to "next",
                 )
             for ((label, expected) in actions) {
                 val option =
                     if (label == "+90s") compose.onNodeWithText(label)
                     else compose.onNodeWithContentDescription(label)
-                option.assertIsDisplayed()
+                option.performScrollTo().assertIsDisplayed()
                 // Touch bounds include minimumInteractiveComponentSize; layout bounds stop at
                 // the 40dp button container.
                 val touchHeight = option.fetchSemanticsNode().touchBoundsInRoot.height
@@ -216,13 +222,12 @@ class ReleaseUiTest {
         snapshot("settings-simple")
     }
 
-    // Attack narrow Details with enlarged text and all metadata fields, then verify
-    // the secondary action's actual text layout and behavior, not just its existence.
     @OptIn(
         androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi::class
     )
     @Test
-    fun movieRatingsReflowWithoutBreakingLetterboxdIntoFragments() {
+    fun movieRatingsKeepTheLetterboxdScoreReadableAndLinkReachableAtLargeText() {
+        val letterboxdRating = 4.1f
         val item =
             MediaItem(
                 id = 4,
@@ -241,7 +246,7 @@ class ReleaseUiTest {
                 lastUpdated = 1,
                 duration = 75,
                 certification = "NR",
-                letterboxdRating = 4.1f,
+                letterboxdRating = letterboxdRating,
             )
         var opened: Pair<Long, TitleRatingSite>? = null
         compose.setContent {
@@ -264,25 +269,26 @@ class ReleaseUiTest {
                 }
             }
         }
-        val node = compose.onNodeWithText("Letterboxd", useUnmergedTree = true)
-        node.performScrollTo().assertIsDisplayed()
-        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        node.performSemanticsAction(
-            androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
-        ) {
-            it(layouts)
-        }
-        assertEquals(1, layouts.single().lineCount)
-        snapshot("details-large-text-ratings")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val label = context.getString(R.string.ui_letterboxd)
+        val score = context.getString(R.string.rating_value, letterboxdRating)
+        val button = compose.onNodeWithContentDescription(label)
+        button.performScrollTo().assertIsDisplayed()
+        val scoreNode =
+            compose.onNode(hasText(score) and hasAnyAncestor(hasContentDescription(label)), true)
+        scoreNode.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        scoreNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
-        val lastGlyph = layout.getBoundingBox("Letterboxd".lastIndex)
+        assertEquals(1, layout.lineCount)
+        val lastGlyph = layout.getBoundingBox(score.lastIndex)
         val geometry =
             "size=${layout.size}, visibleEnd=${layout.getLineEnd(0, true)}, lastGlyph=$lastGlyph"
-        assertEquals(geometry, "Letterboxd".length, layout.getLineEnd(0, true))
+        assertEquals(geometry, score.length, layout.getLineEnd(0, true))
         // Float glyph advances can exceed their rounded Int layout width by a fraction
         // of a pixel. Check real clipping, with at most one raster pixel of tolerance.
         assertTrue(geometry, lastGlyph.right <= layout.size.width + 1f)
-        compose.onNodeWithText("Letterboxd").performClick()
+        button.performClick()
         compose.runOnIdle {
             assertEquals(item.id to TitleRatingSite.LETTERBOXD, opened)
         }

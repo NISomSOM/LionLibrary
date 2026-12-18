@@ -25,3 +25,9 @@ data class LibraryQuery(
     val sort: LibrarySort = LibrarySort.TITLE_ASC,
     val watchlistOnly: Boolean = false,
 )
+
+/** SAF tree grants can differ for one document. Keep the authority and full encoded document ID. */
+internal fun documentKey(path: String): String =
+    if (path.startsWith("content://") && "/tree/" in path && "/document/" in path)
+        path.substringBefore("/tree/") + "/document/" + path.substringAfter("/document/")
+    else path

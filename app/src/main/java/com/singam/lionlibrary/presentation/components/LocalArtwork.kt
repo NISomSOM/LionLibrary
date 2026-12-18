@@ -1,6 +1,5 @@
 package com.singam.lionlibrary.presentation.components
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,15 +13,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.size.Size
+import com.singam.lionlibrary.domain.repository.ArtworkRepository
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import java.io.File
 
 // Dynamic: a publication recomposes only artwork readers, not the whole tree.
 val LocalArtworkRevision = compositionLocalOf { 0L }
+
+internal val LocalArtworkStore = staticCompositionLocalOf<ArtworkRepository?> { null }
+
+@Composable
+internal fun artworkKey(path: String): String {
+    val store = LocalArtworkStore.current
+    return remember(path, store, LocalArtworkRevision.current) {
+        if (store != null) "$path:${store.versionOf(path)}"
+        else {
+            // Standalone artwork outside the app's private store has no publication index.
+            val file = File(path)
+            "$path:${file.lastModified()}:${file.length()}"
+        }
+    }
+}
 
 /** Tries local alternatives after decoding errors; never requires a live image URL. */
 @Composable
@@ -32,72 +45,54 @@ fun LocalArtwork(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     alignment: Alignment = Alignment.Center,
-    onLoaded: () -> Unit = {},
+    showFallbackWhileLoading: Boolean = false,
     fallback: @Composable () -> Unit = {},
 ) {
-    val revision = LocalArtworkRevision.current
-    val candidates = paths.filterNotNull().distinct()
-    // A publication elsewhere must not reset a successful painter whose request is unchanged.
-    val signatures =
-        remember(candidates, revision) {
-            candidates.map(::artworkSignature)
-        }
-    var index by remember(signatures) { mutableIntStateOf(0) }
+    val candidates = remember(paths) { paths.filterNotNull().distinct() }
+    if (candidates.isEmpty()) {
+        Box(modifier, contentAlignment = alignment) { fallback() }
+        return
+    }
+    // Only a replacement of one of our candidates should reset the error chain.
+    val keys = candidates.map { artworkKey(it) }
+    var index by remember(keys) { mutableIntStateOf(0) }
     val path = candidates.getOrNull(index)
+    if (path == null) {
+        Box(modifier, contentAlignment = alignment) { fallback() }
+        return
+    }
     val context = LocalContext.current
+    val key = keys[index]
     val request =
-        remember(path, signatures, context) {
-            path?.let { artworkRequest(context, it, signatures[index]) }
+        remember(context, key) {
+            ImageRequest.Builder(context).data(File(path)).memoryCacheKey(key).build()
         }
+    // A regular poster needs only a painter. Avoid composing and then removing a fallback
+    // icon on every cache hit. Logos still show text while loading and may be transparent.
+    if (!showFallbackWhileLoading) {
+        AsyncImage(
+            model = request,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            alignment = alignment,
+            modifier = modifier,
+            onError = { index++ },
+        )
+        return
+    }
     var loaded by remember(request) { mutableStateOf(false) }
     Box(modifier, contentAlignment = alignment) {
-        // Keep both slots stable when the fallback disappears, including transparent logos.
-        Box(Modifier.fillMaxSize(), contentAlignment = alignment) {
-            if (!loaded) fallback()
-        }
-        if (request != null) {
-            AsyncImage(
-                model = request,
-                contentDescription = contentDescription,
-                contentScale = contentScale,
-                alignment = alignment,
-                modifier = Modifier.fillMaxSize(),
-                onSuccess = {
-                    loaded = true
-                    onLoaded()
-                },
-                onError = { index++ },
-            )
-        }
+        if (!loaded) fallback()
+        AsyncImage(
+            model = request,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            alignment = alignment,
+            modifier = Modifier.fillMaxSize(),
+            onSuccess = { loaded = true },
+            onError = { index++ },
+        )
     }
-}
-
-private fun artworkSignature(path: String): String {
-    val file = File(path)
-    return "$path:${file.lastModified()}:${file.length()}"
-}
-
-private fun artworkRequest(context: Context, path: String, signature: String): ImageRequest =
-    ImageRequest.Builder(context)
-        .data(File(path))
-        .memoryCacheKey(signature)
-        .diskCacheKey(signature)
-        .build()
-
-/**
- * Starts decoding a local image into the shared memory cache under the same key [LocalArtwork]
- * uses, so a screen that is about to show it finds it ready. Safe to call repeatedly: a cached
- * image returns at once. Never uses a URL.
- */
-fun prewarmArtwork(context: Context, path: String) {
-    val request =
-        ImageRequest.Builder(context)
-            .data(File(path))
-            .memoryCacheKey(artworkSignature(path))
-            .diskCacheKey(artworkSignature(path))
-            .size(Size.ORIGINAL)
-            .build()
-    SingletonImageLoader.get(context).enqueue(request)
 }
 
 @Composable
@@ -107,7 +102,13 @@ fun ArtworkTitle(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    LocalArtwork(listOf(logoPath), title, modifier, ContentScale.Fit) {
+    LocalArtwork(
+        listOf(logoPath),
+        title,
+        modifier,
+        ContentScale.Fit,
+        showFallbackWhileLoading = true,
+    ) {
         Text(
             title,
             style =

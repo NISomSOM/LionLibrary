@@ -13,7 +13,11 @@ val databaseModule = module {
                 MediaDatabase::class.java,
                 MediaDatabase.DATABASE_NAME,
             )
-            .addMigrations(*DatabaseMigrations.all)
+            .addMigrations(
+                *DatabaseMigrations.withLegacyCredits(
+                    androidContext().cacheDir.resolve("title_credits")
+                )
+            )
             .build()
     }
 

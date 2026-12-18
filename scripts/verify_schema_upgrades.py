@@ -99,6 +99,10 @@ def main():
         upgrade(db, version)
         assert signature(db) == expected, f'Schema {version} differs from exported schema {LATEST} after upgrade'
         assert db.execute('SELECT id,title,addedAt,isWatchlisted FROM media').fetchone() == (42, '千と千尋 😀', 123, 0)
+        assert db.execute('SELECT titleCreditsJson,titleCreditsUpdatedAt FROM media').fetchone() == (None, None)
+        old_media = next(entity for entity in schema['entities'] if entity['tableName'] == 'media')
+        if 'letterboxdRating' in {field['columnName'] for field in old_media['fields']}:
+            assert db.execute('SELECT letterboxdRating FROM media').fetchone() == (4.5,)
         assert db.execute('SELECT id,showId FROM episodes').fetchone() == (61, 42)
         assert db.execute('SELECT mediaId,episodeId,lastPositionMs FROM watch_progress').fetchone() == (42, 61, 500)
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []

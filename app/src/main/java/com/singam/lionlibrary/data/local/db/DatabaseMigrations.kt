@@ -1,7 +1,11 @@
 package com.singam.lionlibrary.data.local.db
 
+import android.util.AtomicFile
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.singam.lionlibrary.data.mapper.decodeTitleCredits
+import java.io.File
+import java.io.IOException
 
 /** Rebuilds only schema structure; stable primary keys and customer data are copied intact. */
 object DatabaseMigrations {
@@ -14,7 +18,58 @@ object DatabaseMigrations {
             }
             .plus(AddOriginalLanguage)
             .plus(AddEpisodeOrderIndex)
+            .plus(AddTitleCredits)
             .toTypedArray()
+
+    internal fun withLegacyCredits(directory: File): Array<Migration> =
+        all.map { step ->
+                if (step !== AddTitleCredits) step
+                else
+                    object : Migration(step.startVersion, step.endVersion) {
+                        override fun migrate(db: SupportSQLiteDatabase) {
+                            step.migrate(db)
+                            importTitleCredits(db, directory)
+                        }
+                    }
+            }
+            .toTypedArray()
+
+    private object AddTitleCredits : Migration(15, 16) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE media ADD COLUMN titleCreditsJson TEXT")
+            db.execSQL("ALTER TABLE media ADD COLUMN titleCreditsUpdatedAt INTEGER")
+        }
+    }
+
+    private val legacyCreditName = Regex("""(movie|series)_([0-9]+)\.json""")
+
+    private fun importTitleCredits(db: SupportSQLiteDatabase, directory: File) {
+        val files = directory.listFiles().orEmpty().map { it.name.removeSuffix(".bak") }.distinct()
+        for (name in files) {
+            val match = legacyCreditName.matchEntire(name) ?: continue
+            val id = match.groupValues[2].toIntOrNull()?.takeIf { it > 0 } ?: continue
+            val file = File(directory, name)
+            val json =
+                try {
+                    AtomicFile(file).readFully().decodeToString()
+                } catch (_: IOException) {
+                    continue
+                }
+            if (decodeTitleCredits(json) == null) continue
+            db.execSQL(
+                """
+                UPDATE media SET titleCreditsJson = ?, titleCreditsUpdatedAt = ?
+                WHERE tmdbId = ? AND (mediaType = 'MOVIE') = ? AND isUnidentified = 0
+                """,
+                arrayOf<Any>(
+                    json,
+                    file.lastModified(),
+                    id,
+                    if (match.groupValues[1] == "movie") 1 else 0,
+                ),
+            )
+        }
+    }
 
     /** Additive only: the new nullable column is filled later by the artwork/metadata refresh. */
     private object AddOriginalLanguage : Migration(13, 14) {

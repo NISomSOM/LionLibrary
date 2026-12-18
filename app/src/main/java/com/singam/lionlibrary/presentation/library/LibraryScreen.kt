@@ -1,19 +1,23 @@
 package com.singam.lionlibrary.presentation.library
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.material3.*
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -70,6 +74,7 @@ fun LibraryRoot(
     LibraryScreen(state, viewModel::onAction, onMediaClick, onSettingsClick)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
     state: LibraryState,
@@ -100,12 +105,40 @@ fun LibraryScreen(
             onDelete = { onAction(LibraryAction.RequestDelete(media.id)) },
         )
     }
+    var openSeries by rememberSaveable { mutableStateOf<Long?>(null) }
+    openSeries?.let { id ->
+        val episodes = state.localEpisodes[id]
+        val card = state.items.find { it.id == id }
+        if (episodes != null && card != null) {
+            LibraryEpisodesSheet(
+                card,
+                episodes,
+                onOpen = {
+                    // Back from Details should restore the grid without reopening the picker.
+                    openSeries = null
+                    onMediaClick(it.id, it.mediaType)
+                },
+                onOptions = {
+                    openSeries = null
+                    onAction(LibraryAction.MediaOptions(it))
+                },
+                onDismiss = { openSeries = null },
+            )
+        } else if (!state.isLoading) {
+            LaunchedEffect(id) { openSeries = null }
+        }
+    }
     val tapOrigin = LocalPosterTapOrigin.current
     val showSkeleton = state.isLoading && state.items.isEmpty()
     val skeletonDescription = stringResource(R.string.loading_content)
     // One grid scrolls the whole page: heading, search and filters move up with the posters.
     ShimmerHost(active = showSkeleton) {
         LazyVerticalGrid(
+            state =
+                rememberLazyGridState(
+                    cacheWindow =
+                        remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) }
+                ),
             // The grid's own bounds are where its cards can show: a poster flying to or from a
             // card half under the status bar is cut off there too.
             modifier =
@@ -160,17 +193,34 @@ fun LibraryScreen(
                     }
                 else ->
                     items(state.items, key = { it.id }, contentType = { "poster" }) { item ->
-                        MediaCard(
-                            item,
-                            { onMediaClick(item.id, item.mediaType) },
+                        val episodes = state.localEpisodes[item.id]
+                        val cardModifier =
                             Modifier.fillMaxWidth()
-                                .animateItem(fadeInSpec = null, fadeOutSpec = null),
-                            onToggleWatchlist = {
-                                onAction(LibraryAction.ToggleItemWatchlist(item.id))
-                            },
-                            onLongClick = { onAction(LibraryAction.MediaOptions(item)) },
-                            sharedShelf = LIBRARY_SHELF,
-                        )
+                                .animateItem(fadeInSpec = null, fadeOutSpec = null)
+                        if (episodes != null) {
+                            MediaCard(
+                                item,
+                                { openSeries = item.id },
+                                cardModifier,
+                                localFileLabel =
+                                    pluralStringResource(
+                                        R.plurals.library_local_files,
+                                        episodes.size,
+                                        episodes.size,
+                                    ),
+                            )
+                        } else {
+                            MediaCard(
+                                item,
+                                { onMediaClick(item.id, item.mediaType) },
+                                cardModifier,
+                                onToggleWatchlist = {
+                                    onAction(LibraryAction.ToggleItemWatchlist(item.id))
+                                },
+                                onLongClick = { onAction(LibraryAction.MediaOptions(item)) },
+                                sharedShelf = LIBRARY_SHELF,
+                            )
+                        }
                     }
             }
         }

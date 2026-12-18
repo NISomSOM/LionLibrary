@@ -13,16 +13,13 @@ import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.Season
 import com.singam.lionlibrary.domain.model.TitleCredits
-import com.singam.lionlibrary.domain.model.TitleCreditsKey
 import com.singam.lionlibrary.domain.model.WatchProgress
 import com.singam.lionlibrary.domain.model.WatchProgressPolicy
 import com.singam.lionlibrary.domain.model.isSingleFile
-import com.singam.lionlibrary.domain.model.titleCreditsKey
 import com.singam.lionlibrary.domain.repository.DeletionTarget
-import com.singam.lionlibrary.domain.repository.LetterboxdRepository
 import com.singam.lionlibrary.domain.repository.MediaDeletionRepository
 import com.singam.lionlibrary.domain.repository.MediaRepository
-import com.singam.lionlibrary.domain.repository.TitleCreditsRepository
+import com.singam.lionlibrary.domain.repository.TitleMetadataRefresh
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.domain.usecase.relatedMedia
@@ -64,12 +61,14 @@ data class DetailsState(
     val episodeProgressMap: Map<Long, Float> = emptyMap(),
     /** Other library titles sharing a genre with this one, closest first. */
     val relatedMedia: List<MediaItem> = emptyList(),
-    val credits: TitleCredits? = null,
     val selectedEpisodeForOptions: Episode? = null,
     val deletion: DeletionUiState = DeletionUiState(),
     val isLoading: Boolean = true,
     val error: UiText? = null,
-)
+) {
+    val credits: TitleCredits?
+        get() = media?.titleCredits
+}
 
 sealed interface DetailsAction {
     data class RequestDeleteEpisode(val episodeId: Long) : DetailsAction
@@ -117,10 +116,9 @@ class DetailsViewModel(
     private val mediaRepository: MediaRepository,
     private val watchProgressRepository: WatchProgressRepository,
     private val launchPlayerUseCase: LaunchPlayerUseCase,
-    private val letterboxdRepository: LetterboxdRepository,
     private val externalPlaybackRouter: ExternalPlaybackRouter,
     deletionRepository: MediaDeletionRepository,
-    private val creditsRepository: TitleCreditsRepository,
+    private val titleMetadata: TitleMetadataRefresh,
 ) : ViewModel() {
 
     private val mediaId: Long = savedStateHandle.get<Long>("mediaId") ?: 0L
@@ -153,17 +151,7 @@ class DetailsViewModel(
         viewModelScope.launch {
             deletion.state.collect { value -> local.update { it.copy(deletion = value) } }
         }
-        refreshLetterboxdOnce()
-    }
-
-    private fun refreshLetterboxdOnce() {
-        if (mediaId == 0L) return
-        viewModelScope.launch {
-            val media = mediaRepository.getById(mediaId) ?: return@launch
-            // The refreshed rating is written to Room and arrives through the observed media row.
-            if (media.mediaType == MediaType.MOVIE && media.tmdbId != null)
-                letterboxdRepository.refreshRating(mediaId)
-        }
+        if (mediaId > 0) titleMetadata.prioritize(listOf(mediaId))
     }
 
     private fun contentFlow(): Flow<DetailsContent> {
@@ -197,24 +185,8 @@ class DetailsViewModel(
                     item?.let { relatedMedia(it, all) }.orEmpty()
                 }
                 .distinctUntilChanged()
-        val credits =
-            media
-                .map { it?.titleCreditsKey() }
-                .distinctUntilChanged()
-                .flatMapLatest { key ->
-                    if (key == null) flowOf(null)
-                    else
-                        creditsRepository
-                            .observeCredits(key.tmdbId, key.isMovie)
-                            .map<TitleCredits?, Pair<TitleCreditsKey, TitleCredits?>?> { key to it }
-                            .catch { emit(null) }
-                }
-        return combine(media, body, related, credits) { item, content, relatedItems, titleCredits ->
-                content.copy(
-                    media = item,
-                    relatedMedia = relatedItems,
-                    credits = titleCredits?.takeIf { it.first == item?.titleCreditsKey() }?.second,
-                )
+        return combine(media, body, related) { item, content, relatedItems ->
+                content.copy(media = item, relatedMedia = relatedItems)
             }
             .catch { emit(DetailsContent(error = UiText.Resource(R.string.error_unknown))) }
     }
@@ -412,7 +384,6 @@ private data class DetailsContent(
     val watchedEpisodeIds: Set<Long> = emptySet(),
     val episodeProgressMap: Map<Long, Float> = emptyMap(),
     val relatedMedia: List<MediaItem> = emptyList(),
-    val credits: TitleCredits? = null,
     val error: UiText? = null,
 ) {
     fun withProgress(progressList: List<WatchProgress>): DetailsContent {
@@ -457,7 +428,6 @@ private data class DetailsContent(
             watchedEpisodeIds = watchedEpisodeIds,
             episodeProgressMap = episodeProgressMap,
             relatedMedia = relatedMedia,
-            credits = credits,
             isLoading = false,
             error = error,
         )

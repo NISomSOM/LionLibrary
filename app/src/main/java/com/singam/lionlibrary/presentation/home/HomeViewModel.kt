@@ -9,12 +9,10 @@ import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
-import com.singam.lionlibrary.domain.model.TitleCreditsKey
-import com.singam.lionlibrary.domain.model.titleCreditsKey
 import com.singam.lionlibrary.domain.repository.DeletionTarget
 import com.singam.lionlibrary.domain.repository.MediaDeletionRepository
 import com.singam.lionlibrary.domain.repository.MediaRepository
-import com.singam.lionlibrary.domain.repository.TitleCreditsRepository
+import com.singam.lionlibrary.domain.repository.TitleMetadataRefresh
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.domain.usecase.GetHomeContentUseCase
 import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
@@ -25,7 +23,6 @@ import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.player.ExternalPlaybackRouter
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +30,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -45,7 +41,6 @@ import kotlinx.coroutines.launch
 @Stable
 data class HomeState(
     val carouselItems: List<MediaItem> = emptyList(),
-    val featuredCredits: Map<TitleCreditsKey, List<String>> = emptyMap(),
     val jumpBackInItems: List<JumpBackInItem> = emptyList(),
     val movies: List<MediaItem> = emptyList(),
     val tvShows: List<MediaItem> = emptyList(),
@@ -102,13 +97,11 @@ class HomeViewModel(
     private val mediaRepository: MediaRepository,
     private val markMediaWatched: MarkMediaWatchedUseCase,
     deletionRepository: MediaDeletionRepository,
-    private val creditsRepository: TitleCreditsRepository,
+    private val titleMetadata: TitleMetadataRefresh,
 ) : ViewModel() {
 
     // Screen-local selections; library content is merged in only while the screen collects.
     private val local = MutableStateFlow(HomeState())
-    private var featuredKey: TitleCreditsKey? = null
-    private var featuredCreditsJob: Job? = null
 
     private val _events = Channel<HomeEvent>()
     val events = _events.receiveAsFlow()
@@ -152,7 +145,11 @@ class HomeViewModel(
                     )
                 )
             }
-            .onEach { lastLibrary = it }
+            .onEach { next ->
+                val ids = next.carouselItems.map { it.id }
+                if (ids != lastLibrary.carouselItems.map { it.id }) titleMetadata.prioritize(ids)
+                lastLibrary = next
+            }
             .onStart { emit(lastLibrary) }
 
     /**
@@ -166,28 +163,6 @@ class HomeViewModel(
     init {
         viewModelScope.launch {
             deletion.state.collect { value -> local.update { it.copy(deletion = value) } }
-        }
-    }
-
-    fun selectFeaturedTitle(item: MediaItem) {
-        val key = item.titleCreditsKey()
-        if (key == featuredKey) return
-        featuredKey = key
-        featuredCreditsJob?.cancel()
-        featuredCreditsJob = key?.let {
-            viewModelScope.launch {
-                creditsRepository
-                    .observeCredits(key.tmdbId, key.isMovie)
-                    .filterNotNull()
-                    .catch { /* An unavailable credit does not affect Home. */ }
-                    .collect { credits ->
-                        local.update {
-                            it.copy(
-                                featuredCredits = it.featuredCredits + (key to credits.leadNames)
-                            )
-                        }
-                    }
-            }
         }
     }
 

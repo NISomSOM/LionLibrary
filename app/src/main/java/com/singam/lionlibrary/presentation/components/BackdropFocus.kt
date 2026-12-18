@@ -16,7 +16,6 @@ import androidx.compose.ui.BiasAlignment
 import com.singam.lionlibrary.ui.theme.LionMotion
 import com.singam.lionlibrary.ui.theme.rememberSystemMotionEnabled
 import com.singam.lionlibrary.util.ImageFocus
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,12 +34,11 @@ private const val FOCUS_SAMPLE_PX = 64
 @Composable
 fun rememberBackdropAlignment(path: String?): Alignment {
     val motion = rememberSystemMotionEnabled()
-    val key = remember(path) { path?.let { signature(it) } }
+    val key = path?.let { artworkKey(it) }
     var focus by remember(key) { mutableFloatStateOf(key?.let { focusCache.get(it) } ?: .5f) }
     LaunchedEffect(key) {
         if (key == null || focusCache.get(key) != null) return@LaunchedEffect
-        val computed =
-            withContext(Dispatchers.Default) { estimate(path!!) } ?: return@LaunchedEffect
+        val computed = withContext(Dispatchers.Default) { estimate(path) } ?: return@LaunchedEffect
         focusCache.put(key, computed)
         focus = computed
     }
@@ -51,11 +49,6 @@ fun rememberBackdropAlignment(path: String?): Alignment {
             label = "backdropFocus",
         )
     return BiasAlignment(bias, 0f)
-}
-
-private fun signature(path: String): String {
-    val file = File(path)
-    return "$path:${file.lastModified()}:${file.length()}"
 }
 
 private fun estimate(path: String): Float? =

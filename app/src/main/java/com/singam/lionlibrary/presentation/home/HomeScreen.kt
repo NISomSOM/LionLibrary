@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -96,7 +97,6 @@ import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.MediaFilter
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
-import com.singam.lionlibrary.domain.model.titleCreditsKey
 import com.singam.lionlibrary.domain.repository.TitleRatingSite
 import com.singam.lionlibrary.presentation.components.ArtworkTitle
 import com.singam.lionlibrary.presentation.components.DeletionDialog
@@ -177,7 +177,6 @@ fun HomeRoot(
         },
         onLibraryClick = onNavigateToLibrary,
         onGenreClick = onNavigateToGenre,
-        onFeaturedTitle = viewModel::selectFeaturedTitle,
         onRatingClick = onRatingClick,
     )
 }
@@ -193,7 +192,6 @@ fun HomeScreen(
     onMediaClick: (Long, MediaType) -> Unit = { _, _ -> },
     onLibraryClick: (MediaFilter) -> Unit = {},
     onGenreClick: (String) -> Unit = {},
-    onFeaturedTitle: (MediaItem) -> Unit = {},
     onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
     val selectedJumpBackInItem = state.selectedJumpBackInItem
@@ -255,7 +253,12 @@ fun HomeScreen(
         return
     }
 
-    val listState = rememberLazyListState()
+    // Precompose nearby shelves in spare frame time and keep the last screen for reversals.
+    val listState =
+        rememberLazyListState(
+            cacheWindow =
+                remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) }
+        )
     // Same rubber band as the Details hero: a pull at the top stretches the carousel.
     val heroPull = remember { mutableFloatStateOf(0f) }
     val pullConnection =
@@ -284,7 +287,6 @@ fun HomeScreen(
                     pullPx = { heroPull.floatValue },
                     onInfoClick = { id, type -> onMediaClick(id, type) },
                     onItemLongClick = { onAction(HomeAction.MediaOptions(it)) },
-                    onFeaturedTitle = onFeaturedTitle,
                     onGenreClick = onGenreClick,
                     onRatingClick = onRatingClick,
                 )
@@ -467,7 +469,6 @@ internal fun HeroBannerCarousel(
     // Extra height in pixels while the page is pulled down past its top.
     pullPx: () -> Float = { 0f },
     onItemLongClick: (MediaItem) -> Unit = {},
-    onFeaturedTitle: (MediaItem) -> Unit = {},
     onGenreClick: ((String) -> Unit)? = null,
     onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
@@ -498,9 +499,6 @@ internal fun HeroBannerCarousel(
     val lifecycle = LocalLifecycleOwner.current
     val lifecycleState by lifecycle.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val current = mediaItems[pagerState.settledPage.coerceIn(mediaItems.indices)]
-    LaunchedEffect(current.titleCreditsKey(), lifecycleState) {
-        if (lifecycleState.isAtLeast(Lifecycle.State.STARTED)) onFeaturedTitle(current)
-    }
     // Read once per lifecycle change rather than every recomposition; returning from system
     // settings resumes the screen, so a changed animation scale is still picked up.
     val motionEnabled =

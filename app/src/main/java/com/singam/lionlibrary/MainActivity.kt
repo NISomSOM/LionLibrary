@@ -44,15 +44,19 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.singam.lionlibrary.domain.repository.ArtworkRepository
 import com.singam.lionlibrary.domain.repository.SettingsRepository
+import com.singam.lionlibrary.domain.repository.TitleMetadataRefresh
 import com.singam.lionlibrary.domain.usecase.ScanCoordinator
+import com.singam.lionlibrary.presentation.components.LocalArtworkStore
 import com.singam.lionlibrary.presentation.navigation.*
 import com.singam.lionlibrary.presentation.navigation.BottomNavBar
 import com.singam.lionlibrary.presentation.navigation.LionLibraryNavHost
@@ -127,6 +131,7 @@ class MainActivity : ComponentActivity() {
 
     private val artworkRepository: ArtworkRepository by inject()
     private val scanCoordinator: ScanCoordinator by inject()
+    private val titleMetadata: TitleMetadataRefresh by inject()
     private val settingsRepository: SettingsRepository by inject()
 
     private val posterTransitions by lazy {
@@ -162,6 +167,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Once per process; no-op without a TMDB key, folders or internet.
         scanCoordinator.autoScanOnLaunch()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { titleMetadata.runWhileActive() }
+        }
         setContent {
             val revision by artworkRevision.collectAsStateWithLifecycle()
             val posterAnimation by posterTransitions.collectAsStateWithLifecycle()
@@ -251,8 +259,9 @@ class MainActivity : ComponentActivity() {
                     // Phones and tablets alike use the floating bottom bar.
                     val floating = showNavElements && !keyboardVisible
                     CompositionLocalProvider(
+                        LocalArtworkStore provides artworkRepository,
                         LocalFloatingNavigationInset provides
-                            if (floating) with(density) { floatingBarHeightPx.toDp() } else 0.dp
+                            if (floating) with(density) { floatingBarHeightPx.toDp() } else 0.dp,
                     ) {
                         // One shared transition layout around the pages and the floating bar
                         // (as in Jetsnack): a poster card and its Details page share their bounds
@@ -310,9 +319,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                             modifier =
                                                 Modifier.onSizeChanged {
-                                                    // Keep the full-size inset as the bar narrows
-                                                    // so scrolling lists do not shift.
-                                                    if (!navCompact) floatingBarHeightPx = it.height
+                                                    floatingBarHeightPx = it.height
                                                 },
                                             compact = navCompact,
                                         )

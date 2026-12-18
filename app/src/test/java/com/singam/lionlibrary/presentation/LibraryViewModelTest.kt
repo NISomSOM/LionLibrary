@@ -163,6 +163,44 @@ class LibraryViewModelTest {
             vm.viewModelScope.cancel()
         }
 
+    @Test
+    fun `watchlist filter only offers matching episodes inside the series`() =
+        runTest(dispatcher) {
+            val files =
+                listOf(1L, 2L).map {
+                    media(
+                        it,
+                        title = "Cowboy Bebop S0E$it",
+                        tmdbId = null,
+                        isUnidentified = true,
+                        isWatchlisted = it == 2L,
+                    )
+                }
+            val repo =
+                FakeMediaRepository().apply {
+                    browseAnswer = { query ->
+                        files.filter { !query.watchlistOnly || it.isWatchlisted }
+                    }
+                }
+            val vm =
+                LibraryViewModel(
+                    repo,
+                    SavedStateHandle(),
+                    MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
+                    FakeDeletionRepository(),
+                )
+            backgroundScope.launch { vm.state.collect {} }
+            advanceTimeBy(201)
+            assertThat(vm.state.value.items.single().title).isEqualTo("Cowboy Bebop")
+            assertThat(vm.state.value.localEpisodes.values.single()).hasSize(2)
+            vm.onAction(LibraryAction.ToggleWatchlist)
+            advanceTimeBy(201)
+            val filtered = vm.state.value
+            assertThat(filtered.localEpisodes.getValue(filtered.items.single().id).single().id)
+                .isEqualTo(2L)
+            vm.viewModelScope.cancel()
+        }
+
     private fun viewModel(handle: SavedStateHandle = SavedStateHandle()): LibraryViewModel {
         val repo = FakeMediaRepository()
         return LibraryViewModel(

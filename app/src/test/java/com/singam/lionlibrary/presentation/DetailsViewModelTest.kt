@@ -10,7 +10,6 @@ import com.singam.lionlibrary.domain.model.CastMember
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.Season
 import com.singam.lionlibrary.domain.model.TitleCredits
-import com.singam.lionlibrary.domain.repository.TitleCreditsRepository
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.details.DetailsAction
 import com.singam.lionlibrary.presentation.details.DetailsEvent
@@ -20,7 +19,6 @@ import com.singam.lionlibrary.testing.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
@@ -40,16 +38,8 @@ class DetailsViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val media = FakeMediaRepository()
     private val history = FakeWatchProgressRepository()
-    private val letterboxd = FakeLetterboxdRepository()
     private val settings = FakeSettingsRepository()
-    private val creditsRequests = mutableListOf<Pair<Int, Boolean>>()
-    private val creditResults = MutableStateFlow<TitleCredits?>(null)
-    private val credits =
-        object : TitleCreditsRepository {
-            override fun observeCredits(tmdbId: Int, isMovie: Boolean) = creditResults.also {
-                creditsRequests += tmdbId to isMovie
-            }
-        }
+    private val metadata = FakeTitleMetadataRefresh()
 
     @BeforeEach fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -66,10 +56,9 @@ class DetailsViewModelTest {
             media,
             history,
             UnusedLaunchPlayer(),
-            letterboxd,
             ExternalPlaybackRouter(settings, media, history, UnusedLaunchPlayer()),
             FakeDeletionRepository(),
-            credits,
+            metadata,
         )
 
     private fun show(id: Long = 3) {
@@ -88,7 +77,7 @@ class DetailsViewModelTest {
     }
 
     @Test
-    fun `credits arrive independently and library row updates do not reload them`() =
+    fun `new metadata updates arrive through the same observed title row`() =
         runTest(dispatcher) {
             val movie = media(7, tmdbId = 45)
             media.put(movie)
@@ -97,25 +86,25 @@ class DetailsViewModelTest {
             assertThat(vm.state.value.media?.id).isEqualTo(7L)
             assertThat(vm.state.value.credits).isNull()
             val expected = TitleCredits(listOf("Director"), listOf(CastMember("Actor", "Role")))
-            creditResults.value = expected
+            media.put(movie.copy(titleCredits = expected, letterboxdRating = 4f))
             assertThat(vm.state.value.credits).isEqualTo(expected)
-            media.put(movie.copy(isWatchlisted = true))
+            media.put(movie.copy(isWatchlisted = true, titleCredits = expected))
             assertThat(vm.state.value.credits).isEqualTo(expected)
-            assertThat(creditsRequests).containsExactly(45 to true)
+            assertThat(metadata.requested).containsExactly(listOf(7L))
             vm.viewModelScope.cancel()
         }
 
     @Test
-    fun `the first loaded frame includes cached credits`() =
+    fun `the first loaded frame includes saved credits and Letterboxd rating`() =
         runTest(dispatcher) {
             val expected = TitleCredits(listOf("Director"), emptyList())
-            media.put(media(7))
-            creditResults.value = expected
+            media.put(media(7).copy(titleCredits = expected, letterboxdRating = 4f))
             val vm = viewModel(7)
             vm.state.test {
                 var frame = awaitItem()
                 while (frame.isLoading) frame = awaitItem()
                 assertThat(frame.credits).isEqualTo(expected)
+                assertThat(frame.media?.letterboxdRating).isEqualTo(4f)
             }
             vm.viewModelScope.cancel()
         }
@@ -210,7 +199,7 @@ class DetailsViewModelTest {
 
             assertThat(vm.state.value.isLoading).isFalse()
             assertThat(vm.state.value.error).isEqualTo(UiText.Resource(R.string.file_access_error))
-            assertThat(letterboxd.refreshed).isEmpty()
+            assertThat(metadata.requested).isEmpty()
             vm.viewModelScope.cancel()
         }
 
@@ -241,7 +230,7 @@ class DetailsViewModelTest {
         }
 
     @Test
-    fun `letterboxd is refreshed once for an identified movie and never for shows`() =
+    fun `Details prioritizes each opened title once across screen re-observation`() =
         runTest(dispatcher) {
             media.put(media(7))
             show()
@@ -252,7 +241,7 @@ class DetailsViewModelTest {
             backgroundScope.launch { movie.state.collect {} }
             val series = viewModel(3)
 
-            assertThat(letterboxd.refreshed).containsExactly(7L)
+            assertThat(metadata.requested).containsExactly(listOf(7L), listOf(3L))
             movie.viewModelScope.cancel()
             series.viewModelScope.cancel()
         }

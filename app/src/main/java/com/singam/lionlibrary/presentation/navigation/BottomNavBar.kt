@@ -133,7 +133,11 @@ internal fun BottomNavBarContent(
                 }
             }
         } else {
-            CollapsingDestinationBar(selectedIndex, onDestinationClick, compact)
+            // Reserve the expanded inset. Animating the surface inside it keeps every
+            // intermediate height out of the grid and shelf content padding.
+            Box(Modifier.height(BarHeight), contentAlignment = Alignment.BottomCenter) {
+                CollapsingDestinationBar(selectedIndex, onDestinationClick, compact)
+            }
         }
     }
 }

@@ -16,4 +16,8 @@
     <!-- %1$s = first selected genre, %2$d = how many more are selected -->
     <string name="library_genres_more">%1$s +%2$d</string>
     <string name="library_watch_any">Any status</string>
+    <plurals name="library_local_files">
+        <item quantity="one">%1$d local file</item>
+        <item quantity="other">%1$d local files</item>
+    </plurals>
 </resources>

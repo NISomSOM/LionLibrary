@@ -17,6 +17,7 @@ import com.singam.lionlibrary.data.repository.DataStoreTrackPreferenceRepository
 import com.singam.lionlibrary.data.repository.OnlineSkipSegmentRepository
 import com.singam.lionlibrary.data.repository.RoomMediaRepository
 import com.singam.lionlibrary.data.repository.RoomPlaybackRepository
+import com.singam.lionlibrary.data.repository.RoomTitleMetadataRefresh
 import com.singam.lionlibrary.data.repository.RoomWatchProgressRepository
 import com.singam.lionlibrary.data.repository.SafMediaDeletionRepository
 import com.singam.lionlibrary.data.repository.SubDlSubtitleRepository
@@ -42,7 +43,7 @@ import com.singam.lionlibrary.domain.repository.OnlineSubtitleRepository
 import com.singam.lionlibrary.domain.repository.PlaybackRepository
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import com.singam.lionlibrary.domain.repository.SkipSegmentRepository
-import com.singam.lionlibrary.domain.repository.TitleCreditsRepository
+import com.singam.lionlibrary.domain.repository.TitleMetadataRefresh
 import com.singam.lionlibrary.domain.repository.TitleRatingLinks
 import com.singam.lionlibrary.domain.repository.TrackPreferenceRepository
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
@@ -82,14 +83,10 @@ val dataModule = module {
         )
     } bind MetadataRepository::class
 
+    singleOf(::TmdbTitleCreditsRepository)
     single {
-        TmdbTitleCreditsRepository(
-            get(),
-            get(),
-            get(),
-            androidContext().cacheDir.resolve("title_credits"),
-        )
-    } bind TitleCreditsRepository::class
+        RoomTitleMetadataRefresh(androidContext(), get(), get(), get())
+    } bind TitleMetadataRefresh::class
 
     single { IntroMatchCache(androidContext()) }
     single { IntroMatchAnalyzer(androidContext(), get(), get(), get(), get()) }

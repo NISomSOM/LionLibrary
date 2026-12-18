@@ -18,6 +18,7 @@ class WebLetterboxdRepository(okHttpClient: OkHttpClient, private val mediaDao: 
     LetterboxdRepository {
 
     private val client = okHttpClient.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+    @Volatile private var retryAfter = 0L
 
     override suspend fun refreshRating(mediaId: Long): MediaItem? =
         withContext(Dispatchers.IO) {
@@ -27,8 +28,10 @@ class WebLetterboxdRepository(okHttpClient: OkHttpClient, private val mediaDao: 
                 if (entity.isUnidentified || entity.mediaType != MediaType.MOVIE.name)
                     return@withContext null
 
-                val updatedAt = entity.letterboxdUpdatedAt
-                if (updatedAt != null && System.currentTimeMillis() - updatedAt < CACHE_TTL_MS) {
+                if (
+                    entity.letterboxdUpdatedAt.isFreshTitleMetadata() ||
+                        System.currentTimeMillis() < retryAfter
+                ) {
                     return@withContext entity.toMediaItem()
                 }
 
@@ -38,15 +41,24 @@ class WebLetterboxdRepository(okHttpClient: OkHttpClient, private val mediaDao: 
                 val rating: Float? =
                     client.newCall(request).await().use { response ->
                         when {
-                            response.isSuccessful -> parseLetterboxdRating(response.body.string())
+                            response.isSuccessful ->
+                                parseLetterboxdRating(response.body.string())
+                                    ?: entity.letterboxdRating
                             // Film not on Letterboxd: cache the miss.
                             response.code == 404 -> null
+                            response.code == 429 || response.code == 403 -> {
+                                val seconds = response.header("Retry-After")?.toLongOrNull()
+                                retryAfter =
+                                    System.currentTimeMillis() +
+                                        TimeUnit.SECONDS.toMillis(seconds?.coerceIn(10, 900) ?: 120)
+                                return@withContext entity.toMediaItem()
+                            }
                             // Blocked or server error: keep old values, retry next time.
                             else -> return@withContext entity.toMediaItem()
                         }
                     }
 
-                mediaDao.updateLetterboxdRating(mediaId, rating, System.currentTimeMillis())
+                mediaDao.updateLetterboxdRating(tmdbId, rating, System.currentTimeMillis())
                 entity.toMediaItem().copy(letterboxdRating = rating)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -66,7 +78,6 @@ class WebLetterboxdRepository(okHttpClient: OkHttpClient, private val mediaDao: 
     override fun filmUrl(tmdbId: Int): String = "https://letterboxd.com/tmdb/$tmdbId/"
 
     companion object {
-        private const val CACHE_TTL_MS = 7L * 24 * 60 * 60 * 1000
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
     }

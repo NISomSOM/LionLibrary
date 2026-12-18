@@ -143,8 +143,7 @@ fun posterCardSharedBounds(mediaId: Long, origin: String?): Modifier {
     if (origin == null || sharedTransitionScope == null || animatedVisibilityScope == null) {
         return Modifier
     }
-    if (!rememberSystemMotionEnabled()) return Modifier
-    val tapOrigin = LocalPosterTapOrigin.current
+    val tapOrigin = LocalPosterTapOrigin.current ?: return Modifier
     val density = LocalDensity.current
     val heroHeightPx = with(density) { posterHeroHeight().toPx() }
     with(sharedTransitionScope) {

@@ -20,9 +20,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.singam.lionlibrary.presentation.components.artworkKey
 import com.singam.lionlibrary.presentation.navigation.LocalDetailsBlur
 import com.singam.lionlibrary.ui.theme.LionMotion
 import com.singam.lionlibrary.ui.theme.LionTheme
@@ -63,7 +63,15 @@ internal fun DetailsAmbientBackdrop(
                 tween(fadeMillis, easing = LionMotion.EnterEasing),
                 label = "ambientFade",
             )
-        val request = remember(path, context) { ambientRequest(context, path) }
+        val key = artworkKey(path)
+        val request =
+            remember(key, context) {
+                ImageRequest.Builder(context)
+                    .data(File(path))
+                    .size(AMBIENT_DECODE_PX)
+                    .memoryCacheKey("ambient:$key")
+                    .build()
+            }
         AsyncImage(
             model = request,
             contentDescription = null,
@@ -77,25 +85,6 @@ internal fun DetailsAmbientBackdrop(
                 .graphicsLayer { this.alpha = alpha }
                 .background(background.copy(alpha = AMBIENT_TINT_ALPHA))
         )
-    }
-}
-
-private fun ambientRequest(context: Context, path: String): ImageRequest {
-    val file = File(path)
-    return ImageRequest.Builder(context)
-        .data(file)
-        .size(AMBIENT_DECODE_PX)
-        .memoryCacheKey("ambient:$path:${file.lastModified()}:${file.length()}")
-        .build()
-}
-
-/**
- * Starts decoding the small ambient copy of a local image into the memory cache, so a Details page
- * that is about to open has its blurred backdrop from the first frame. Never uses a URL.
- */
-fun prewarmAmbientBackdrop(context: Context, path: String) {
-    if (ambientSupported(context)) {
-        SingletonImageLoader.get(context).enqueue(ambientRequest(context, path))
     }
 }
 

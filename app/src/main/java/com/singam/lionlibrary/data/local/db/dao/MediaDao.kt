@@ -58,6 +58,7 @@ interface MediaDao {
         """
         SELECT m.* FROM media m WHERE (m.isUnidentified = 0 OR m.filePath IS NOT NULL)
         AND (:text = '' OR m.title LIKE :pattern ESCAPE '\' OR m.originalTitle LIKE :pattern ESCAPE '\'
+             OR m.sourceShowTitle LIKE :pattern ESCAPE '\'
              OR m.overview LIKE :pattern ESCAPE '\' OR m.genres LIKE :pattern ESCAPE '\')
         AND (:type = 'ALL' OR (:type = 'MOVIES' AND m.mediaType = 'MOVIE')
              OR (:type = 'TV_SHOWS' AND m.mediaType = 'TV_SHOW')
@@ -107,7 +108,31 @@ interface MediaDao {
     suspend fun getByFilePath(filePath: String): MediaEntity?
 
     @Query(
-        "UPDATE media SET letterboxdRating = :rating, letterboxdUpdatedAt = :updatedAt WHERE id = :id"
+        """
+        UPDATE media SET letterboxdRating = :rating, letterboxdUpdatedAt = :updatedAt
+        WHERE tmdbId = :tmdbId AND mediaType = 'MOVIE' AND isUnidentified = 0
+        AND (letterboxdUpdatedAt IS NULL OR letterboxdUpdatedAt < :updatedAt)
+        """
     )
-    suspend fun updateLetterboxdRating(id: Long, rating: Float?, updatedAt: Long)
+    suspend fun updateLetterboxdRating(tmdbId: Int, rating: Float?, updatedAt: Long)
+
+    @Query(
+        """
+        UPDATE media SET titleCreditsJson = :credits, titleCreditsUpdatedAt = :updatedAt
+        WHERE tmdbId = :tmdbId AND (mediaType = 'MOVIE') = :isMovie AND isUnidentified = 0
+        AND (titleCreditsUpdatedAt IS NULL OR titleCreditsUpdatedAt < :updatedAt)
+        """
+    )
+    suspend fun updateTitleCredits(tmdbId: Int, isMovie: Boolean, credits: String, updatedAt: Long)
+
+    @Query(
+        """
+        SELECT id FROM media
+        WHERE isUnidentified = 0 AND tmdbId > 0
+        AND (titleCreditsUpdatedAt IS NULL OR titleCreditsUpdatedAt <= :staleBefore
+             OR (mediaType = 'MOVIE' AND (letterboxdUpdatedAt IS NULL OR letterboxdUpdatedAt <= :staleBefore)))
+        ORDER BY (titleCreditsUpdatedAt IS NOT NULL), addedAt DESC, id
+        """
+    )
+    suspend fun titlesNeedingMetadata(staleBefore: Long): List<Long>
 }

@@ -14,6 +14,8 @@ data class IntroEpisodeFile(
     val filePath: String,
 )
 
+data class EpisodeLocation(val showId: Long, val filePath: String)
+
 @Dao
 interface EpisodeDao {
     @Query(
@@ -29,6 +31,9 @@ interface EpisodeDao {
         """
     )
     suspend fun introCandidates(): List<IntroEpisodeFile>
+
+    @Query("SELECT showId, filePath FROM episodes")
+    fun observeLocations(): Flow<List<EpisodeLocation>>
 
     @Query("DELETE FROM episodes WHERE id=:id") suspend fun deleteById(id: Long)
 

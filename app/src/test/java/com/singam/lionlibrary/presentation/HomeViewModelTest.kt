@@ -8,9 +8,6 @@ import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.TitleCredits
-import com.singam.lionlibrary.domain.model.TitleCreditsKey
-import com.singam.lionlibrary.domain.model.titleCreditsKey
-import com.singam.lionlibrary.domain.repository.TitleCreditsRepository
 import com.singam.lionlibrary.domain.usecase.GetHomeContentUseCase
 import com.singam.lionlibrary.domain.usecase.MarkMediaWatchedUseCase
 import com.singam.lionlibrary.presentation.common.UiText
@@ -22,7 +19,6 @@ import com.singam.lionlibrary.testing.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.junit.jupiter.api.AfterEach
@@ -41,14 +37,7 @@ class HomeViewModelTest {
     private val media = FakeMediaRepository()
     private val history = FakeWatchProgressRepository()
     private val settings = FakeSettingsRepository()
-    private val creditRequests = mutableListOf<TitleCreditsKey>()
-    private val credits =
-        object : TitleCreditsRepository {
-            override fun observeCredits(tmdbId: Int, isMovie: Boolean) =
-                flowOf(null, TitleCredits(listOf("Director"), emptyList())).also {
-                    creditRequests += TitleCreditsKey(tmdbId, isMovie)
-                }
-        }
+    private val metadata = FakeTitleMetadataRefresh()
 
     @BeforeEach fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -63,21 +52,25 @@ class HomeViewModelTest {
             media,
             MarkMediaWatchedUseCase(media, history),
             FakeDeletionRepository(),
-            credits,
+            metadata,
         )
 
     @Test
-    fun `featured credits load once before navigating from Home`() =
+    fun `featured titles queue background metadata and already saved credits are in the first loaded state`() =
         runTest(dispatcher) {
-            val item = media(7)
-            media.put(item)
+            val credits = TitleCredits(listOf("Director"), emptyList())
+            val item = media(7).copy(titleCredits = credits, letterboxdRating = 4f)
+            media.byTypeFlow.value = mapOf(MediaType.MOVIE to listOf(item))
             val vm = viewModel()
-            backgroundScope.launch { vm.state.collect {} }
-            vm.selectFeaturedTitle(item)
-            vm.selectFeaturedTitle(item.copy(isWatchlisted = true))
-            val key = requireNotNull(item.titleCreditsKey())
-            assertThat(creditRequests).containsExactly(key)
-            assertThat(vm.state.value.featuredCredits[key]).isEqualTo(listOf("Director"))
+            vm.state.test {
+                var frame = awaitItem()
+                while (frame.isLoading || frame.carouselItems.isEmpty()) frame = awaitItem()
+                assertThat(frame.carouselItems.single().titleCredits).isEqualTo(credits)
+                assertThat(frame.carouselItems.single().letterboxdRating).isEqualTo(4f)
+            }
+            media.byTypeFlow.value =
+                mapOf(MediaType.MOVIE to listOf(item.copy(isWatchlisted = true)))
+            assertThat(metadata.requested).containsExactly(listOf(7L))
             vm.viewModelScope.cancel()
         }
 

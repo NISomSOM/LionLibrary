@@ -45,6 +45,7 @@ import com.singam.lionlibrary.presentation.library.LibraryRoot
 import com.singam.lionlibrary.presentation.player.PlayerRoot
 import com.singam.lionlibrary.presentation.settings.SettingsRoot
 import com.singam.lionlibrary.ui.theme.LionMotion
+import com.singam.lionlibrary.ui.theme.rememberSystemMotionEnabled
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -96,7 +97,8 @@ fun LionLibraryNavHost(
     val posterFlight =
         posterTransitions &&
             configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
-            configuration.smallestScreenWidthDp < 600
+            configuration.smallestScreenWidthDp < 600 &&
+            rememberSystemMotionEnabled()
     val openDetails: (Long) -> Unit = { id ->
         val tapped = tapOrigin.consume()?.takeIf { posterFlight }
         // A tap that lands while a page is still opening or closing (on a card of the page
@@ -118,7 +120,8 @@ fun LionLibraryNavHost(
     // Where a long-pressed card sits, for the preview that lifts out of it.
     val longPressOrigin = remember { LongPressOrigin() }
     CompositionLocalProvider(
-        LocalPosterTapOrigin provides tapOrigin,
+        // Only a phone in portrait uses shared posters. Other layouts just crossfade.
+        LocalPosterTapOrigin provides tapOrigin.takeIf { posterFlight },
         LocalPosterTransitions provides posterTransitions,
         LocalDetailsBlur provides detailsBlur,
         LocalLongPressOrigin provides longPressOrigin,

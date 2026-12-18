@@ -112,9 +112,19 @@ class ArtworkRecoveryIntegrationTest {
             assertEquals("content://fixture/subtitle", media.externalSubtitlePath)
             assertEquals(500L, db.watchProgressDao().getProgress(2, 0)!!.lastPositionMs)
             assertTrue(cache.revision.value > 0)
+            val poster = requireNotNull(media.posterPath)
+            val logo = requireNotNull(media.logoPath)
+            val posterVersion = cache.versionOf(poster)
+            val logoVersion = cache.versionOf(logo)
+            assertTrue(posterVersion > 0 && logoVersion > 0)
             val firstDownloads = downloads
             repo.refreshArtwork()
             assertEquals(firstDownloads, downloads) // Good images remain local.
+            assertEquals(posterVersion, cache.versionOf(poster))
+            File(logo).writeText("corrupt")
+            repo.refreshArtwork()
+            assertTrue(cache.versionOf(logo) > logoVersion)
+            assertEquals(posterVersion, cache.versionOf(poster))
         } finally {
             db.close()
             check(folder.canonicalFile.parentFile == target.cacheDir.canonicalFile)

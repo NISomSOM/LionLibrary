@@ -36,7 +36,7 @@ data class MediaEntity(
     val filePath: String? = null,
     val externalSubtitlePath: String? = null,
     val preferredEngine: String = "EXOPLAYER",
-    val letterboxdRating: Float? = null, // Out of 5; fetched lazily on Details open.
+    val letterboxdRating: Float? = null, // Out of 5.
     val letterboxdUpdatedAt: Long? = null,
     @ColumnInfo(defaultValue = "0") val isWatchlisted: Boolean = false,
     @ColumnInfo(defaultValue = "0") val addedAt: Long = lastUpdated,
@@ -47,4 +47,6 @@ data class MediaEntity(
     val identificationFailure: String? = null,
     // TMDB ISO 639-1 code; "" once checked with none, null until fetched.
     val originalLanguage: String? = null,
+    val titleCreditsJson: String? = null,
+    val titleCreditsUpdatedAt: Long? = null,
 )

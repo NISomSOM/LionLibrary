@@ -9,11 +9,11 @@ app storage.
 A small private list of artwork file sizes/modification times (`artwork_signatures.tsv`) lets
 refreshes skip re-checking unchanged images; it contains only local file paths, stays on the device
 and is not backed up.
-Displaying a featured title on Home or opening an identified title may send its TMDB ID
-to fetch cast and director or creator credits.
-Credits are stored in the app's local cache for offline viewing. Opening movie details may
-also fetch a Letterboxd rating. Its link launches your browser. External playback grants
-temporary read access to the selected player.
+While LionLibrary is open, it may send identified titles' TMDB IDs to fetch cast and
+director or creator credits from TMDB and ratings for movies from Letterboxd. The app
+prioritizes titles featured on Home and titles you open. Credits and ratings are stored
+in its local database for offline viewing. External playback grants temporary read access
+to the selected player.
 Tapping a director, creator or cast credit opens a Letterboxd Cast, Crew or Studios
 search for that person's name.
 Tapping a rating opens the corresponding title on IMDb or Letterboxd. An IMDb tap may

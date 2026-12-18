@@ -27,6 +27,7 @@ import com.singam.lionlibrary.domain.repository.MediaDeletionRepository
 import com.singam.lionlibrary.domain.repository.MediaRepository
 import com.singam.lionlibrary.domain.repository.MetadataRepository
 import com.singam.lionlibrary.domain.repository.SettingsRepository
+import com.singam.lionlibrary.domain.repository.TitleMetadataRefresh
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.domain.usecase.ScanCoordinator
@@ -379,6 +380,16 @@ class FakeLetterboxdRepository : LetterboxdRepository {
     }
 
     override fun filmUrl(tmdbId: Int) = "https://letterboxd.example/tmdb/$tmdbId/"
+}
+
+class FakeTitleMetadataRefresh : TitleMetadataRefresh {
+    val requested = mutableListOf<List<Long>>()
+
+    override fun prioritize(mediaIds: List<Long>) {
+        requested += mediaIds
+    }
+
+    override suspend fun runWhileActive() = Unit
 }
 
 class FakeDeletionRepository : MediaDeletionRepository {

@@ -24,6 +24,7 @@ data class LibraryState(
     val yearInput: String = "",
     val filtersVisible: Boolean = false,
     val items: List<MediaItem> = emptyList(),
+    val localEpisodes: Map<Long, List<MediaItem>> = emptyMap(),
     val genres: List<String> = emptyList(),
     val isLoading: Boolean = true,
     val error: UiText? = null,
@@ -146,12 +147,14 @@ class LibraryViewModel(
             .flatMapLatest { query ->
                 media
                     .browse(query)
-                    .map<List<MediaItem>, BrowseResult?> { BrowseResult(query, it, null) }
+                    .map<List<MediaItem>, BrowseResult?> {
+                        BrowseResult(query, libraryListing(it, query.sort), null)
+                    }
                     .catch {
                         emit(
                             BrowseResult(
                                 query,
-                                emptyList(),
+                                LibraryListing(),
                                 UiText.Resource(R.string.error_unknown),
                             )
                         )
@@ -170,7 +173,8 @@ class LibraryViewModel(
                 val current = result?.query == screen.query
                 screen.copy(
                     genres = genreList,
-                    items = result?.items ?: screen.items,
+                    items = result?.listing?.cards ?: screen.items,
+                    localEpisodes = result?.listing?.episodes.orEmpty(),
                     isLoading = !current,
                     error = screen.error ?: result?.error.takeIf { current },
                 )
@@ -294,6 +298,6 @@ private const val FILTERS_VISIBLE_KEY = "filtersVisible"
 
 private data class BrowseResult(
     val query: LibraryQuery,
-    val items: List<MediaItem>,
+    val listing: LibraryListing,
     val error: UiText?,
 )

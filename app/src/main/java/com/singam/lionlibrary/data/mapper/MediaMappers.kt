@@ -13,8 +13,11 @@ import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.Season
+import com.singam.lionlibrary.domain.model.TitleCredits
 import com.singam.lionlibrary.domain.model.WatchProgress
 import com.singam.lionlibrary.domain.model.WatchProgressPolicy
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 
 fun TvDetailsDto.inferMediaType(): MediaType {
     val isAnimation = genres?.any { it.id == 16 } == true
@@ -24,6 +27,13 @@ fun TvDetailsDto.inferMediaType(): MediaType {
 
 // Stateless and immutable; reused so mapping does not recompile its patterns per row.
 private val displayTitleParser = FileNameParser()
+
+internal fun decodeTitleCredits(json: String): TitleCredits? =
+    try {
+        Json.decodeFromString<TitleCredits>(json)
+    } catch (_: SerializationException) {
+        null
+    }
 
 fun MediaEntity.toMediaItem(): MediaItem =
     MediaItem(
@@ -62,6 +72,8 @@ fun MediaEntity.toMediaItem(): MediaItem =
         sourceEpisodeEnd = sourceEpisodeEnd,
         identificationFailure = identificationFailure,
         originalLanguage = originalLanguage,
+        titleCredits = titleCreditsJson?.let(::decodeTitleCredits),
+        titleCreditsUpdatedAt = titleCreditsUpdatedAt,
     )
 
 fun MediaItem.toMediaEntity(): MediaEntity =
@@ -96,6 +108,8 @@ fun MediaItem.toMediaEntity(): MediaEntity =
         sourceEpisodeEnd = sourceEpisodeEnd,
         identificationFailure = identificationFailure,
         originalLanguage = originalLanguage,
+        titleCreditsJson = titleCredits?.let { Json.encodeToString(it) },
+        titleCreditsUpdatedAt = titleCreditsUpdatedAt,
     )
 
 fun EpisodeEntity.toEpisode(): Episode =

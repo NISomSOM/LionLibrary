@@ -1,23 +1,28 @@
 package com.singam.lionlibrary.data.remote
 
 import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.singam.lionlibrary.data.local.db.MediaDatabase
+import com.singam.lionlibrary.data.mapper.toMediaEntity
+import com.singam.lionlibrary.data.mapper.toMediaItem
 import com.singam.lionlibrary.data.remote.api.TmdbCreditsApiService
 import com.singam.lionlibrary.data.repository.TmdbTitleCreditsRepository
 import com.singam.lionlibrary.domain.model.CastMember
+import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.TitleCredits
 import com.singam.lionlibrary.testing.FakeSettingsRepository
+import com.singam.lionlibrary.testing.media
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.MediaType.Companion.toMediaType
+import org.junit.After
 import org.junit.Assert.*
-import org.junit.Rule
+import org.junit.Before
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -27,126 +32,95 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class TitleCreditsRepositoryTest {
-    @get:Rule val temporaryFolder = TemporaryFolder()
     private val settings = FakeSettingsRepository().apply { tmdbApiKey.value = "test-key" }
-    private val json = Json { ignoreUnknownKeys = true }
+    private lateinit var database: MediaDatabase
+    private val dao
+        get() = database.mediaDao()
+
+    @Before
+    fun openDatabase() {
+        database =
+            Room.inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    MediaDatabase::class.java,
+                )
+                .build()
+    }
+
+    @After fun closeDatabase() = database.close()
 
     @Test
-    fun movieCreditsAreOrderedAndPersistWhenTmdbIsUnavailable() = runBlocking {
+    fun movieCreditsReachEveryMatchingRowAndSurviveAnUnavailableProvider() = runBlocking {
         MockWebServer().use { server ->
             server.start()
-            val cache = temporaryFolder.newFolder()
+            dao.insert(media(1, tmdbId = 42).copy(letterboxdRating = 4f).toMediaEntity())
+            dao.insert(media(2, tmdbId = 42).toMediaEntity())
+            dao.insert(media(3, MediaType.ANIME, tmdbId = 42).toMediaEntity())
             server.enqueue(
                 MockResponse(
                     body =
                         """
-                        {
-                          "crew": [
-                            {"name":"Writer","job":"Writer"},
-                            {"name":"Director One","job":"Director"},
-                            {"name":"Director Two","job":"Director"}
-                          ],
-                          "cast": [
-                            {"name":"Second Actor","order":2,"character":""},
-                            {"name":"First Actor","order":0,"character":"Lead Role"}
-                          ]
-                        }
-                        """
+                    {
+                      "crew":[{"name":"Writer","job":"Writer"},{"name":"Director","job":"Director"}],
+                      "cast":[{"name":"Second","order":2},{"name":"First","order":0,"character":"Lead"}]
+                    }
+                """
                 )
             )
             val expected =
                 TitleCredits(
-                    listOf("Director One", "Director Two"),
-                    listOf(CastMember("First Actor", "Lead Role"), CastMember("Second Actor")),
+                    listOf("Director"),
+                    listOf(CastMember("First", "Lead"), CastMember("Second")),
                 )
-            val api = createApi(server)
-            val first = TmdbTitleCreditsRepository(api, settings, json, cache)
-            assertEquals(listOf(null, expected), first.observeCredits(42, isMovie = true).toList())
-            assertEquals(
-                "/movie/42/credits",
-                server.takeRequest(2, TimeUnit.SECONDS)?.url?.encodedPath,
-            )
+            val repository = repository(server)
+            repository.refreshCredits(requireNotNull(dao.getById(1)))
+            val request = server.takeRequest(2, TimeUnit.SECONDS)?.url
+            assertEquals("/movie/42/credits", request?.encodedPath)
+            assertEquals(expected, dao.getById(1)?.toMediaItem()?.titleCredits)
+            assertEquals(4f, dao.getById(1)?.letterboxdRating)
+            assertEquals(expected, dao.getById(2)?.toMediaItem()?.titleCredits)
+            assertNull(dao.getById(3)?.toMediaItem()?.titleCredits)
 
-            val reopened = TmdbTitleCreditsRepository(api, settings, json, cache)
-            assertEquals(listOf(expected), reopened.observeCredits(42, isMovie = true).toList())
+            repository.refreshCredits(requireNotNull(dao.getById(2)))
             assertEquals(1, server.requestCount)
 
-            assertTrue(cache.resolve("movie_42.json").setLastModified(1))
+            dao.update(requireNotNull(dao.getById(1)).copy(titleCreditsUpdatedAt = 1))
             server.enqueue(MockResponse(code = 503))
-            assertEquals(listOf(expected), reopened.observeCredits(42, isMovie = true).toList())
+            repository.refreshCredits(requireNotNull(dao.getById(1)))
+            assertEquals(expected, dao.getById(1)?.toMediaItem()?.titleCredits)
             assertEquals(2, server.requestCount)
         }
     }
 
     @Test
-    fun concurrentHomeAndDetailsRequestsShareOneFetch() = runBlocking {
+    fun seriesCreditsUseCreatorsAndTheMostFrequentRoleAcrossTheSeries() = runBlocking {
         MockWebServer().use { server ->
             server.start()
-            val response =
-                MockResponse.Builder()
-                    .body("""{"crew":[{"job":"Director","name":"Director"}]}""")
-                    .headersDelay(300, TimeUnit.MILLISECONDS)
-                    .build()
-            server.enqueue(response)
-            server.enqueue(response)
-            val repository =
-                TmdbTitleCreditsRepository(
-                    createApi(server),
-                    settings,
-                    json,
-                    temporaryFolder.newFolder(),
-                )
-            val home = async { repository.observeCredits(42, isMovie = true).toList() }
-            val details = async { repository.observeCredits(42, isMovie = true).toList() }
-            val expected = TitleCredits(listOf("Director"), emptyList())
-            assertEquals(expected, home.await().last())
-            assertEquals(expected, details.await().last())
-            assertEquals(1, server.requestCount)
-        }
-    }
-
-    @Test
-    fun seriesCreditsUseCreatorsAndTheMostFrequentRoleFromTheWholeSeries() = runBlocking {
-        MockWebServer().use { server ->
-            server.start()
+            dao.insert(media(1, MediaType.TV_SHOW, tmdbId = 42).toMediaEntity())
             server.enqueue(
                 MockResponse(
                     body =
                         """
-                        {
-                          "created_by": [{"name":"Series Creator"}],
-                          "aggregate_credits": {
-                            "cast": [
-                              {
-                                "name":"Series Actor",
-                                "roles":[
-                                  {"character":"Guest","episode_count":1},
-                                  {"character":"Main Character","episode_count":42}
-                                ]
-                              }
-                            ],
-                            "crew":[{"name":"Episode Director","jobs":[{"job":"Director"}]}]
-                          }
-                        }
-                        """
+                    {
+                      "created_by":[{"name":"Series Creator"}],
+                      "aggregate_credits":{
+                        "cast":[{"name":"Series Actor","roles":[
+                          {"character":"Guest","episode_count":1},
+                          {"character":"Main Character","episode_count":42}
+                        ]}],
+                        "crew":[{"name":"Episode Director","jobs":[{"job":"Director"}]}]
+                      }
+                    }
+                """
                 )
             )
-            val repository =
-                TmdbTitleCreditsRepository(
-                    createApi(server),
-                    settings,
-                    json,
-                    temporaryFolder.newFolder(),
-                )
+            repository(server).refreshCredits(requireNotNull(dao.getById(1)))
             assertEquals(
-                listOf(
-                    null,
-                    TitleCredits(
-                        listOf("Series Creator"),
-                        listOf(CastMember("Series Actor", "Main Character")),
-                    ),
+                TitleCredits(
+                    listOf("Series Creator"),
+                    listOf(CastMember("Series Actor", "Main Character")),
                 ),
-                repository.observeCredits(42, isMovie = false).toList(),
+                dao.getById(1)?.toMediaItem()?.titleCredits,
             )
             val request = server.takeRequest(2, TimeUnit.SECONDS)?.url
             assertEquals("/tv/42", request?.encodedPath)
@@ -154,10 +128,16 @@ class TitleCreditsRepositoryTest {
         }
     }
 
-    private fun createApi(server: MockWebServer): TmdbCreditsApiService =
-        Retrofit.Builder()
-            .baseUrl(server.url("/"))
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
-            .build()
-            .create(TmdbCreditsApiService::class.java)
+    private fun repository(server: MockWebServer): TmdbTitleCreditsRepository {
+        val api =
+            Retrofit.Builder()
+                .baseUrl(server.url("/"))
+                .addConverterFactory(
+                    Json { ignoreUnknownKeys = true }
+                        .asConverterFactory("application/json".toMediaType())
+                )
+                .build()
+                .create(TmdbCreditsApiService::class.java)
+        return TmdbTitleCreditsRepository(api, settings, dao)
+    }
 }

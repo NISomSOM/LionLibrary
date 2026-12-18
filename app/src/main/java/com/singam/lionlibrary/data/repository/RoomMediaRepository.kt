@@ -12,10 +12,13 @@ import com.singam.lionlibrary.domain.model.MediaFilter
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.Season
+import com.singam.lionlibrary.domain.model.documentKey
 import com.singam.lionlibrary.domain.model.hasAnyGenre
+import com.singam.lionlibrary.domain.model.isSingleFile
 import com.singam.lionlibrary.domain.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -41,6 +44,23 @@ class RoomMediaRepository(
             // Several genres can be selected (any of them matches); filtering after the query
             // keeps its sort order.
             .map { items -> items.map { it.toMediaItem() }.filter { it.hasAnyGenre(query.genres) } }
+            // A previous scan of the parent Movies tree can leave standalone rows for files
+            // now on a show's Details page. Only hide aliases when that show is in this result,
+            // so a watchlist or search matching just the standalone row still works.
+            .combine(episodeDao.observeLocations().distinctUntilChanged()) { items, locations ->
+                val shows = items.filter { !it.isSingleFile }.mapTo(hashSetOf()) { it.id }
+                if (shows.isEmpty()) return@combine items
+                val documents =
+                    locations
+                        .asSequence()
+                        .filter { it.showId in shows }
+                        .mapTo(hashSetOf()) { documentKey(it.filePath) }
+                items.filterNot {
+                    it.isUnidentified &&
+                        it.filePath != null &&
+                        documentKey(it.filePath) in documents
+                }
+            }
             .flowOn(Dispatchers.Default)
     }
 
@@ -62,7 +82,11 @@ class RoomMediaRepository(
     }
 
     override fun observeById(id: Long): Flow<MediaItem?> =
-        mediaDao.observeById(id).map { it?.toMediaItem() }.distinctUntilChanged()
+        mediaDao
+            .observeById(id)
+            .map { it?.toMediaItem() }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override fun getSeasonsForShow(showId: Long): Flow<List<Season>> {
         return seasonDao.getSeasonsForShow(showId).map { entities ->

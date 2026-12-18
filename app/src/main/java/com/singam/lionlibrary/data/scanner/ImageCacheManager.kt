@@ -7,10 +7,10 @@ import com.singam.lionlibrary.util.Constants
 import com.singam.lionlibrary.util.KeyedMutex
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -18,6 +18,19 @@ class ImageCacheManager(private val context: Context, private val client: OkHttp
     ArtworkRepository {
     private val mutableRevision = MutableStateFlow(0L)
     override val revision = mutableRevision.asStateFlow()
+
+    // Only the private artwork store publishes these paths. Let the UI check replacements
+    // without checking every poster and backdrop on disk as each shelf comes into view.
+    private val published = ConcurrentHashMap<String, Long>()
+
+    override fun versionOf(path: String): Long = published[path] ?: 0L
+
+    @Synchronized
+    private fun onPublished(path: String) {
+        val version = mutableRevision.value + 1
+        published[path] = version
+        mutableRevision.value = version
+    }
 
     private val signatures by lazy {
         ArtworkSignatures(File(context.filesDir, Constants.ARTWORK_SIGNATURES_FILE))
@@ -108,7 +121,7 @@ class ImageCacheManager(private val context: Context, private val client: OkHttp
                                 destination.absolutePath,
                                 ArtworkSignature(destination.length(), destination.lastModified()),
                             )
-                            mutableRevision.update { it + 1 }
+                            onPublished(destination.absolutePath)
                             destination.absolutePath
                         } else null
                     }
@@ -134,7 +147,10 @@ class ImageCacheManager(private val context: Context, private val client: OkHttp
                         file.absolutePath !in referenced &&
                         now - file.lastModified() > 48 * 60 * 60 * 1000L
                 ) {
-                    if (file.delete()) signatures.forget(file.absolutePath)
+                    if (file.delete()) {
+                        signatures.forget(file.absolutePath)
+                        published.remove(file.absolutePath)
+                    }
                 }
             }
         }

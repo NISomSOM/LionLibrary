@@ -31,6 +31,8 @@ data class MediaItem(
     val sourceEpisodeEnd: Int? = null,
     val identificationFailure: String? = null,
     val originalLanguage: String? = null,
+    val titleCredits: TitleCredits? = null,
+    val titleCreditsUpdatedAt: Long? = null,
 )
 
 val MediaItem.isSingleFile: Boolean

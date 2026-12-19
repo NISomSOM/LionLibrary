@@ -61,7 +61,9 @@ import com.singam.lionlibrary.domain.model.EngineType
 import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.player.engine.AspectMode
+import com.singam.lionlibrary.presentation.player.engine.DialogueStep
 import com.singam.lionlibrary.presentation.player.engine.EnginePlaybackState
+import com.singam.lionlibrary.presentation.player.engine.SubtitleHit
 import com.singam.lionlibrary.presentation.player.engine.SubtitleLayout
 import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
@@ -289,6 +291,7 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         snackbarHostState = snackbarHostState,
         levels = levels,
         subtitleHitTest = viewModel::testSubtitleTouch,
+        subtitleClock = viewModel::subtitleClock,
         buttonVolumeLevels = buttonVolumeLevels,
         gestures = gestures,
         clockTime = clockTime,
@@ -342,7 +345,10 @@ fun PlayerScreen(
     onBack: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     levels: PlayerLevelController = remember { InMemoryPlayerLevelController() },
-    subtitleHitTest: (Float, Float, (Int?) -> Unit) -> Unit = { _, _, onResult -> onResult(null) },
+    subtitleClock: () -> Long = positionMs,
+    subtitleHitTest: (Float, Float, (SubtitleHit?) -> Unit) -> Unit = { _, _, onResult ->
+        onResult(null)
+    },
     buttonVolumeLevels: Flow<Float> = emptyFlow(),
     gestures: PlayerGesturePreferences = PlayerGesturePreferences(),
     clockTime: String = "",
@@ -356,6 +362,7 @@ fun PlayerScreen(
     val currentOnAction by rememberUpdatedState(onAction)
     val currentPosition by rememberUpdatedState(positionMs)
     val currentGestures by rememberUpdatedState(gestures)
+    val currentSubtitleClock by rememberUpdatedState(subtitleClock)
     val currentSubtitleHitTest by rememberUpdatedState(subtitleHitTest)
     var gestureCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Compose-internal gesture feedback; the values they show come from the engine/controller.
@@ -402,6 +409,7 @@ fun PlayerScreen(
         remember(levels, haptics, state.session) {
             object : PlayerGestureHandler {
                 private var seekStartMs = 0L
+                private var dialogueStartMs = 0L
                 private var dragBrightness = 0f
 
                 override fun onPictureTapped() = currentOnAction(PlayerAction.OnPictureTapped)
@@ -463,7 +471,7 @@ fun PlayerScreen(
                     seekDrag = null
                 }
 
-                override fun testSubtitleTouch(position: Offset, onResult: (Int?) -> Unit) {
+                override fun testSubtitleTouch(position: Offset, onResult: (SubtitleHit?) -> Unit) {
                     val coordinates = gestureCoordinates
                     if (
                         coordinates == null ||
@@ -476,8 +484,16 @@ fun PlayerScreen(
                         onResult(null)
                     } else {
                         val point = coordinates.localToWindow(position)
+                        dialogueStartMs = currentSubtitleClock()
                         currentSubtitleHitTest(point.x, point.y, onResult)
                     }
+                }
+
+                override fun onDialogueDrag(offsetPx: Float?) =
+                    currentOnAction(PlayerAction.OnDialogueDrag(offsetPx))
+
+                override fun onDialogueSwipe(step: DialogueStep) {
+                    currentOnAction(PlayerAction.OnDialogueSwipe(dialogueStartMs, step))
                 }
 
                 override fun onSubtitleDrag(deltaY: Float, subtitleHeightPx: Int) {

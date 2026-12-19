@@ -12,6 +12,8 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
+import com.singam.lionlibrary.presentation.player.engine.DialogueStep
+import com.singam.lionlibrary.presentation.player.engine.SubtitleHit
 
 /** What the player does with a recognised gesture. Implemented by the player screen. */
 @Stable
@@ -35,7 +37,11 @@ internal interface PlayerGestureHandler {
 
     fun onSeekDragEnd()
 
-    fun testSubtitleTouch(position: Offset, onResult: (Int?) -> Unit)
+    fun testSubtitleTouch(position: Offset, onResult: (SubtitleHit?) -> Unit)
+
+    fun onDialogueDrag(offsetPx: Float?)
+
+    fun onDialogueSwipe(step: DialogueStep)
 
     fun onSubtitleDrag(deltaY: Float, subtitleHeightPx: Int)
 
@@ -52,12 +58,12 @@ private class SubtitleTouch(down: Offset, handler: PlayerGestureHandler) {
     var pending = true
         private set
 
-    var hitHeight: Int? = null
+    var hit: SubtitleHit? = null
         private set
 
     init {
         handler.testSubtitleTouch(down) {
-            hitHeight = it
+            hit = it
             pending = false
         }
     }
@@ -78,7 +84,7 @@ private sealed interface Start {
  * - tap toggles controls; double tap seeks on the left/right thirds and pauses/resumes in the
  *   centre (the second touch must itself be a tap: a swipe right after a tap still seeks);
  * - holding still plays at 2x until release (never while moving or locked);
- * - a vertical drag starting on a subtitle moves it;
+ * - a drag starting on a subtitle moves it vertically or steps one dialogue horizontally;
  * - a horizontal drag seeks; elsewhere, vertical drags change brightness (left) or volume (right);
  *   in the centre third, a drag up pulls up the episodes sheet;
  * - drags that start inside system edges/bars ([exclusion]) are left to the system.
@@ -184,8 +190,9 @@ private suspend fun AwaitPointerEventScope.follow(
                     height,
                     exclusion,
                 ) -> trackUntilUp(down.id) {}
+                start.axis == DragAxis.HORIZONTAL && !swipeSeekEnabled -> Unit
+                dragSubtitle(down, start, subtitle, handler) -> Unit
                 start.axis == DragAxis.HORIZONTAL -> {
-                    if (!swipeSeekEnabled) return
                     handler.onSeekDragStart()
                     try {
                         trackUntilUp(down.id) { position ->
@@ -195,7 +202,6 @@ private suspend fun AwaitPointerEventScope.follow(
                         handler.onSeekDragEnd()
                     }
                 }
-                dragSubtitle(down, start.origin, subtitle, handler) -> Unit
                 zone == GestureZone.CENTER -> {
                     var pulledUp = false
                     trackUntilUp(down.id) { position ->
@@ -232,11 +238,11 @@ private suspend fun AwaitPointerEventScope.follow(
 /** Returns true once this drag belongs to the subtitles (or ended while the sample was pending). */
 private suspend fun AwaitPointerEventScope.dragSubtitle(
     down: PointerInputChange,
-    dragOrigin: Offset,
+    drag: Start.Drag,
     subtitle: SubtitleTouch,
     handler: PlayerGestureHandler,
 ): Boolean {
-    var current = dragOrigin
+    var current = drag.origin
     if (subtitle.pending) {
         // A native subtitle surface reports its pixels asynchronously. Keep the latest movement
         // while it completes, with a short deadline so an ordinary swipe isn't held up.
@@ -253,7 +259,35 @@ private suspend fun AwaitPointerEventScope.dragSubtitle(
             }
         if (active == false) return true
     }
-    val height = subtitle.hitHeight ?: return false
+    val hit = subtitle.hit ?: return false
+    if (drag.axis == DragAxis.HORIZONTAL) {
+        var released = false
+        try {
+            if (!hit.inGap) handler.onDialogueDrag(current.x - down.position.x)
+            var dx: Float
+            do {
+                val change = awaitPointerEvent().changes.singleOrNull() ?: return true
+                if (change.id != down.id || change.isConsumed) return true
+                dx = change.position.x - down.position.x
+                change.consume()
+                if (!hit.inGap) handler.onDialogueDrag(dx)
+            } while (change.pressed)
+            if (kotlin.math.abs(dx) >= 2 * viewConfiguration.touchSlop) {
+                handler.onDialogueSwipe(
+                    when {
+                        dx > 0f -> DialogueStep.NEXT
+                        hit.inGap -> DialogueStep.LAST_STARTED
+                        else -> DialogueStep.PREVIOUS
+                    }
+                )
+                released = true
+            }
+        } finally {
+            if (!released && !hit.inGap) handler.onDialogueDrag(null)
+        }
+        return true
+    }
+    val height = hit.dragHeightPx ?: return false
     handler.onSubtitleDrag(current.y - down.position.y, height)
     var lastY = current.y
     trackUntilUp(down.id) { position ->

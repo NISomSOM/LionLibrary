@@ -1,0 +1,114 @@
+package com.singam.lionlibrary.presentation
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.widget.FrameLayout
+import android.widget.TextView
+import com.singam.lionlibrary.presentation.player.engine.SubtitleSlide
+import com.singam.lionlibrary.presentation.player.engine.inSubtitleBand
+import java.util.concurrent.TimeUnit
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+@LooperMode(LooperMode.Mode.PAUSED)
+class SubtitleSlideTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup()
+    private val host = FrameLayout(activity.get())
+    private val layer =
+        TextView(activity.get()).apply {
+            text = "A line of dialogue"
+            translationY = -40f
+        }
+    private val slide = SubtitleSlide(layer)
+
+    init {
+        activity.get().setContentView(host)
+        host.addView(layer)
+        host.layout(0, 0, 800, 400)
+        layer.layout(0, 0, 800, 400)
+    }
+
+    @After
+    fun close() {
+        slide.reset()
+        activity.pause().stop().destroy()
+    }
+
+    @Test
+    fun incomingLineEntersFromTheOppositeSideAndKeepsItsHeight() {
+        for (direction in listOf(1f, -1f)) {
+            slide.drag(direction * 150)
+            assertTrue(layer.translationX * direction > 0)
+            val releasedX = layer.translationX
+            val settle = slide.release()
+            shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS)
+            assertEquals(releasedX, layer.translationX, .01f)
+            settle(direction > 0f)
+            assertTrue(slide.awaitingCue)
+            slide.cueReady()
+            assertTrue(layer.translationX * direction < 0)
+            shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.MILLISECONDS)
+            assertAtRest()
+        }
+    }
+
+    @Test
+    fun navigationBandStaysOverThePictureWhileTheLineMoves() {
+        val location = IntArray(2)
+        layer.getLocationInWindow(location)
+        val x = location[0] + 400f
+        val y = location[1] + 350f
+        for (forward in listOf(true, false)) {
+            slide.drag(if (forward) 150f else -150f)
+            slide.release().invoke(forward)
+            assertTrue(layer.inSubtitleBand(x, y))
+            assertFalse(layer.inSubtitleBand(x, y - 150f))
+            slide.cueReady()
+            assertTrue(layer.inSubtitleBand(x, y))
+            slide.reset()
+        }
+    }
+
+    @Test
+    fun abortAndDetachNeverLeaveSubtitlesOffscreen() {
+        slide.drag(160f)
+        slide.drag(null)
+        shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        assertAtRest()
+        slide.drag(-120f)
+        slide.release().invoke(false)
+        slide.reset()
+        slide.cueReady()
+        assertAtRest()
+    }
+
+    @Test
+    fun aLateLookupCannotInterruptANewDrag() {
+        slide.drag(140f)
+        val stale = slide.release()
+        slide.drag(-70f)
+        stale(true)
+        assertFalse(slide.awaitingCue)
+        assertTrue(layer.translationX < 0)
+        slide.release().invoke(null)
+        shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        assertAtRest()
+    }
+
+    private fun assertAtRest() {
+        assertFalse(slide.awaitingCue)
+        assertEquals(0f, layer.translationX, .01f)
+        assertEquals(1f, layer.alpha, .01f)
+        assertEquals(-40f, layer.translationY, .01f)
+    }
+}

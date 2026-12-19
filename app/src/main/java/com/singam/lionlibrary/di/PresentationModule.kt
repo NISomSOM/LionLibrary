@@ -5,8 +5,10 @@ import com.singam.lionlibrary.presentation.home.HomeViewModel
 import com.singam.lionlibrary.presentation.library.LibraryViewModel
 import com.singam.lionlibrary.presentation.player.ExternalPlaybackRouter
 import com.singam.lionlibrary.presentation.player.PlayerViewModel
+import com.singam.lionlibrary.presentation.player.engine.AndroidDialogueNavigator
 import com.singam.lionlibrary.presentation.player.engine.AndroidPlaybackAudioFocus
 import com.singam.lionlibrary.presentation.player.engine.AndroidPlayerEngineFactory
+import com.singam.lionlibrary.presentation.player.engine.DialogueNavigator
 import com.singam.lionlibrary.presentation.player.engine.PlaybackAudioFocus
 import com.singam.lionlibrary.presentation.player.engine.PlayerEngineFactory
 import com.singam.lionlibrary.presentation.settings.SettingsViewModel
@@ -23,6 +25,7 @@ val presentationModule = module {
     factory {
         AndroidPlaybackAudioFocus(androidContext())
     } bind PlaybackAudioFocus::class
+    factory { AndroidDialogueNavigator(androidContext()) } bind DialogueNavigator::class
     factoryOf(::ExternalPlaybackRouter)
 
     viewModelOf(::LibraryViewModel)

@@ -160,6 +160,10 @@ sealed interface PlayerAction {
 
     data class OnSeek(val positionMs: Long) : PlayerAction
 
+    data class OnDialogueDrag(val offsetPx: Float?) : PlayerAction
+
+    data class OnDialogueSwipe(val positionMs: Long, val step: DialogueStep) : PlayerAction
+
     data class OnSeekBy(val offsetMs: Long) : PlayerAction
 
     data object OnSeekForward : PlayerAction
@@ -255,6 +259,7 @@ class PlayerViewModel(
     skipSegments: SkipSegmentRepository,
     private val subtitleRepository: OnlineSubtitleRepository? = null,
     private val introMatchPlaybackGate: IntroMatchPlaybackGate? = null,
+    private val dialogueNavigator: DialogueNavigator? = null,
 ) : ViewModel() {
     private val mediaType =
         // Typed route arguments arrive as the enum; restored/legacy state may hold its name.
@@ -300,6 +305,7 @@ class PlayerViewModel(
     private val manualOnly = mutableSetOf<SkipSegment>()
     private var engineSeekable = false
     private var episodesJob: Job? = null
+    private var dialogueJob: Job? = null
     private var subtitleJob: Job? = null
     private var infoHdrJob: Job? = null
     private var pendingSubtitle: OnlineSubtitle? = null
@@ -349,14 +355,21 @@ class PlayerViewModel(
         engine?.attachToView(view)
     }
 
-    fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (Int?) -> Unit) {
+    fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (SubtitleHit?) -> Unit) {
         val active = engine
-        if (active == null) onResult(null) else active.testSubtitleTouch(windowX, windowY, onResult)
+        if (active == null) return onResult(null)
+        // A decoder can clear the cue during a step. A reverse swipe at this point
+        // should move back one line, just as it would once that cue is drawn.
+        val awaitingCue = active.subtitleSlide?.awaitingCue == true
+        active.testSubtitleTouch(windowX, windowY) { hit ->
+            onResult(if (awaitingCue && hit?.inGap == true) hit.copy(inGap = false) else hit)
+        }
     }
 
     private suspend fun open(next: PlaybackTarget, vlcResumeMs: Long? = null) {
         transitioning = true
         try {
+            dialogueJob?.cancel()
             subtitleJob?.cancel()
             infoHdrJob?.cancel()
             pendingSubtitle = null
@@ -671,6 +684,78 @@ class PlayerViewModel(
         if (state.value.skipCountdown != null) mutableState.update { it.copy(skipCountdown = null) }
     }
 
+    // Anchor the swipe at touch-down, before a short line can disappear under the finger.
+    internal fun subtitleClock(): Long {
+        pendingSeekMs?.let {
+            return it
+        }
+        val active = engine ?: return mutablePosition.value
+        // Playback can cross a boundary before the renderer has changed the displayed line.
+        return active.visibleSubtitleStartMs?.plus(state.value.subtitleDelayMs)
+            ?: active.currentPositionMs
+    }
+
+    private fun stepDialogue(action: PlayerAction.OnDialogueSwipe) {
+        dialogueJob?.cancel()
+        val settle = engine?.subtitleSlide?.release()
+        dialogueJob = viewModelScope.launch {
+            var destination: Long? = null
+            try {
+                destination = dialogueDestination(action)
+            } finally {
+                settle?.invoke(if (destination != null) action.step == DialogueStep.NEXT else null)
+            }
+            destination?.let(::userSeek)
+        }
+    }
+
+    private suspend fun dialogueDestination(action: PlayerAction.OnDialogueSwipe): Long? {
+        val navigator = dialogueNavigator ?: return null
+        val current = target ?: return null
+        val before = state.value
+        if (!engineSeekable || transitioning || ended || before.isLocked || scrubbing) return null
+        val tracks = before.subtitleTracks
+        val selected = tracks.firstOrNull { it.isSelected } ?: return null
+        val path =
+            (if (selected.isExternal) current.subtitlePath else current.filePath) ?: return null
+        val index =
+            if (selected.isExternal) null else tracks.filterNot { it.isExternal }.indexOf(selected)
+        val delayMs = before.subtitleDelayMs
+        val at =
+            try {
+                navigator.adjacent(
+                    path.toUri(),
+                    index,
+                    action.positionMs - delayMs,
+                    action.step,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableEvents.send(
+                    PlayerEvent.ShowError(UiText.Resource(R.string.dialogue_unavailable))
+                )
+                return null
+            } ?: return null
+        val now = state.value
+        if (
+            target !== current ||
+                transitioning ||
+                ended ||
+                now.isLocked ||
+                scrubbing ||
+                now.seekRevision != before.seekRevision ||
+                now.subtitleDelayMs != delayMs ||
+                now.subtitleTracks != tracks ||
+                now.failure != null ||
+                now.panel != PlayerPanel.NONE
+        )
+            return null
+        val destination = at + delayMs
+        if (now.durationMs > 0 && destination >= now.durationMs) return null
+        return destination
+    }
+
     private fun userSeek(position: Long) {
         // Give the viewer a fresh countdown once playback resumes at the new position.
         cancelCountdown()
@@ -784,6 +869,11 @@ class PlayerViewModel(
             PlayerAction.Pause -> pause()
             is PlayerAction.OnHostVisibilityChanged -> engine?.setHostVisible(action.isVisible)
             is PlayerAction.OnSeek -> userSeek(action.positionMs)
+            is PlayerAction.OnDialogueDrag -> {
+                if (action.offsetPx != null) dialogueJob?.cancel()
+                engine?.subtitleSlide?.drag(action.offsetPx)
+            }
+            is PlayerAction.OnDialogueSwipe -> stepDialogue(action)
             is PlayerAction.OnSeekBy -> userSeek(mutablePosition.value + action.offsetMs)
             PlayerAction.OnSeekForward -> userSeek(mutablePosition.value + 10_000)
             PlayerAction.OnSeekBackward -> userSeek(mutablePosition.value - 10_000)
@@ -816,6 +906,7 @@ class PlayerViewModel(
                 trackDefaults.audioChosen(chosen)?.let(::rememberTracks)
             }
             is PlayerAction.SelectSubtitle -> {
+                dialogueJob?.cancel()
                 val chosen = state.value.subtitleTracks.firstOrNull { it.id == action.id }
                 engine?.selectSubtitleTrack(action.id)
                 refreshTracks()

@@ -356,6 +356,7 @@ fun SettingsScreen(
                     {
                         onAction(SettingsAction.OnPlayerGestureToggle(PlayerGesture.SWIPE_SEEK, it))
                     },
+                    description = stringResource(R.string.swipe_seek_description),
                 )
             }
             SettingsSection(stringResource(R.string.appearance)) {

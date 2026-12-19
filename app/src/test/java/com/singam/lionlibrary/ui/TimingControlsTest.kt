@@ -6,6 +6,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.singam.lionlibrary.presentation.player.DelayControl
+import com.singam.lionlibrary.presentation.player.PlayerAction
+import com.singam.lionlibrary.presentation.player.PlayerScreen
+import com.singam.lionlibrary.presentation.player.PlayerState
+import com.singam.lionlibrary.presentation.player.engine.DialogueStep
+import com.singam.lionlibrary.presentation.player.engine.SubtitleHit
 import com.singam.lionlibrary.presentation.player.scrubPosition
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import org.junit.Assert.assertEquals
@@ -19,6 +24,102 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class)
 class TimingControlsTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun subtitleSwipeStepsOnceAndPictureSwipeStillScrubs() {
+        val actions = mutableListOf<PlayerAction>()
+        var onText = true
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state =
+                        PlayerState(
+                            showControls = false,
+                            supportsSubtitlePosition = true,
+                            durationMs = 90000,
+                        ),
+                    positionMs = { 5000L },
+                    subtitleClock = { 5140L },
+                    videoSurface = {},
+                    onAction = { actions.add(it) },
+                    onBack = {},
+                    subtitleHitTest = { _, _, result ->
+                        result(if (onText) SubtitleHit(600) else null)
+                    },
+                )
+            }
+        }
+        val surface = compose.onNodeWithTag("player-gestures")
+        surface.performTouchInput {
+            swipe(center, center.copy(x = width * .85f))
+            swipe(center, center.copy(x = width * .15f))
+            down(center)
+            moveTo(center.copy(x = width * .8f))
+            cancel()
+        }
+        compose.runOnIdle {
+            assertEquals(
+                listOf(
+                    PlayerAction.OnDialogueSwipe(5140, DialogueStep.NEXT),
+                    PlayerAction.OnDialogueSwipe(5140, DialogueStep.PREVIOUS),
+                ),
+                actions.filterIsInstance<PlayerAction.OnDialogueSwipe>(),
+            )
+            val offsets =
+                actions.filterIsInstance<PlayerAction.OnDialogueDrag>().map { it.offsetPx }
+            assertEquals(1, offsets.count { it == null })
+            assertEquals(null, offsets.last())
+            org.junit.Assert.assertTrue(offsets.filterNotNull().any { it > 0f })
+            org.junit.Assert.assertTrue(offsets.filterNotNull().any { it < 0f })
+            assertEquals(0, actions.filterIsInstance<PlayerAction.OnScrub>().size)
+            actions.clear()
+            onText = false
+        }
+        surface.performTouchInput { swipe(center, center.copy(x = width * .85f)) }
+        compose.runOnIdle {
+            assertEquals(1, actions.count { it == PlayerAction.OnScrubEnd })
+            assertEquals(0, actions.filterIsInstance<PlayerAction.OnDialogueDrag>().size)
+            assertEquals(0, actions.filterIsInstance<PlayerAction.OnDialogueSwipe>().size)
+        }
+    }
+
+    @Test
+    fun swipesInTheEmptySubtitleBandUseTheNearestLinesWithoutMovingSubtitles() {
+        val actions = mutableListOf<PlayerAction>()
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state =
+                        PlayerState(
+                            showControls = false,
+                            supportsSubtitlePosition = true,
+                            durationMs = 90000,
+                        ),
+                    positionMs = { 5500L },
+                    videoSurface = {},
+                    onAction = { actions.add(it) },
+                    onBack = {},
+                    subtitleHitTest = { _, _, result -> result(SubtitleHit(inGap = true)) },
+                )
+            }
+        }
+        compose.onNodeWithTag("player-gestures").performTouchInput {
+            swipe(center, center.copy(x = width * .8f))
+            swipe(center, center.copy(x = width * .2f))
+            swipe(center, center.copy(y = height * .25f))
+        }
+        compose.runOnIdle {
+            assertEquals(
+                listOf(
+                    PlayerAction.OnDialogueSwipe(5500, DialogueStep.NEXT),
+                    PlayerAction.OnDialogueSwipe(5500, DialogueStep.LAST_STARTED),
+                ),
+                actions.filterIsInstance<PlayerAction.OnDialogueSwipe>(),
+            )
+            assertEquals(0, actions.filterIsInstance<PlayerAction.OnSubtitlePositionChange>().size)
+            assertEquals(0, actions.filterIsInstance<PlayerAction.OnScrub>().size)
+        }
+    }
 
     @Test
     fun holdRepeatsUntilReleaseOrCancellation() {

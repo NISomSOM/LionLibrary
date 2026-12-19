@@ -27,6 +27,7 @@ import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.components.ArtworkTitle
 import com.singam.lionlibrary.presentation.library.*
 import com.singam.lionlibrary.presentation.player.*
+import com.singam.lionlibrary.presentation.player.engine.SubtitleHit
 import com.singam.lionlibrary.presentation.settings.*
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -489,7 +490,9 @@ class ReleaseUiTest {
                         }
                     },
                     onBack = {},
-                    subtitleHitTest = { _, _, result -> result(600.takeIf { cueVisible }) },
+                    subtitleHitTest = { _, _, result ->
+                        result(SubtitleHit(600).takeIf { cueVisible })
+                    },
                 )
             }
         }

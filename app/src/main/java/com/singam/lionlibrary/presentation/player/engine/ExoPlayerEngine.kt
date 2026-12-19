@@ -16,11 +16,11 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -50,6 +50,9 @@ class ExoPlayerEngine(
     override val state: StateFlow<EngineState> = _state.asStateFlow()
     private var released = false
     private var attachedView: PlayerView? = null
+    override var subtitleSlide: SubtitleSlide? = null
+        private set
+
     private var subtitlesHidden = false
     private var aspectMode = AspectMode.FIT
     private var subtitleScale = 1f
@@ -89,6 +92,10 @@ class ExoPlayerEngine(
 
                 addListener(
                     object : Player.Listener {
+                        override fun onCues(cueGroup: CueGroup) {
+                            if (cueGroup.cues.isNotEmpty()) subtitleSlide?.cueReady()
+                        }
+
                         override fun onTracksChanged(tracks: Tracks) {
                             val chapters = chapters(tracks)
                             _state.update {
@@ -168,17 +175,9 @@ class ExoPlayerEngine(
         val mediaItemBuilder = MediaItem.Builder().setUri(uri)
 
         if (subtitleUri != null) {
-            val ext = subtitleUri.path?.substringAfterLast('.')?.lowercase() ?: "srt"
-            val mimeType =
-                when (ext) {
-                    "vtt" -> MimeTypes.TEXT_VTT
-                    "ass",
-                    "ssa" -> MimeTypes.TEXT_SSA
-                    else -> MimeTypes.APPLICATION_SUBRIP
-                }
             val subtitleConfig =
                 MediaItem.SubtitleConfiguration.Builder(subtitleUri)
-                    .setMimeType(mimeType)
+                    .setMimeType(subtitleMime(subtitleUri))
                     .setId(SIDECAR_SUBTITLE_ID)
                     .setLanguage(subtitleLanguage)
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
@@ -373,6 +372,7 @@ class ExoPlayerEngine(
                 playerView.addView(this, playerView.indexOfChild(frame) + 1, layoutParams)
             }
         }
+        subtitleSlide = playerView.subtitleView?.let(::SubtitleSlide)
         playerView.player = exoPlayer
         videoFrame?.addOnLayoutChangeListener(subtitleLayoutListener)
         applyAspectMode()
@@ -381,6 +381,7 @@ class ExoPlayerEngine(
     }
 
     override fun setSubtitlesHidden(hidden: Boolean) {
+        if (hidden) subtitleSlide?.reset()
         subtitlesHidden = hidden
         applySubtitlesHidden()
     }
@@ -417,13 +418,36 @@ class ExoPlayerEngine(
             SubtitleLayout.letterboxSteps(frame.height, belowVideo)
     }
 
-    override fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (Int?) -> Unit) {
-        val view = attachedView?.subtitleView
-        if (view == null || released || subtitlesHidden || exoPlayer.currentCues.cues.isEmpty()) {
-            onResult(null)
-        } else {
-            onResult(view.height.takeIf { view.hitsSubtitle(windowX, windowY) })
+    override val visibleSubtitleStartMs: Long?
+        get() {
+            val group = exoPlayer.currentCues
+            if (group.cues.isEmpty() || group.presentationTimeUs < 0) return null
+            return group.presentationTimeUs / 1000
         }
+
+    override fun testSubtitleTouch(
+        windowX: Float,
+        windowY: Float,
+        onResult: (SubtitleHit?) -> Unit,
+    ) {
+        val view = attachedView?.subtitleView
+        if (
+            view == null ||
+                released ||
+                subtitlesHidden ||
+                !exoPlayer.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT)
+        ) {
+            onResult(null)
+            return
+        }
+        val inGap = exoPlayer.currentCues.cues.isEmpty()
+        onResult(
+            when {
+                !inGap && view.hitsSubtitle(windowX, windowY) -> SubtitleHit(view.height)
+                view.inSubtitleBand(windowX, windowY, subtitleScale) -> SubtitleHit(inGap = inGap)
+                else -> null
+            }
+        )
     }
 
     override fun setAudioDelay(delayMs: Long) {
@@ -509,6 +533,8 @@ class ExoPlayerEngine(
     }
 
     private fun detachView() {
+        subtitleSlide?.reset()
+        subtitleSlide = null
         videoFrame?.removeOnLayoutChangeListener(subtitleLayoutListener)
         videoFrame = null
         attachedView?.player = null

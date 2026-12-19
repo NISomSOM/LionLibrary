@@ -80,6 +80,7 @@ class PlayerViewModelTest {
         settings: FakeSettingsRepository = FakeSettingsRepository(),
         onlineSegments: List<SkipSegment> = emptyList(),
         subtitles: OnlineSubtitleRepository? = null,
+        navigator: DialogueNavigator? = null,
     ): EngineFake {
         vm =
             PlayerViewModel(
@@ -106,9 +107,83 @@ class PlayerViewModelTest {
                         OperationResult.Success(onlineSegments)
                 },
                 subtitles,
+                dialogueNavigator = navigator,
             )
         runCurrent()
         return factory.engines.last()
+    }
+
+    @Test
+    fun dialogueSwipeUsesSelectedTrackAndDelayWithoutResuming() = playerTest {
+        val starts = listOf(100L, 420L, 800L)
+        val engine =
+            start(
+                navigator =
+                    DialogueNavigator { _, track, time, step ->
+                        assertEquals(1, track)
+                        starts.adjacentStart(time, step)
+                    }
+            )
+        engine.discoverTracks()
+        engine.emit { it.copy(isSeekable = true) }
+        runCurrent()
+        vm.onAction(PlayerAction.Pause)
+        vm.onAction(PlayerAction.OnSubtitleDelayChange(70))
+        vm.onAction(PlayerAction.OnDialogueSwipe(470, DialogueStep.NEXT))
+        runCurrent()
+        assertEquals(490L, engine.position)
+        vm.onAction(PlayerAction.OnDialogueSwipe(vm.subtitleClock(), DialogueStep.PREVIOUS))
+        runCurrent()
+        assertEquals(170L, engine.position)
+        vm.onAction(PlayerAction.OnSubtitleDelayChange(-140))
+        vm.onAction(PlayerAction.OnDialogueSwipe(370, DialogueStep.NEXT))
+        runCurrent()
+        assertEquals(730L, engine.position)
+        vm.onAction(PlayerAction.OnDialogueSwipe(600, DialogueStep.LAST_STARTED))
+        runCurrent()
+        assertEquals(350L, engine.position)
+        assertFalse(engine.state.value.isPlaying)
+    }
+
+    @Test
+    fun dialogueStepsUseTheDisplayedLineThenThePendingTargetWhenDecoderLags() = playerTest {
+        val starts = listOf(100L, 420L, 800L)
+        val engine =
+            start(
+                navigator =
+                    DialogueNavigator { _, _, time, step ->
+                        starts.adjacentStart(time, step)
+                    }
+            )
+        engine.discoverTracks()
+        engine.emit { it.copy(isSeekable = true) }
+        runCurrent()
+        vm.onAction(PlayerAction.OnSubtitleDelayChange(70))
+        engine.position = 505L
+        assertEquals(505L, vm.subtitleClock())
+        engine.visibleSubtitleStartMs = 100L
+        assertEquals(170L, vm.subtitleClock())
+        vm.onAction(PlayerAction.OnDialogueSwipe(vm.subtitleClock(), DialogueStep.NEXT))
+        runCurrent()
+        assertEquals(490L, engine.position)
+        vm.onAction(PlayerAction.OnDialogueSwipe(vm.subtitleClock(), DialogueStep.NEXT))
+        runCurrent()
+        assertEquals(870L, engine.position)
+    }
+
+    @Test
+    fun lateSubtitleLookupCannotUndoANewerSeek() = playerTest {
+        val result = CompletableDeferred<Long>()
+        val engine = start(navigator = DialogueNavigator { _, _, _, _ -> result.await() })
+        engine.discoverTracks()
+        engine.emit { it.copy(isSeekable = true) }
+        runCurrent()
+        vm.onAction(PlayerAction.OnDialogueSwipe(100, DialogueStep.NEXT))
+        runCurrent()
+        vm.onAction(PlayerAction.OnSeek(650))
+        result.complete(400L)
+        runCurrent()
+        assertEquals(650L, engine.position)
     }
 
     @Test
@@ -724,6 +799,8 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
     private var audio = emptyList<EngineTrackInfo>()
     private var subtitles = emptyList<EngineTrackInfo>()
 
+    override var visibleSubtitleStartMs: Long? = null
+
     override val currentPositionMs
         get() = position
 
@@ -786,7 +863,9 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
 
     override fun getAudioTracks() = audio
 
-    override fun getSubtitleTracks() = subtitles
+    override fun getSubtitleTracks() = subtitles.map {
+        it.copy(isSelected = it.id == selectedSubtitle)
+    }
 
     override fun selectAudioTrack(id: String) {
         selectedAudio = id

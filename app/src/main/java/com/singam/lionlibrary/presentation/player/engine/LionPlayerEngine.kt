@@ -149,10 +149,16 @@ interface LionPlayerEngine {
 
     fun minimumSubtitlePosition(): Float = SubtitleLayout.minimumPosition(engineType)
 
-    /**
-     * Reports the subtitle layer's height when a touch in window coordinates hits a visible cue.
-     */
-    fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (Int?) -> Unit) = onResult(null)
+    /** Reports subtitle text and the horizontal navigation area in window coordinates. */
+    fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (SubtitleHit?) -> Unit) =
+        onResult(null)
+
+    /** Time on the subtitle timeline, before applying the user's delay. */
+    val visibleSubtitleStartMs: Long?
+        get() = null
+
+    val subtitleSlide: SubtitleSlide?
+        get() = null
 
     /** Temporarily hides subtitles (e.g. behind the paused card) without changing the track. */
     fun setSubtitlesHidden(hidden: Boolean) {}

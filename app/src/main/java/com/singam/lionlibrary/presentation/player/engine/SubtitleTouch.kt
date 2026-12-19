@@ -11,6 +11,24 @@ import android.view.View
 import kotlin.math.ceil
 import kotlin.math.floor
 
+/** Only touching actual lettering enables vertical repositioning. */
+data class SubtitleHit(val dragHeightPx: Int? = null, val inGap: Boolean = false)
+
+/** Follow the actual caption layer, including letterboxing, scaling and vertical adjustments. */
+internal fun View.inSubtitleBand(windowX: Float, windowY: Float, textScale: Float = 1f): Boolean {
+    if (!isShown || width <= 0 || height <= 0) return false
+    val origin = IntArray(2)
+    getLocationInWindow(origin)
+    // The caption slides horizontally, even completely offscreen while a seek decodes.
+    // Keep the navigation band over the picture for the next swipe.
+    val x = windowX - origin[0] + translationX
+    val y = windowY - origin[1]
+    val h = height * scaleY
+    val bottom = h * (1f - SubtitleLayout.BASE_BOTTOM_FRACTION)
+    val line = maxOf(h * .07f * textScale, 24f * resources.displayMetrics.density)
+    return x in 0f..(width * scaleX) && y in (bottom - 2 * line)..(bottom + line * .5f)
+}
+
 /** Sample only the subtitle layer so a gesture on the picture keeps its usual meaning. */
 internal fun View.hitsSubtitle(windowX: Float, windowY: Float): Boolean {
     val region = subtitleRegion(windowX, windowY) ?: return false
@@ -30,11 +48,13 @@ internal fun SurfaceView.testSubtitlePixels(
     windowX: Float,
     windowY: Float,
     handler: Handler,
-    onResult: (Int?) -> Unit,
+    onResult: (SubtitleHit?) -> Unit,
 ) {
+    val band = inSubtitleBand(windowX, windowY)
+    val gap = if (band) SubtitleHit(inGap = true) else null
     val region = subtitleRegion(windowX, windowY)
     if (region == null || !holder.surface.isValid) {
-        onResult(null)
+        onResult(gap)
         return
     }
     val viewWidth = width
@@ -54,18 +74,22 @@ internal fun SurfaceView.testSubtitlePixels(
             sample,
             { result ->
                 val hit =
-                    result == PixelCopy.SUCCESS &&
-                        sample.hasTransparentCorner() &&
-                        sample.hasInk(scaled)
+                    when {
+                        result != PixelCopy.SUCCESS || !sample.hasTransparentCorner() -> gap
+                        sample.hasInk(scaled) -> SubtitleHit(viewHeight)
+                        !band -> null
+                        sample.hasInk(Rect(0, 0, sampleSize, sampleSize)) -> SubtitleHit()
+                        else -> gap
+                    }
                 sample.recycle()
-                onResult(viewHeight.takeIf { hit })
+                onResult(hit)
             },
             handler,
         )
     } catch (_: IllegalArgumentException) {
         // The surface can be destroyed between the validity check and the request.
         sample.recycle()
-        onResult(null)
+        onResult(gap)
     }
 }
 

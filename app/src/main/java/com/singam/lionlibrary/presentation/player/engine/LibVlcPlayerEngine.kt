@@ -40,6 +40,9 @@ class LibVlcPlayerEngine(
     private var surfaceReady = false
     private var mediaLoaded = false
     private var chaptersRead = false
+    override var subtitleSlide: SubtitleSlide? = null
+        private set
+
     private var subtitlesHidden = false
     private var subtitleScale = 1f
     private var subtitlePosition = 0f
@@ -263,7 +266,8 @@ class LibVlcPlayerEngine(
         commands.seek(positionMs)
         // Rapid taps are one discontinuity for the decoder and audio sink.
         mainHandler.removeCallbacks(dispatchSeek)
-        mainHandler.postDelayed(dispatchSeek, 120)
+        if (subtitleSlide?.awaitingCue == true) applyPendingSeek()
+        else mainHandler.postDelayed(dispatchSeek, 120)
     }
 
     private fun applyPendingSeek() {
@@ -340,6 +344,7 @@ class LibVlcPlayerEngine(
     }
 
     override fun setSubtitlesHidden(hidden: Boolean) {
+        if (hidden) subtitleSlide?.reset()
         subtitlesHidden = hidden
         applySubtitleLayout()
     }
@@ -358,7 +363,11 @@ class LibVlcPlayerEngine(
         applySubtitleLayout()
     }
 
-    override fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (Int?) -> Unit) {
+    override fun testSubtitleTouch(
+        windowX: Float,
+        windowY: Float,
+        onResult: (SubtitleHit?) -> Unit,
+    ) {
         val surface = subtitleSurface
         if (
             surface == null ||
@@ -396,6 +405,8 @@ class LibVlcPlayerEngine(
     }
 
     private fun detachViews() {
+        subtitleSlide?.reset()
+        subtitleSlide = null
         subtitleSurface?.removeOnLayoutChangeListener(subtitleLayoutListener)
         subtitleSurface = null
         mediaPlayer.detachViews()
@@ -517,6 +528,7 @@ class LibVlcPlayerEngine(
         mediaPlayer.attachViews(layout, null, true, false)
         subtitleSurface =
             layout.findViewById<SurfaceView>(VlcR.id.surface_subtitles)?.also {
+                subtitleSlide = SubtitleSlide(it)
                 it.addOnLayoutChangeListener(subtitleLayoutListener)
             }
         applySubtitleLayout()

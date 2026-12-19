@@ -26,6 +26,8 @@ object PreferencesKeys {
     val LEGACY_DOUBLE_TAP_SEEK = booleanPreferencesKey("double_tap_seek")
     val DOUBLE_TAP_SEEK_BACKWARD = booleanPreferencesKey("double_tap_seek_backward")
     val DOUBLE_TAP_SEEK_FORWARD = booleanPreferencesKey("double_tap_seek_forward")
+    val DOUBLE_TAP_BACKWARD_TICKS = intPreferencesKey("double_tap_backward_centiseconds")
+    val DOUBLE_TAP_FORWARD_TICKS = intPreferencesKey("double_tap_forward_centiseconds")
     val DOUBLE_TAP_BACKWARD_SECONDS = intPreferencesKey("double_tap_backward_seconds")
     val DOUBLE_TAP_FORWARD_SECONDS = intPreferencesKey("double_tap_forward_seconds")
     val HOLD_FOR_DOUBLE_SPEED = booleanPreferencesKey("hold_for_double_speed")

@@ -17,6 +17,8 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shadow
@@ -85,7 +87,20 @@ internal fun PlayerBottomControls(
                 modifier = Modifier.fillMaxWidth(.6f),
             )
         }
-        PlayerSeekBar(currentPositionMs, durationMs, chapters, onScrub, onScrubEnd)
+        val scrubbing = remember { mutableStateOf(false) }
+        PlayerSeekBar(
+            currentPositionMs,
+            durationMs,
+            chapters,
+            {
+                scrubbing.value = true
+                onScrub(it)
+            },
+            {
+                scrubbing.value = false
+                onScrubEnd()
+            },
+        )
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -169,15 +184,20 @@ internal fun PlayerBottomControls(
                 }
             }
 
-            PlayerTimes(currentPositionMs, durationMs)
+            PlayerTimes(currentPositionMs, durationMs, scrubbing.value)
         }
     }
 }
 
 /** "12:34 / 1:30:00" with tabular digits so the line does not jitter as seconds tick. */
 @Composable
-private fun PlayerTimes(positionMs: () -> Long, durationMs: Long, modifier: Modifier = Modifier) {
-    val elapsed = formatTime(positionMs())
+private fun PlayerTimes(
+    positionMs: () -> Long,
+    durationMs: Long,
+    scrubbing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val elapsed = if (scrubbing) preciseTime(positionMs()) else formatTime(positionMs())
     val total = formatTime(durationMs)
     val style =
         MaterialTheme.typography.labelLarge.copy(

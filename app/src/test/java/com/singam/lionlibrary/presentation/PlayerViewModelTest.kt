@@ -204,6 +204,22 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun independentSyncStepsAndReset() = playerTest {
+        val engine = start()
+        vm.onAction(PlayerAction.OnAudioDelayChange(10))
+        vm.onAction(PlayerAction.OnSubtitleDelayChange(-10))
+        assertEquals(10L, engine.audioOffset)
+        assertEquals(-10L, engine.textOffset)
+        vm.onAction(PlayerAction.OnAudioDelayReset)
+        assertEquals(0L, engine.audioOffset)
+        assertEquals(-10L, engine.textOffset)
+        vm.onAction(PlayerAction.OnSubtitleDelayReset)
+        assertEquals(0L, engine.textOffset)
+        assertEquals(1010, DoubleTapSeekDuration.fromStoredSeconds(10, 1010).ticks)
+        assertEquals(1000, DoubleTapSeekDuration.fromStoredSeconds(10).ticks)
+    }
+
+    @Test
     fun holdPlaysAtDoubleSpeedAndReleaseRestoresTheChosenSpeed() = playerTest {
         val engine = start()
         vm.onAction(PlayerAction.OnSpeedSelect(1.5f))
@@ -688,6 +704,17 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
     var position = 0L
     var delaySeek = false
     var released = false
+    var audioOffset = 0L
+    var textOffset = 0L
+
+    override fun setAudioDelay(delayMs: Long) {
+        audioOffset = delayMs
+    }
+
+    override fun setSubtitleDelay(delayMs: Long) {
+        textOffset = delayMs
+    }
+
     var speed = 1f
     var speedChanges = 0
     var lastSubtitlePosition = 0f

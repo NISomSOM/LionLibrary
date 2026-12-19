@@ -8,6 +8,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.text.TextOutput
 
 /**
@@ -32,6 +34,27 @@ internal class DelayableRenderersFactory(
     context: Context,
     subtitleStyle: SubtitleStyle,
 ) : DefaultRenderersFactory(context) {
+    // Audio drives the playback clock. Reporting a later position advances video and
+    // cues relative to the sound, so positive offsets make the sound arrive later.
+    @Volatile var audioDelayUs = 0L
+
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParams: Boolean,
+    ): AudioSink? {
+        val sink =
+            super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+                ?: return null
+        return object : ForwardingAudioSink(sink) {
+            override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+                val position = super.getCurrentPositionUs(sourceEnded)
+                return if (position == AudioSink.CURRENT_POSITION_NOT_SET) position
+                else position + audioDelayUs
+            }
+        }
+    }
+
     private val outline = SubtitleOutline(subtitleStyle)
     val textRenderers = mutableListOf<DelayedTextRenderer>()
 

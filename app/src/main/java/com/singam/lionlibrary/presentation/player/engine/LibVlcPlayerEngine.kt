@@ -67,6 +67,7 @@ class LibVlcPlayerEngine(
     private var mediaGeneration = 0L
     private var playbackSpeed = 1f
     private var aspectMode = AspectMode.FIT
+    private var audioDelayMs = 0L
     private var subtitleDelayMs = 0L
 
     private val surfaceCallback =
@@ -415,6 +416,11 @@ class LibVlcPlayerEngine(
 
     override val supportsSubtitleDelay = true
 
+    override fun setAudioDelay(delayMs: Long) {
+        audioDelayMs = delayMs
+        if (!released && mediaLoaded) mediaPlayer.setAudioDelay(delayMs * 1_000)
+    }
+
     override fun setSubtitleDelay(delayMs: Long) {
         subtitleDelayMs = delayMs
         if (!released && mediaLoaded) mediaPlayer.spuDelay = delayMs * 1_000
@@ -475,12 +481,14 @@ class LibVlcPlayerEngine(
     }
 
     /**
-     * Rate and subtitle delay reset with each new input, so they are reapplied on Playing. Playing
+     * Rate and track delays reset with each new input, so they are reapplied on Playing. Playing
      * also fires on every resume from pause; setting an unchanged rate there restarted the audio
      * output (a short dropout), so only differing values are written.
      */
     private fun applyPlaybackOptions() {
         if (mediaPlayer.rate != playbackSpeed) mediaPlayer.rate = playbackSpeed
+        val audioUs = audioDelayMs * 1_000
+        if (mediaPlayer.audioDelay != audioUs) mediaPlayer.setAudioDelay(audioUs)
         val delayUs = subtitleDelayMs * 1_000
         if (mediaPlayer.spuDelay != delayUs) mediaPlayer.spuDelay = delayUs
     }

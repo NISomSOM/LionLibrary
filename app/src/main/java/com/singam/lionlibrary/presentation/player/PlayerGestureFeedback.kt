@@ -50,16 +50,20 @@ import kotlin.math.roundToInt
 
 /** What the last double tap did, shown briefly as text. */
 internal sealed interface DoubleTapFeedback {
-    data class Seek(val offsetSeconds: Int) : DoubleTapFeedback
+    data class Seek(val offsetTicks: Int) : DoubleTapFeedback
 
     data object Paused : DoubleTapFeedback
 
     data object Resumed : DoubleTapFeedback
 }
 
-/** "+1:05" / "−0:30" for a seek offset. */
+internal fun preciseTime(ms: Long): String {
+    val rounded = (ms.coerceAtLeast(0) + 5) / 10
+    return formatTime(rounded * 10) + "." + (rounded % 100).toString().padStart(2, '0')
+}
+
 internal fun formatSeekOffset(offsetMs: Long): String =
-    (if (offsetMs < 0) "−" else "+") + formatTime(abs(offsetMs))
+    (if (offsetMs < 0) "−" else "+") + preciseTime(abs(offsetMs))
 
 @Composable
 private fun feedbackTextStyle(): TextStyle =
@@ -86,13 +90,13 @@ internal fun PlayerGestureFeedback(
                 stringResource(
                     R.string.player_seek_drag,
                     formatSeekOffset(seekDrag.offsetMs),
-                    formatTime(seekDrag.targetMs),
+                    preciseTime(seekDrag.targetMs),
                 )
             doubleTap is DoubleTapFeedback.Seek ->
                 stringResource(
-                    if (doubleTap.offsetSeconds < 0) R.string.player_seek_back_seconds
+                    if (doubleTap.offsetTicks < 0) R.string.player_seek_back_seconds
                     else R.string.player_seek_forward_seconds,
-                    abs(doubleTap.offsetSeconds),
+                    abs(doubleTap.offsetTicks) / 100.0,
                 )
             doubleTap == DoubleTapFeedback.Paused -> stringResource(R.string.player_paused)
             doubleTap == DoubleTapFeedback.Resumed -> stringResource(R.string.player_resumed)
@@ -195,13 +199,13 @@ private fun SeekDragFeedbackPreview() {
 @Preview(name = "Double tap back")
 @Composable
 private fun DoubleTapFeedbackPreview() {
-    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.Seek(-10), false) }
+    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.Seek(-1000), false) }
 }
 
 @Preview(name = "Double tap forward")
 @Composable
 private fun DoubleTapForwardFeedbackPreview() {
-    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.Seek(30), false) }
+    LionLibraryTheme { PlayerGestureFeedback(null, DoubleTapFeedback.Seek(3000), false) }
 }
 
 @Preview(name = "Double tap pause")

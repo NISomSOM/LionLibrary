@@ -72,9 +72,11 @@ class PlayerCollaboratorsTest {
 
     @Test
     fun `seek offset carries its sign`() {
-        assertThat(formatSeekOffset(65_000)).isEqualTo("+01:05")
-        assertThat(formatSeekOffset(-30_000)).isEqualTo("−00:30")
-        assertThat(formatSeekOffset(0)).isEqualTo("+00:00")
+        assertThat(formatSeekOffset(65_000)).isEqualTo("+01:05.00")
+        assertThat(formatSeekOffset(-30_000)).isEqualTo("−00:30.00")
+        assertThat(formatSeekOffset(0)).isEqualTo("+00:00.00")
+        assertThat(formatSeekOffset(10)).isEqualTo("+00:00.01")
+        assertThat(formatSeekOffset(-59_999)).isEqualTo("−01:00.00")
     }
 
     private val target =

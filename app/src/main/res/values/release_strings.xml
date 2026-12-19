@@ -90,6 +90,7 @@
     <string name="ui_external">External</string>
     <string name="ui_style">Style</string>
     <string name="ui_subtitle_delay">Delay</string>
+    <string name="ui_audio_delay">Audio delay</string>
     <string name="ui_font_size">Font size</string>
     <string name="ui_reset">Reset</string>
     <string name="ui_decrease">Decrease</string>

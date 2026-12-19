@@ -426,6 +426,10 @@ class ExoPlayerEngine(
         }
     }
 
+    override fun setAudioDelay(delayMs: Long) {
+        if (!released) renderersFactory.audioDelayUs = delayMs * 1_000
+    }
+
     override fun setSubtitleDelay(delayMs: Long) {
         if (released) return
         renderersFactory.textRenderers.forEach { it.delayUs = delayMs * 1_000 }

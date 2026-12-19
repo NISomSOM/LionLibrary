@@ -132,6 +132,8 @@ interface LionPlayerEngine {
     val supportsSubtitleDelay: Boolean
         get() = false
 
+    fun setAudioDelay(delayMs: Long) {}
+
     fun setSubtitleDelay(delayMs: Long) {}
 
     val supportsSubtitleScale: Boolean

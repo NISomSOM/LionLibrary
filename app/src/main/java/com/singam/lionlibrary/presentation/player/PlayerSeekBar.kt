@@ -38,6 +38,12 @@ import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.PlaybackChapter
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
+import kotlin.math.roundToLong
+
+internal fun scrubPosition(fraction: Float, durationMs: Long): Long {
+    if (fraction >= 1f) return durationMs
+    return ((fraction.toDouble() * durationMs / 10).roundToLong() * 10).coerceIn(0L, durationMs)
+}
 
 /** Chapter containing [positionMs]: the last one starting at or before it; null without a title. */
 internal fun chapterAt(chapters: List<PlaybackChapter>, positionMs: Long): PlaybackChapter? =
@@ -117,7 +123,7 @@ internal fun PlayerSeekBar(
                     setProgress { value ->
                         val duration = currentDuration
                         if (duration <= 0) return@setProgress false
-                        onScrub((value.coerceIn(0f, 1f) * duration).toLong())
+                        onScrub(scrubPosition(value, duration))
                         onScrubEnd()
                         true
                     }
@@ -136,7 +142,7 @@ internal fun PlayerSeekBar(
                             if (region >= 0 && now != region)
                                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             region = now
-                            onScrub((fraction * duration).toLong())
+                            onScrub(scrubPosition(fraction, duration))
                         }
                         pressed = true
                         down.consume()

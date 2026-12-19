@@ -12,17 +12,28 @@ enum class DoubleTapSeekDirection {
     FORWARD,
 }
 
-enum class DoubleTapSeekDuration(val seconds: Int) {
-    SECONDS_5(5),
-    SECONDS_10(10),
-    SECONDS_20(20),
-    SECONDS_30(30),
-    SECONDS_60(60),
-    SECONDS_120(120);
+data class DoubleTapSeekDuration(val ticks: Int) {
+    init {
+        require(ticks in 1..12000)
+    }
+
+    val seconds
+        get() = ticks / 100.0
 
     companion object {
-        fun fromStoredSeconds(seconds: Int?): DoubleTapSeekDuration =
-            entries.firstOrNull { it.seconds == seconds } ?: SECONDS_10
+        val SECONDS_5 = DoubleTapSeekDuration(500)
+        val SECONDS_10 = DoubleTapSeekDuration(1000)
+        val SECONDS_20 = DoubleTapSeekDuration(2000)
+        val SECONDS_30 = DoubleTapSeekDuration(3000)
+        val SECONDS_60 = DoubleTapSeekDuration(6000)
+        val SECONDS_120 = DoubleTapSeekDuration(12000)
+
+        fun fromStoredSeconds(seconds: Int?, ticks: Int? = null): DoubleTapSeekDuration =
+            when {
+                ticks != null && ticks in 1..12000 -> DoubleTapSeekDuration(ticks)
+                seconds != null && seconds in 1..120 -> DoubleTapSeekDuration(seconds * 100)
+                else -> SECONDS_10
+            }
     }
 }
 

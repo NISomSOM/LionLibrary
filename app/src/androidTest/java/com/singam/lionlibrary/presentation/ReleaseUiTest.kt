@@ -528,7 +528,7 @@ class ReleaseUiTest {
     }
 
     @Test
-    fun doubleTapDurationSlidersOfferSixStopsAndSaveOnlyTheirOwnDirection() {
+    fun doubleTapDurationSlidersOfferHundredthsAndSaveOnlyTheirOwnDirection() {
         var preferences by androidx.compose.runtime.mutableStateOf(PlayerGesturePreferences())
         compose.setContent {
             LionLibraryTheme {
@@ -557,21 +557,21 @@ class ReleaseUiTest {
         val forward = compose.onNodeWithContentDescription("Forward double-tap jump length")
         val stops = listOf(5, 10, 20, 30, 60, 120)
         backward.performScrollTo().assertIsDisplayed()
-        for ((stop, seconds) in stops.withIndex()) {
-            backward.performSemanticsAction(SemanticsActions.SetProgress) { it(stop.toFloat()) }
+        for (seconds in stops) {
+            backward.performSemanticsAction(SemanticsActions.SetProgress) { it(seconds.toFloat()) }
             backward.assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    "$seconds seconds",
+                    "${seconds}.00 seconds",
                 )
             )
         }
         forward
             .performScrollTo()
             .assert(
-                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "10 seconds")
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "10.00 seconds")
             )
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(60f) }
 
         compose.runOnIdle {
             assertEquals(DoubleTapSeekDuration.SECONDS_120, preferences.doubleTapBackwardDuration)
@@ -581,7 +581,7 @@ class ReleaseUiTest {
         forward
             .assertIsNotEnabled()
             .assert(
-                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "60 seconds")
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "60.00 seconds")
             )
     }
 
@@ -623,7 +623,7 @@ class ReleaseUiTest {
         }
 
         doubleTapSides()
-        compose.onNodeWithText("+120 s").assertIsDisplayed()
+        compose.onNodeWithText("+120.00 s").assertIsDisplayed()
         video.performTouchInput { doubleClick(center) }
         video.performTouchInput { longClick(center) }
         swipeBothWays()
@@ -646,7 +646,7 @@ class ReleaseUiTest {
         }
 
         doubleTapSides()
-        compose.onNodeWithText("−30 s").assertIsDisplayed()
+        compose.onNodeWithText("−30.00 s").assertIsDisplayed()
         video.performTouchInput { longClick(center) }
         swipeBothWays()
         compose.runOnIdle {

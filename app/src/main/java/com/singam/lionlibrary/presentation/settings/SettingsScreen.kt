@@ -44,6 +44,7 @@ import com.singam.lionlibrary.domain.model.PlayerGesture
 import com.singam.lionlibrary.domain.model.ScanOutcome
 import com.singam.lionlibrary.presentation.components.PageHeading
 import com.singam.lionlibrary.presentation.components.SubtitleKeyForm
+import com.singam.lionlibrary.presentation.components.repeatOnHold
 import com.singam.lionlibrary.presentation.navigation.LocalFloatingNavigationInset
 import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
@@ -628,10 +629,12 @@ private fun DoubleTapDurationSlider(
     enabled: Boolean,
     onChange: (DoubleTapSeekDuration) -> Unit,
 ) {
-    val durations = DoubleTapSeekDuration.entries
-    var selectedIndex by remember(duration, enabled) { mutableIntStateOf(duration.ordinal) }
-    val value =
-        stringResource(R.string.double_tap_duration_seconds, durations[selectedIndex].seconds)
+    var ticks by remember(duration, enabled) { mutableIntStateOf(duration.ticks) }
+    val value = stringResource(R.string.double_tap_duration_seconds, ticks / 100.0)
+    fun save(n: Int) {
+        ticks = n.coerceIn(1, 12000)
+        onChange(DoubleTapSeekDuration(ticks))
+    }
     val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else .45f)
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -643,15 +646,10 @@ private fun DoubleTapDurationSlider(
             Text(value, style = MaterialTheme.typography.bodySmall, color = tint)
         }
         Slider(
-            value = selectedIndex.toFloat(),
-            onValueChange = { selectedIndex = it.roundToInt() },
-            onValueChangeFinished = {
-                val selected = durations[selectedIndex]
-                selectedIndex = duration.ordinal
-                onChange(selected)
-            },
-            valueRange = 0f..durations.lastIndex.toFloat(),
-            steps = durations.size - 2,
+            value = ticks / 100f,
+            onValueChange = { ticks = (it * 100).roundToInt().coerceIn(1, 12000) },
+            onValueChangeFinished = { save(ticks) },
+            valueRange = 0.01f..120f,
             enabled = enabled,
             modifier =
                 Modifier.semantics {
@@ -663,12 +661,24 @@ private fun DoubleTapDurationSlider(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            durations.forEach {
-                Text(
-                    it.seconds.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tint,
-                )
+            val decrease = { save(ticks - 1) }
+            TextButton(
+                onClick = decrease,
+                enabled = enabled && ticks > 1,
+                modifier = Modifier.repeatOnHold(enabled && ticks > 1, decrease),
+            ) {
+                Text("−0.01")
+            }
+            TextButton(onClick = { save(1000) }, enabled = enabled) {
+                Text(stringResource(R.string.ui_reset))
+            }
+            val increase = { save(ticks + 1) }
+            TextButton(
+                onClick = increase,
+                enabled = enabled && ticks < 12000,
+                modifier = Modifier.repeatOnHold(enabled && ticks < 12000, increase),
+            ) {
+                Text("+0.01")
             }
         }
     }

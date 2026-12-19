@@ -14,7 +14,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -24,12 +24,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.R
+import com.singam.lionlibrary.presentation.components.repeatOnHold
 import com.singam.lionlibrary.presentation.player.engine.EngineTrackInfo
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
+import kotlin.math.roundToInt
 
 private val PanelShape = RoundedCornerShape(24.dp)
 private val RowShape = RoundedCornerShape(14.dp)
-private const val SUBTITLE_DELAY_STEP_MS = 250L
+internal const val DELAY_STEP_MS = 10L
 private const val SUBTITLE_SCALE_STEP = 0.1f
 
 /**
@@ -56,7 +58,6 @@ internal fun SubtitlePanel(
     onPositionChange: (Int) -> Unit = {},
     onSubtitleFiles: (() -> Unit)? = null,
 ) {
-    val formatLabels = rememberPlayerFormatLabels()
     val languages = PlayerFormatting.subtitleLanguages(tracks)
     val visible = PlayerFormatting.filterSubtitles(tracks, languageFilter)
     PanelSurface(modifier) {
@@ -131,13 +132,13 @@ internal fun SubtitlePanel(
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = .08f)
                     )
                     ColumnLabel(stringResource(R.string.ui_style))
-                    StepperRow(
-                        label = stringResource(R.string.ui_subtitle_delay),
-                        value = PlayerFormatting.subtitleDelay(delayMs, formatLabels),
-                        enabled = supportsDelay,
-                        onDecrease = { onDelayChange(-SUBTITLE_DELAY_STEP_MS) },
-                        onIncrease = { onDelayChange(SUBTITLE_DELAY_STEP_MS) },
-                        onReset = onDelayReset.takeIf { supportsDelay && delayMs != 0L },
+                    DelayControl(
+                        stringResource(R.string.ui_subtitle_delay),
+                        delayMs,
+                        PlayerViewModel.MAX_SUBTITLE_DELAY_MS,
+                        supportsDelay,
+                        onDelayChange,
+                        onDelayReset,
                     )
                     StepperRow(
                         label = stringResource(R.string.ui_font_size),
@@ -174,6 +175,9 @@ internal fun AudioPanel(
     onTrackSelect: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    delayMs: Long = 0,
+    onDelayChange: (Long) -> Unit = {},
+    onDelayReset: () -> Unit = {},
 ) {
     val formatLabels = rememberPlayerFormatLabels()
     PanelSurface(modifier) {
@@ -189,6 +193,16 @@ internal fun AudioPanel(
             Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            item(key = "audio-delay") {
+                DelayControl(
+                    stringResource(R.string.ui_audio_delay),
+                    delayMs,
+                    PlayerViewModel.MAX_AUDIO_DELAY_MS,
+                    true,
+                    onDelayChange,
+                    onDelayReset,
+                )
+            }
             items(tracks, key = { it.id }) { track ->
                 TrackRow(
                     title = track.label,
@@ -222,6 +236,18 @@ internal fun SpeedPanel(
     val formatLabels = rememberPlayerFormatLabels()
     PanelSurface(modifier) {
         PanelHeader(stringResource(R.string.ui_playback_speed), onDismiss)
+        val hundredths = (speed * 100).roundToInt()
+        StepperRow(
+            label = stringResource(R.string.ui_playback_speed),
+            value =
+                formatLabels.speed.format(
+                    java.util.Locale.US,
+                    "%.2f".format(java.util.Locale.US, speed),
+                ),
+            enabled = true,
+            onDecrease = { onSpeedSelect((hundredths - 1) / 100f) },
+            onIncrease = { onSpeedSelect((hundredths + 1) / 100f) },
+        )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -383,6 +409,39 @@ internal fun TrackRow(
 }
 
 @Composable
+internal fun DelayControl(
+    label: String,
+    delayMs: Long,
+    limitMs: Long,
+    enabled: Boolean,
+    onChange: (Long) -> Unit,
+    onReset: () -> Unit,
+) {
+    var preview by remember(delayMs) { mutableStateOf<Long?>(null) }
+    val shown = preview ?: delayMs
+    Column {
+        StepperRow(
+            label,
+            PlayerFormatting.subtitleDelay(shown, rememberPlayerFormatLabels()),
+            enabled,
+            onDecrease = { onChange(-DELAY_STEP_MS) },
+            onIncrease = { onChange(DELAY_STEP_MS) },
+            onReset = onReset.takeIf { enabled && delayMs != 0L },
+        )
+        Slider(
+            value = shown / 1000f,
+            valueRange = -limitMs / 1000f..limitMs / 1000f,
+            enabled = enabled,
+            onValueChange = { preview = (it * 100).roundToInt() * DELAY_STEP_MS },
+            onValueChangeFinished = {
+                preview?.let { onChange(it - delayMs) }
+                preview = null
+            },
+        )
+    }
+}
+
+@Composable
 private fun StepperRow(
     label: String,
     value: String,
@@ -400,7 +459,11 @@ private fun StepperRow(
                 }
             }
         }
-        FilledTonalIconButton(onClick = onDecrease, enabled = enabled) {
+        FilledTonalIconButton(
+            onClick = onDecrease,
+            enabled = enabled,
+            modifier = Modifier.repeatOnHold(enabled, onDecrease),
+        ) {
             Icon(Icons.Rounded.Remove, contentDescription = stringResource(R.string.ui_decrease))
         }
         Text(
@@ -414,7 +477,11 @@ private fun StepperRow(
             modifier = Modifier.widthIn(min = 64.dp),
             maxLines = 1,
         )
-        FilledTonalIconButton(onClick = onIncrease, enabled = enabled) {
+        FilledTonalIconButton(
+            onClick = onIncrease,
+            enabled = enabled,
+            modifier = Modifier.repeatOnHold(enabled, onIncrease),
+        ) {
             Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.ui_increase))
         }
     }

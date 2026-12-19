@@ -416,11 +416,11 @@ fun PlayerScreen(
                         when (zone) {
                             GestureZone.LEFT ->
                                 DoubleTapFeedback.Seek(
-                                    -currentGestures.doubleTapBackwardDuration.seconds
+                                    -currentGestures.doubleTapBackwardDuration.ticks
                                 )
                             GestureZone.RIGHT ->
                                 DoubleTapFeedback.Seek(
-                                    currentGestures.doubleTapForwardDuration.seconds
+                                    currentGestures.doubleTapForwardDuration.ticks
                                 )
                             GestureZone.CENTER ->
                                 if (currentState.isPlaying) DoubleTapFeedback.Paused
@@ -428,7 +428,7 @@ fun PlayerScreen(
                         }
                     currentOnAction(
                         if (feedback is DoubleTapFeedback.Seek)
-                            PlayerAction.OnSeekBy(feedback.offsetSeconds * 1_000L)
+                            PlayerAction.OnSeekBy(feedback.offsetTicks * 10L)
                         else PlayerAction.OnPlayPause
                     )
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -932,6 +932,9 @@ private fun PlayerPanelHost(state: PlayerState, onAction: (PlayerAction) -> Unit
             PlayerPanel.AUDIO ->
                 AudioPanel(
                     tracks = state.audioTracks,
+                    delayMs = state.audioDelayMs,
+                    onDelayChange = { onAction(PlayerAction.OnAudioDelayChange(it)) },
+                    onDelayReset = { onAction(PlayerAction.OnAudioDelayReset) },
                     onTrackSelect = { onAction(PlayerAction.SelectAudio(it)) },
                     onDismiss = dismiss,
                     modifier = panelModifier.align(Alignment.CenterEnd).sideSheet(),

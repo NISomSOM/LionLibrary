@@ -202,11 +202,13 @@ class PreferencesManager(context: Context) {
             swipeSeek = prefs[PreferencesKeys.SWIPE_SEEK] ?: true,
             doubleTapBackwardDuration =
                 DoubleTapSeekDuration.fromStoredSeconds(
-                    prefs[PreferencesKeys.DOUBLE_TAP_BACKWARD_SECONDS]
+                    prefs[PreferencesKeys.DOUBLE_TAP_BACKWARD_SECONDS],
+                    prefs[PreferencesKeys.DOUBLE_TAP_BACKWARD_TICKS],
                 ),
             doubleTapForwardDuration =
                 DoubleTapSeekDuration.fromStoredSeconds(
-                    prefs[PreferencesKeys.DOUBLE_TAP_FORWARD_SECONDS]
+                    prefs[PreferencesKeys.DOUBLE_TAP_FORWARD_SECONDS],
+                    prefs[PreferencesKeys.DOUBLE_TAP_FORWARD_TICKS],
                 ),
         )
     }
@@ -228,10 +230,10 @@ class PreferencesManager(context: Context) {
     ) {
         val key =
             when (direction) {
-                DoubleTapSeekDirection.BACKWARD -> PreferencesKeys.DOUBLE_TAP_BACKWARD_SECONDS
-                DoubleTapSeekDirection.FORWARD -> PreferencesKeys.DOUBLE_TAP_FORWARD_SECONDS
+                DoubleTapSeekDirection.BACKWARD -> PreferencesKeys.DOUBLE_TAP_BACKWARD_TICKS
+                DoubleTapSeekDirection.FORWARD -> PreferencesKeys.DOUBLE_TAP_FORWARD_TICKS
             }
-        portable.edit { prefs -> prefs[key] = duration.seconds }
+        portable.edit { prefs -> prefs[key] = duration.ticks }
     }
 }
 

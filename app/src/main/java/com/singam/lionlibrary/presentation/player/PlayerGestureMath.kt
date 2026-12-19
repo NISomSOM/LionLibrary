@@ -45,7 +45,7 @@ internal object PlayerGestureMath {
     /** Signed seek offset for a horizontal drag of [dragPx] on a [widthPx]-wide surface. */
     fun seekOffsetMs(dragPx: Float, widthPx: Float, durationMs: Long): Long {
         if (widthPx <= 0f || durationMs <= 0L || dragPx.isNaN()) return 0L
-        return (dragPx / widthPx * seekWindowMs(durationMs)).roundToLong()
+        return (dragPx / widthPx * seekWindowMs(durationMs) / 10).roundToLong() * 10
     }
 
     /** Target position for a drag that started at [startMs], kept inside the file. */

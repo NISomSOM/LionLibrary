@@ -44,6 +44,7 @@ data class PlayerState(
     val panel: PlayerPanel = PlayerPanel.NONE,
     val playbackSpeed: Float = 1f,
     val aspectMode: AspectMode = AspectMode.FIT,
+    val audioDelayMs: Long = 0,
     val subtitleDelayMs: Long = 0,
     val subtitleScale: Float = 1f,
     /** Steps above (positive) or below (negative) the default subtitle height. */
@@ -206,6 +207,10 @@ sealed interface PlayerAction {
     data object OnAspectCycle : PlayerAction
 
     data class OnHostVisibilityChanged(val isVisible: Boolean) : PlayerAction
+
+    data class OnAudioDelayChange(val deltaMs: Long) : PlayerAction
+
+    data object OnAudioDelayReset : PlayerAction
 
     data class OnSubtitleDelayChange(val deltaMs: Long) : PlayerAction
 
@@ -886,6 +891,9 @@ class PlayerViewModel(
                 engine?.setAspectMode(next)
                 mutableState.update { it.copy(aspectMode = next) }
             }
+            is PlayerAction.OnAudioDelayChange ->
+                setAudioDelay(state.value.audioDelayMs + action.deltaMs)
+            PlayerAction.OnAudioDelayReset -> setAudioDelay(0)
             is PlayerAction.OnSubtitleDelayChange ->
                 setSubtitleDelay(state.value.subtitleDelayMs + action.deltaMs)
             PlayerAction.OnSubtitleDelayReset -> setSubtitleDelay(0)
@@ -1048,6 +1056,7 @@ class PlayerViewModel(
                 selected.replaceSidecar(path.toUri(), file.uri.toUri(), position, paused = !resume)
                 refreshReadyTracks(selected.state.value)
                 selected.setPlaybackSpeed(previous.playbackSpeed)
+                selected.setAudioDelay(previous.audioDelayMs)
                 if (selected.supportsSubtitleDelay)
                     selected.setSubtitleDelay(previous.subtitleDelayMs)
                 if (resume && playRequested && !pausedByLifecycle) play()
@@ -1083,6 +1092,12 @@ class PlayerViewModel(
             audio = selected.getAudioTracks().firstOrNull { it.isSelected },
             subtitle = selected.getSubtitleTracks().firstOrNull { it.isSelected },
         )
+    }
+
+    private fun setAudioDelay(delayMs: Long) {
+        val bounded = delayMs.coerceIn(-MAX_AUDIO_DELAY_MS, MAX_AUDIO_DELAY_MS)
+        engine?.setAudioDelay(bounded)
+        mutableState.update { it.copy(audioDelayMs = bounded) }
     }
 
     private fun setSubtitleDelay(delayMs: Long) {
@@ -1233,6 +1248,7 @@ class PlayerViewModel(
         const val MAX_SPEED = 3f
         const val MIN_SUBTITLE_SCALE = 0.5f
         const val MAX_SUBTITLE_SCALE = 2f
+        const val MAX_AUDIO_DELAY_MS = 5_000L
         const val MAX_SUBTITLE_DELAY_MS = 60_000L
         const val HOLD_SPEED = 2f
     }

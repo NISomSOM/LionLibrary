@@ -153,6 +153,9 @@ interface LionPlayerEngine {
     fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (SubtitleHit?) -> Unit) =
         onResult(null)
 
+    /** A null result delegates to the independent subtitle reader. */
+    fun indexedDialogue(uri: Uri, track: Int, timeMs: Long, step: DialogueStep): Long? = null
+
     /** Time on the subtitle timeline, before applying the user's delay. */
     val visibleSubtitleStartMs: Long?
         get() = null

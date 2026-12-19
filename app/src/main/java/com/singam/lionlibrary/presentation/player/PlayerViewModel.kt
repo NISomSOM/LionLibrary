@@ -697,13 +697,13 @@ class PlayerViewModel(
 
     private fun stepDialogue(action: PlayerAction.OnDialogueSwipe) {
         dialogueJob?.cancel()
-        val settle = engine?.subtitleSlide?.release()
+        val settle = engine?.subtitleSlide?.release(action.step == DialogueStep.NEXT)
         dialogueJob = viewModelScope.launch {
             var destination: Long? = null
             try {
                 destination = dialogueDestination(action)
             } finally {
-                settle?.invoke(if (destination != null) action.step == DialogueStep.NEXT else null)
+                settle?.invoke(destination != null)
             }
             destination?.let(::userSeek)
         }
@@ -721,14 +721,12 @@ class PlayerViewModel(
         val index =
             if (selected.isExternal) null else tracks.filterNot { it.isExternal }.indexOf(selected)
         val delayMs = before.subtitleDelayMs
+        val uri = path.toUri()
+        val timeMs = action.positionMs - delayMs
         val at =
             try {
-                navigator.adjacent(
-                    path.toUri(),
-                    index,
-                    action.positionMs - delayMs,
-                    action.step,
-                )
+                index?.let { engine?.indexedDialogue(uri, it, timeMs, action.step) }
+                    ?: navigator.adjacent(uri, index, timeMs, action.step)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

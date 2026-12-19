@@ -60,8 +60,8 @@ class TimingControlsTest {
         compose.runOnIdle {
             assertEquals(
                 listOf(
-                    PlayerAction.OnDialogueSwipe(5140, DialogueStep.NEXT),
                     PlayerAction.OnDialogueSwipe(5140, DialogueStep.PREVIOUS),
+                    PlayerAction.OnDialogueSwipe(5140, DialogueStep.NEXT),
                 ),
                 actions.filterIsInstance<PlayerAction.OnDialogueSwipe>(),
             )
@@ -111,8 +111,8 @@ class TimingControlsTest {
         compose.runOnIdle {
             assertEquals(
                 listOf(
-                    PlayerAction.OnDialogueSwipe(5500, DialogueStep.NEXT),
                     PlayerAction.OnDialogueSwipe(5500, DialogueStep.LAST_STARTED),
+                    PlayerAction.OnDialogueSwipe(5500, DialogueStep.NEXT),
                 ),
                 actions.filterIsInstance<PlayerAction.OnDialogueSwipe>(),
             )

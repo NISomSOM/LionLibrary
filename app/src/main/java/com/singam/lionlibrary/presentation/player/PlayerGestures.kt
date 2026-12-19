@@ -275,7 +275,7 @@ private suspend fun AwaitPointerEventScope.dragSubtitle(
             if (kotlin.math.abs(dx) >= 2 * viewConfiguration.touchSlop) {
                 handler.onDialogueSwipe(
                     when {
-                        dx > 0f -> DialogueStep.NEXT
+                        dx < 0f -> DialogueStep.NEXT
                         hit.inGap -> DialogueStep.LAST_STARTED
                         else -> DialogueStep.PREVIOUS
                     }

@@ -41,7 +41,7 @@
     <string name="double_tap_backward_duration">Backward double-tap jump length</string>
     <string name="double_tap_forward_duration">Forward double-tap jump length</string>
     <string name="hold_for_double_speed">Hold for 2× speed</string>
-    <string name="swipe_seek_description">Swipe on the picture to seek. In the subtitle area, swipe right for the next line or left for the previous one, even between lines.</string>
+    <string name="swipe_seek_description">Swipe on the picture to seek. In the subtitle area, swipe left for the next line or right for the previous one, even between lines.</string>
     <string name="swipe_to_seek">Swipe to seek</string>
 
     <string name="subtitle_files">Online and saved subtitles</string>

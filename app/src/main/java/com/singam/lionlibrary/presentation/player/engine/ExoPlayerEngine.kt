@@ -24,6 +24,7 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.metadata.Chapter
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
@@ -64,6 +65,8 @@ class ExoPlayerEngine(
 
     private val renderersFactory = DelayableRenderersFactory(context, subtitleStyle)
 
+    private val dialogueIndex = MatroskaDialogueIndex()
+
     val exoPlayer: ExoPlayer =
         ExoPlayer.Builder(
                 context,
@@ -73,6 +76,7 @@ class ExoPlayerEngine(
                     setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 },
             )
+            .setMediaSourceFactory(DefaultMediaSourceFactory(context, dialogueIndex))
             // Movie audio attributes for the AudioTrack. Focus stays with PlaybackAudioFocus.
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -417,6 +421,9 @@ class ExoPlayerEngine(
         return super.minimumSubtitlePosition() -
             SubtitleLayout.letterboxSteps(frame.height, belowVideo)
     }
+
+    override fun indexedDialogue(uri: Uri, track: Int, timeMs: Long, step: DialogueStep): Long? =
+        dialogueIndex.adjacent(uri, track, timeMs, step)
 
     override val visibleSubtitleStartMs: Long?
         get() {

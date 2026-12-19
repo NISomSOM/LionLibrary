@@ -50,10 +50,10 @@ class SubtitleSlideTest {
             slide.drag(direction * 150)
             assertTrue(layer.translationX * direction > 0)
             val releasedX = layer.translationX
-            val settle = slide.release()
-            shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS)
-            assertEquals(releasedX, layer.translationX, .01f)
-            settle(direction > 0f)
+            val settle = slide.release(direction < 0f)
+            shadowOf(Looper.getMainLooper()).idleFor(80, TimeUnit.MILLISECONDS)
+            assertTrue((layer.translationX - releasedX) * direction > 0f)
+            settle(true)
             assertTrue(slide.awaitingCue)
             slide.cueReady()
             assertTrue(layer.translationX * direction < 0)
@@ -63,14 +63,42 @@ class SubtitleSlideTest {
     }
 
     @Test
+    fun aSecondSwipeMovesTheIncomingLineFromItsCurrentPosition() {
+        slide.drag(-120f)
+        slide.release(true).invoke(true)
+        slide.cueReady()
+        val before = layer.translationX
+        assertTrue(before > 40f)
+        slide.drag(-30f)
+        assertTrue(layer.translationX in (before - 30f)..before)
+        shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        assertTrue(layer.translationX in -30f..-25f)
+        slide.drag(null)
+        shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        assertAtRest()
+    }
+
+    @Test
+    fun aMissingDestinationReturnsSmoothlyEvenAfterTheLineFadedOut() {
+        slide.drag(120f)
+        val settle = slide.release(false)
+        shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
+        assertEquals(0f, layer.alpha, .01f)
+        settle(false)
+        assertEquals(0f, layer.alpha, .01f)
+        shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        assertAtRest()
+    }
+
+    @Test
     fun navigationBandStaysOverThePictureWhileTheLineMoves() {
         val location = IntArray(2)
         layer.getLocationInWindow(location)
         val x = location[0] + 400f
         val y = location[1] + 350f
         for (forward in listOf(true, false)) {
-            slide.drag(if (forward) 150f else -150f)
-            slide.release().invoke(forward)
+            slide.drag(if (forward) -150f else 150f)
+            slide.release(forward).invoke(true)
             assertTrue(layer.inSubtitleBand(x, y))
             assertFalse(layer.inSubtitleBand(x, y - 150f))
             slide.cueReady()
@@ -86,7 +114,7 @@ class SubtitleSlideTest {
         shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
         assertAtRest()
         slide.drag(-120f)
-        slide.release().invoke(false)
+        slide.release(true).invoke(true)
         slide.reset()
         slide.cueReady()
         assertAtRest()
@@ -95,12 +123,12 @@ class SubtitleSlideTest {
     @Test
     fun aLateLookupCannotInterruptANewDrag() {
         slide.drag(140f)
-        val stale = slide.release()
+        val stale = slide.release(false)
         slide.drag(-70f)
         stale(true)
         assertFalse(slide.awaitingCue)
         assertTrue(layer.translationX < 0)
-        slide.release().invoke(null)
+        slide.release(true).invoke(false)
         shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
         assertAtRest()
     }

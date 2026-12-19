@@ -58,6 +58,18 @@ class ExoPlayerEngine(
     private var aspectMode = AspectMode.FIT
     private var subtitleScale = 1f
     private var subtitlePosition = 0f
+    private val subtitleLift = SubtitleLift { px ->
+        // Media3 applies bottom padding only to cues without an authored line.
+        attachedView?.subtitleView?.let { view ->
+            if (view.height > 0)
+                view.setBottomPaddingFraction(
+                    SubtitleLayout.BASE_BOTTOM_FRACTION + px / view.height
+                )
+        }
+    }
+    private val captionLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        applySubtitlePosition()
+    }
     private var videoFrame: AspectRatioFrameLayout? = null
     private val subtitleLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         updateSubtitleFrame()
@@ -369,6 +381,7 @@ class ExoPlayerEngine(
             )
             setApplyEmbeddedFontSizes(false)
             setBottomPaddingFraction(SubtitleLayout.BASE_BOTTOM_FRACTION)
+            addOnLayoutChangeListener(captionLayoutListener)
             val frame = videoFrame
             if (frame != null && parent === frame) {
                 // Keep the cue layout aligned with the picture while drawing in the full player.
@@ -451,7 +464,8 @@ class ExoPlayerEngine(
         onResult(
             when {
                 !inGap && view.hitsSubtitle(windowX, windowY) -> SubtitleHit(view.height)
-                view.inSubtitleBand(windowX, windowY, subtitleScale) -> SubtitleHit(inGap = inGap)
+                view.inSubtitleBand(windowX, windowY, subtitleScale, subtitleLift.pixels) ->
+                    SubtitleHit(inGap = inGap)
                 else -> null
             }
         )
@@ -509,6 +523,11 @@ class ExoPlayerEngine(
         )
     }
 
+    override fun setSubtitleLimit(windowY: Float?) {
+        subtitleLift.limit = windowY
+        applySubtitlePosition()
+    }
+
     private fun applySubtitlePosition() {
         attachedView?.subtitleView?.let { view ->
             view.translationY =
@@ -516,6 +535,7 @@ class ExoPlayerEngine(
                     subtitlePosition.coerceAtLeast(minimumSubtitlePosition()),
                     videoFrame?.height ?: view.height,
                 )
+            subtitleLift.update(view, view.translationY)
         }
     }
 
@@ -540,6 +560,8 @@ class ExoPlayerEngine(
     }
 
     private fun detachView() {
+        attachedView?.subtitleView?.removeOnLayoutChangeListener(captionLayoutListener)
+        subtitleLift.reset()
         subtitleSlide?.reset()
         subtitleSlide = null
         videoFrame?.removeOnLayoutChangeListener(subtitleLayoutListener)

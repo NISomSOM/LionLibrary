@@ -2,6 +2,7 @@ package com.singam.lionlibrary.ui
 
 import android.app.Application
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -119,6 +120,41 @@ class TimingControlsTest {
             assertEquals(0, actions.filterIsInstance<PlayerAction.OnSubtitlePositionChange>().size)
             assertEquals(0, actions.filterIsInstance<PlayerAction.OnScrub>().size)
         }
+    }
+
+    @Test
+    fun captionLimitTracksFooterContentAndClearsWhenControlsLeave() {
+        val state = mutableStateOf(PlayerState(title = "Movie", showControls = true))
+        val compact = mutableStateOf(false)
+        var limit: Float? = null
+        compose.setContent {
+            LionLibraryTheme {
+                PlayerScreen(
+                    state = state.value,
+                    positionMs = { 0L },
+                    videoSurface = {},
+                    onAction = {},
+                    onBack = {},
+                    compact = compact.value,
+                    onSubtitleLimit = { limit = it },
+                )
+            }
+        }
+        val initial = compose.runOnIdle { checkNotNull(limit) }
+        compose.runOnIdle { state.value = state.value.copy(subtitle = "S1 E3") }
+        compose.runOnIdle {
+            check(checkNotNull(limit) < initial)
+            state.value = state.value.copy(showControls = false)
+        }
+        compose.runOnIdle {
+            assertEquals(null, limit)
+            state.value = state.value.copy(showControls = true)
+        }
+        compose.runOnIdle {
+            checkNotNull(limit)
+            compact.value = true
+        }
+        compose.runOnIdle { assertEquals(null, limit) }
     }
 
     @Test

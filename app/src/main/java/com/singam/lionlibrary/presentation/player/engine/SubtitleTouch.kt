@@ -15,7 +15,12 @@ import kotlin.math.floor
 data class SubtitleHit(val dragHeightPx: Int? = null, val inGap: Boolean = false)
 
 /** Follow the actual caption layer, including letterboxing, scaling and vertical adjustments. */
-internal fun View.inSubtitleBand(windowX: Float, windowY: Float, textScale: Float = 1f): Boolean {
+internal fun View.inSubtitleBand(
+    windowX: Float,
+    windowY: Float,
+    textScale: Float = 1f,
+    liftPx: Float = 0f,
+): Boolean {
     if (!isShown || width <= 0 || height <= 0) return false
     val origin = IntArray(2)
     getLocationInWindow(origin)
@@ -24,7 +29,7 @@ internal fun View.inSubtitleBand(windowX: Float, windowY: Float, textScale: Floa
     val x = windowX - origin[0] + translationX
     val y = windowY - origin[1]
     val h = height * scaleY
-    val bottom = h * (1f - SubtitleLayout.BASE_BOTTOM_FRACTION)
+    val bottom = h * (1f - SubtitleLayout.BASE_BOTTOM_FRACTION) - liftPx
     val line = maxOf(h * .07f * textScale, 24f * resources.displayMetrics.density)
     return x in 0f..(width * scaleX) && y in (bottom - 2 * line)..(bottom + line * .5f)
 }
@@ -90,6 +95,37 @@ internal fun SurfaceView.testSubtitlePixels(
         // The surface can be destroyed between the validity check and the request.
         sample.recycle()
         onResult(gap)
+    }
+}
+
+/** A blank surface keeps the usual navigation band. Never lift an upper caption. */
+internal fun SurfaceView.readSubtitleBottom(handler: Handler, result: (Float?) -> Unit) {
+    val size = 128
+    val sample = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    try {
+        PixelCopy.request(
+            this,
+            sample,
+            { status ->
+                val bottom =
+                    if (status == PixelCopy.SUCCESS && sample.hasTransparentCorner()) {
+                        val pixels = IntArray(size * size)
+                        sample.getPixels(pixels, 0, size, 0, 0, size, size)
+                        val last = pixels.indexOfLast { Color.alpha(it) >= 32 }
+                        when {
+                            last < 0 -> null
+                            last < pixels.size / 2 -> 0f
+                            else -> (last / size + 1) / size.toFloat()
+                        }
+                    } else null
+                sample.recycle()
+                result(bottom)
+            },
+            handler,
+        )
+    } catch (_: IllegalArgumentException) {
+        sample.recycle()
+        result(null)
     }
 }
 

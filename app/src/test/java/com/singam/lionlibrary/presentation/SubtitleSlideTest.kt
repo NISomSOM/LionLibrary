@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Looper
 import android.widget.FrameLayout
 import android.widget.TextView
+import com.singam.lionlibrary.presentation.player.engine.SubtitleLift
 import com.singam.lionlibrary.presentation.player.engine.SubtitleSlide
 import com.singam.lionlibrary.presentation.player.engine.inSubtitleBand
 import java.util.concurrent.TimeUnit
@@ -105,6 +106,46 @@ class SubtitleSlideTest {
             assertTrue(layer.inSubtitleBand(x, y))
             slide.reset()
         }
+    }
+
+    @Test
+    fun liftFollowsTheMeasuredFooterAndRestoresManualHeightWithoutAccumulation() {
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        val base = layer.translationY
+        val origin = IntArray(2)
+        layer.getLocationInWindow(origin)
+        val bottom = origin[1] + layer.height * .948f
+        val lift = SubtitleLift { layer.translationY = base - it }
+        fun measure(limit: Float?, fraction: Float = .948f) {
+            lift.limit = limit
+            lift.update(layer, base, fraction)
+            shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        }
+        measure(bottom + 20f)
+        assertEquals(base, layer.translationY, .01f)
+        repeat(3) {
+            measure(bottom - 50f)
+            assertEquals(base - 50f, layer.translationY, .1f)
+        }
+        measure(bottom - 80f)
+        assertEquals(base - 80f, layer.translationY, .1f)
+        measure(bottom - 80f, .2f)
+        assertEquals(base, layer.translationY, .1f)
+        measure(bottom - 50f)
+        measure(null)
+        assertAtRest()
+    }
+
+    @Test
+    fun paddingMovesTheEmptySwipeBandEvenWhileTheLayerSlides() {
+        val origin = IntArray(2)
+        layer.getLocationInWindow(origin)
+        val x = origin[0] + 400f
+        val y = origin[1] + 355f
+        slide.drag(-150f)
+        assertTrue(layer.inSubtitleBand(x, y))
+        assertFalse(layer.inSubtitleBand(x, y, liftPx = 100f))
+        assertTrue(layer.inSubtitleBand(x, y - 100f, liftPx = 100f))
     }
 
     @Test

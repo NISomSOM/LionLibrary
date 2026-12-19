@@ -355,6 +355,10 @@ class PlayerViewModel(
         engine?.attachToView(view)
     }
 
+    fun setSubtitleLimit(windowY: Float?) {
+        engine?.setSubtitleLimit(windowY)
+    }
+
     fun testSubtitleTouch(windowX: Float, windowY: Float, onResult: (SubtitleHit?) -> Unit) {
         val active = engine
         if (active == null) return onResult(null)

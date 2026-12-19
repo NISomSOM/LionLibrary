@@ -48,6 +48,12 @@ class LibVlcPlayerEngine(
     private var subtitlePosition = 0f
     private var hasSubRipDialogue = false
     private var subtitleSurface: SurfaceView? = null
+    private var subtitleBaseY = 0f
+    private var subtitleBottom = 1f - SubtitleLayout.BASE_BOTTOM_FRACTION
+    private var samplingBottom = false
+    private val subtitleLift = SubtitleLift { px ->
+        if (!subtitlesHidden) subtitleSurface?.translationY = subtitleBaseY - px
+    }
     private val subtitleLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         applySubtitleLayout()
     }
@@ -163,7 +169,8 @@ class LibVlcPlayerEngine(
                             finishPreroll()
                         }
                     }
-                    MediaPlayer.Event.TimeChanged ->
+                    MediaPlayer.Event.TimeChanged -> {
+                        sampleSubtitleBottom()
                         mutableState.update {
                             it.copy(
                                 currentPositionMs = event.timeChanged.coerceAtLeast(0),
@@ -171,6 +178,7 @@ class LibVlcPlayerEngine(
                                     mediaPlayer.length.takeIf { ms -> ms > 0 } ?: it.durationMs,
                             )
                         }
+                    }
                     MediaPlayer.Event.LengthChanged ->
                         if (event.lengthChanged > 0)
                             mutableState.update {
@@ -382,6 +390,35 @@ class LibVlcPlayerEngine(
         }
     }
 
+    override fun setSubtitleLimit(windowY: Float?) {
+        subtitleLift.limit = windowY
+        if (windowY == null) subtitleBottom = 1f - SubtitleLayout.BASE_BOTTOM_FRACTION
+        applySubtitleLayout()
+    }
+
+    // VLC provides no cue positions. Sample only its transparent subtitle surface, while
+    // controls are visible, at the existing playback ticks rather than on every frame.
+    private fun sampleSubtitleBottom() {
+        val surface = subtitleSurface ?: return
+        if (
+            subtitleLift.limit == null ||
+                subtitlesHidden ||
+                samplingBottom ||
+                !mediaLoaded ||
+                mediaPlayer.spuTrack < 0 ||
+                !surface.holder.surface.isValid
+        )
+            return
+        samplingBottom = true
+        surface.readSubtitleBottom(mainHandler) { fraction ->
+            samplingBottom = false
+            if (surface === subtitleSurface && subtitleLift.limit != null && !subtitlesHidden) {
+                subtitleBottom = fraction ?: (1f - SubtitleLayout.BASE_BOTTOM_FRACTION)
+                subtitleLift.update(surface, subtitleBaseY, subtitleBottom)
+            }
+        }
+    }
+
     private fun applySubtitleLayout() {
         val surface = subtitleSurface ?: return
         // Moving the layer off-screen keeps its Surface alive and the current SPU cue decoded.
@@ -390,9 +427,14 @@ class LibVlcPlayerEngine(
         surface.scaleX = subtitleScale
         surface.scaleY = subtitleScale
         val baseline = if (hasSubRipDialogue) SubtitleLayout.VLC_SRT_BOTTOM_OFFSET_STEPS else 0f
-        surface.translationY =
-            if (subtitlesHidden) (surface.height + (currentLayout?.height ?: 0)) * 2f
-            else SubtitleLayout.translationY(subtitlePosition + baseline, surface.height)
+        subtitleBaseY = SubtitleLayout.translationY(subtitlePosition + baseline, surface.height)
+        if (subtitlesHidden) {
+            surface.translationY = (surface.height + (currentLayout?.height ?: 0)) * 2f
+        } else {
+            surface.translationY = subtitleBaseY - subtitleLift.pixels
+            subtitleLift.update(surface, subtitleBaseY, subtitleBottom)
+            sampleSubtitleBottom()
+        }
     }
 
     private fun updateSubtitleBaseline(selected: Int = mediaPlayer.spuTrack) {
@@ -405,6 +447,8 @@ class LibVlcPlayerEngine(
     }
 
     private fun detachViews() {
+        subtitleLift.reset()
+        subtitleBottom = 1f - SubtitleLayout.BASE_BOTTOM_FRACTION
         subtitleSlide?.reset()
         subtitleSlide = null
         subtitleSurface?.removeOnLayoutChangeListener(subtitleLayoutListener)

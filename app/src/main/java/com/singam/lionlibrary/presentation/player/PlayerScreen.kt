@@ -292,6 +292,7 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         levels = levels,
         subtitleHitTest = viewModel::testSubtitleTouch,
         subtitleClock = viewModel::subtitleClock,
+        onSubtitleLimit = viewModel::setSubtitleLimit,
         buttonVolumeLevels = buttonVolumeLevels,
         gestures = gestures,
         clockTime = clockTime,
@@ -346,6 +347,7 @@ fun PlayerScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     levels: PlayerLevelController = remember { InMemoryPlayerLevelController() },
     subtitleClock: () -> Long = positionMs,
+    onSubtitleLimit: (Float?) -> Unit = {},
     subtitleHitTest: (Float, Float, (SubtitleHit?) -> Unit) -> Unit = { _, _, onResult ->
         onResult(null)
     },
@@ -624,6 +626,14 @@ fun PlayerScreen(
                 state.panel != PlayerPanel.SUBTITLE_FILES &&
                 state.panel != PlayerPanel.AUDIO &&
                 state.panel != PlayerPanel.EPISODES
+        // Measure the whole footer, including title, optional chapter and safe insets.
+        // AnimatedVisibility keeps its children placed during fade-out.
+        var footerTop by remember { mutableStateOf<Float?>(null) }
+        val gapPx = with(LocalDensity.current) { 8.dp.toPx() }
+        val limit = if (showPlaybackControls) footerTop?.minus(gapPx) else null
+        LaunchedEffect(state.session, limit) { onSubtitleLimit(limit) }
+        DisposableEffect(Unit) { onDispose { onSubtitleLimit(null) } }
+
         AnimatedVisibility(
             visible = state.isPauseCardVisible,
             enter = fadeIn(),
@@ -712,7 +722,8 @@ fun PlayerScreen(
                     modifier =
                         Modifier.align(Alignment.BottomCenter)
                             .safeDrawingPadding()
-                            .padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                            .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+                            .onGloballyPositioned { footerTop = it.localToWindow(Offset.Zero).y },
                 )
             }
         }

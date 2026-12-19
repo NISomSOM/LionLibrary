@@ -147,6 +147,9 @@ interface LionPlayerEngine {
     /** Raises (positive) or lowers (negative) subtitles by [steps] of [SubtitleLayout.STEP]. */
     fun setSubtitlePosition(steps: Float) {}
 
+    /** Lowest unobstructed caption edge in window pixels, or null without a footer. */
+    fun setSubtitleLimit(windowY: Float?) {}
+
     fun minimumSubtitlePosition(): Float = SubtitleLayout.minimumPosition(engineType)
 
     /** Reports subtitle text and the horizontal navigation area in window coordinates. */

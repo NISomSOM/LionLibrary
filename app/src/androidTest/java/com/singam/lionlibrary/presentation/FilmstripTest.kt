@@ -25,21 +25,46 @@ class FilmstripTest {
     private val bar
         get() = compose.onNodeWithContentDescription(context.getString(R.string.cd_seek_bar))
 
+    private val footer
+        get() = compose.onNodeWithTag("player-footer")
+
     private val row
         get() = compose.onNodeWithTag("filmstrip")
 
-    private fun player(path: String? = null, playing: Boolean = false) {
+    private fun player(path: String? = null, playing: Boolean = false, durationMs: Long = 30_000L) {
         compose.setContent {
             back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             LionLibraryTheme {
                 PlayerScreen(
-                    state = PlayerState(durationMs = 30000, isPlaying = playing, videoPath = path),
+                    state =
+                        PlayerState(durationMs = durationMs, isPlaying = playing, videoPath = path),
                     positionMs = { 10000L },
                     videoSurface = {},
                     onAction = { actions.add(it) },
                     onBack = {},
                 )
             }
+        }
+    }
+
+    @Test
+    fun filmstripRisesIntoPlaceWithoutSeeking() {
+        player()
+        compose.mainClock.autoAdvance = false
+        try {
+            footer.performTouchInput { swipeUp() }
+            fun topAfter(ms: Long): Float {
+                compose.mainClock.advanceTimeBy(ms)
+                return row.fetchSemanticsNode().positionInRoot.y
+            }
+            val early = topAfter(64)
+            val middle = topAfter(80)
+            val settled = topAfter(240)
+            assertTrue("Filmstrip Y: $early, $middle, $settled", early > middle && middle > settled)
+            assertEquals(settled, topAfter(100), .5f)
+            compose.runOnIdle { assertEquals(listOf(PlayerAction.Pause), actions) }
+        } finally {
+            compose.mainClock.autoAdvance = true
         }
     }
 
@@ -82,7 +107,7 @@ class FilmstripTest {
                     actions.filterIsInstance<PlayerAction.OnSeek>(),
                 )
             }
-            bar.performTouchInput { swipeUp() }
+            footer.performTouchInput { swipeUp() }
             row.assertIsDisplayed()
         } finally {
             file.delete()
@@ -92,12 +117,12 @@ class FilmstripTest {
     @Test
     fun pullUpAnchorsAtPlaybackThenCancelRestoresPositionAndPlayState() {
         player(playing = true)
-        bar.performTouchInput { swipe(center, center - Offset(0f, height * 2f)) }
+        footer.performTouchInput { swipe(center, center - Offset(0f, height * 2f)) }
         row.assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(
                 listOf(PlayerAction.Pause),
-                actions.filterNot { it is PlayerAction.OnTimelineDrag },
+                actions,
             )
         }
         row.performTouchInput { swipeLeft() }
@@ -110,7 +135,48 @@ class FilmstripTest {
     }
 
     @Test
-    fun pullAfterHorizontalScrubKeepsTargetAndBackRestoresPausedPlayer() {
+    fun pullFromGapDoesNotScrubOrChangePausedPosition() {
+        player()
+        bar.performTouchInput {
+            down(Offset(width * .8f, height * .9f))
+            moveBy(Offset(0f, -height * .25f))
+        }
+        compose.onNodeWithTag("seek-preview").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(actions.isEmpty()) }
+        bar.performTouchInput {
+            moveBy(Offset(0f, -height.toFloat()))
+            up()
+        }
+        row.assertIsDisplayed()
+        compose.runOnIdle { back.onBackPressed() }
+        row.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(PlayerAction.Pause), actions) }
+    }
+
+    @Test
+    fun verticalSwipeStartingOnTrackDoesNotOpenOrSeek() {
+        player()
+        bar.performTouchInput { swipe(center, center - Offset(0f, height * 2f)) }
+        row.assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(actions.none { it is PlayerAction.OnSeek || it == PlayerAction.Pause })
+        }
+    }
+
+    @Test
+    fun pullFromButtonOpensFilmstripWithoutFiringButtonAndTapStillWorks() {
+        player()
+        val button = compose.onNodeWithText(context.getString(R.string.ui_90s))
+        button.performTouchInput { swipe(center, center - Offset(0f, height * 3f)) }
+        row.assertIsDisplayed()
+        compose.runOnIdle { back.onBackPressed() }
+        compose.runOnIdle { assertEquals(listOf(PlayerAction.Pause), actions) }
+        button.performTouchInput { click() }
+        compose.runOnIdle { assertEquals(PlayerAction.OnSeek(30_000L), actions.last()) }
+    }
+
+    @Test
+    fun horizontalDragOnTrackKeepsSeekingEvenIfFingerMovesUp() {
         player()
         bar.performTouchInput {
             down(center)
@@ -118,22 +184,55 @@ class FilmstripTest {
             moveTo(Offset(width * .75f, -height.toFloat()))
             up()
         }
-        row.assertIsDisplayed()
-        compose.runOnIdle { back.onBackPressed() }
         row.assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(
-                listOf(PlayerAction.OnSeek(22500), PlayerAction.OnSeek(10000)),
+                listOf(PlayerAction.OnSeek(22500)),
                 actions.filterIsInstance<PlayerAction.OnSeek>(),
             )
-            assertFalse(actions.contains(PlayerAction.Play))
+        }
+    }
+
+    @Test
+    fun movieSwipeCoversTenPercentPerScreenAndReversesCleanly() {
+        player(durationMs = 120 * 60_000L)
+        footer.performTouchInput { swipeUp() }
+        row.performTouchInput {
+            swipe(Offset(width * .95f, centerY), Offset(width * .05f, centerY))
+        }
+        compose.runOnIdle {
+            val advance =
+                actions.filterIsInstance<PlayerAction.OnSeek>().single().positionMs - 10_000L
+            // 90% of a screen is 10m48s before subtracting the gesture touch slop.
+            assertTrue("Advanced by $advance ms", advance in 600_000L..650_000L)
+        }
+        row.performTouchInput {
+            swipe(Offset(width * .05f, centerY), Offset(width * .95f, centerY))
+        }
+        compose.runOnIdle {
+            val seeks = actions.filterIsInstance<PlayerAction.OnSeek>()
+            assertEquals(2, seeks.size)
+            assertEquals(10_000L, seeks.last().positionMs)
+        }
+    }
+
+    @Test
+    fun longMovieTapUsesTheSameFifteenMinuteScreenLimit() {
+        player(durationMs = 3 * 60 * 60_000L)
+        footer.performTouchInput { swipeUp() }
+        row.performTouchInput { click(Offset(width * .75f, centerY)) }
+        compose.runOnIdle {
+            val advance =
+                actions.filterIsInstance<PlayerAction.OnSeek>().single().positionMs - 10_000L
+            // A quarter of the row is 3m45s, allowing for whole-pixel rounding.
+            assertTrue("Advanced by $advance ms", advance in 224_000L..226_000L)
         }
     }
 
     @Test
     fun draggingRightSeeksEarlierAndPlayDoesNotSeekTwice() {
         player()
-        bar.performTouchInput { swipeUp() }
+        footer.performTouchInput { swipeUp() }
         row.performTouchInput { swipeRight() }
         compose.onNodeWithContentDescription(context.getString(R.string.play)).performClick()
         row.assertDoesNotExist()

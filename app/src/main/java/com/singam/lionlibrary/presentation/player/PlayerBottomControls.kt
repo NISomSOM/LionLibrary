@@ -2,6 +2,8 @@ package com.singam.lionlibrary.presentation.player
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,11 +22,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +41,7 @@ import com.singam.lionlibrary.domain.model.PlaybackChapter
 import com.singam.lionlibrary.presentation.player.engine.AspectMode
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Compact Nuvio-style footer: title, a slim seekbar, then one row holding the action pill on the
@@ -65,9 +72,11 @@ internal fun PlayerBottomControls(
     chapters: List<PlaybackChapter> = emptyList(),
     onEpisodesClick: () -> Unit = {},
     frames: SeekPreviewFrames? = null,
-    onOpenFilmstrip: ((Long, Long) -> Unit)? = null,
+    onOpenFilmstrip: (() -> Unit)? = null,
     onCancel: () -> Unit = {},
 ) {
+    val openFilmstrip = rememberUpdatedState(onOpenFilmstrip)
+    val canOpen = onOpenFilmstrip != null && durationMs > 0
     val formatLabels = rememberPlayerFormatLabels()
     val scrubbing = remember { mutableStateOf(false) }
     val labelAlpha = animateFloatAsState(if (scrubbing.value) 0f else 1f, label = "seekLabels")
@@ -107,14 +116,18 @@ internal fun PlayerBottomControls(
                 onScrubEnd()
             },
             frames = frames,
-            onOpenFilmstrip = onOpenFilmstrip,
+            modifier =
+                Modifier.filmstripPull(canOpen, gapOnly = true) { openFilmstrip.value?.invoke() },
+            showPreview = true,
             onCancel = {
                 scrubbing.value = false
                 onCancel()
             },
         )
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().testTag("player-footer").filmstripPull(canOpen) {
+                openFilmstrip.value?.invoke()
+            },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -197,6 +210,41 @@ internal fun PlayerBottomControls(
             }
 
             PlayerTimes(currentPositionMs, durationMs, scrubbing.value)
+        }
+    }
+}
+
+/**
+ * Start in the space under the track or over the footer. Leave taps and sideways scrolling to the
+ * buttons, but claim upward pulls before a button can fire.
+ */
+private fun Modifier.filmstripPull(
+    enabled: Boolean,
+    gapOnly: Boolean = false,
+    open: () -> Unit,
+): Modifier {
+    if (!enabled) return this
+    return pointerInput(gapOnly) {
+        awaitEachGesture {
+            val down = awaitFirstDown(pass = PointerEventPass.Initial)
+            if (gapOnly) {
+                // The invisible 48 dp seek target extends 24 dp below the track.
+                if (down.position.y < size.height - 14.dp.toPx()) return@awaitEachGesture
+                down.consume()
+            }
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.singleOrNull() ?: break
+                if (change.id != down.id || change.isConsumed || !change.pressed) break
+                val delta = change.position - down.position
+                if (delta.getDistance() < viewConfiguration.touchSlop) continue
+                if (-delta.y <= abs(delta.x)) break
+                change.consume()
+                if (-delta.y >= 24.dp.toPx()) {
+                    open()
+                    break
+                }
+            }
         }
     }
 }

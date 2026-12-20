@@ -736,11 +736,13 @@ fun PlayerScreen(
                         barTarget = null
                     },
                     onCancel = { barTarget = null },
-                    onOpenFilmstrip = { original, target ->
-                        val selection = FilmstripSession(original, state.isPlaying, target)
-                        strip = selection
+                    onOpenFilmstrip = {
+                        strip =
+                            FilmstripSession(
+                                positionMs().coerceIn(0, state.durationMs),
+                                state.isPlaying,
+                            )
                         onAction(PlayerAction.Pause)
-                        selection.seekTo(target, onAction)
                     },
                     onPreviousClick = { onAction(PlayerAction.OnPlayPrevious) },
                     onSeekForward90Click = {

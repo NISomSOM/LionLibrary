@@ -1,6 +1,10 @@
 package com.singam.lionlibrary.presentation.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,7 +24,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -48,14 +54,22 @@ private fun PreviewFrame(frames: SeekPreviewFrames?, ms: Long, modifier: Modifie
         }
     Box(modifier.background(Color(0xff222222)), contentAlignment = Alignment.Center) {
         val bitmap = image
-        if (bitmap != null)
-            Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else
+        // Fade in late frames once. Subsequent updates during a scrub stay immediate.
+        val opacity =
+            animateFloatAsState(if (bitmap == null) 0f else 1f, tween(110), label = "previewFrame")
+        if (bitmap == null || opacity.value < 1f)
             Text(
                 formatTime(ms),
                 color = Color.LightGray,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
+            )
+        if (bitmap != null)
+            Image(
+                bitmap,
+                null,
+                Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value },
+                contentScale = ContentScale.Crop,
             )
     }
 }
@@ -111,8 +125,8 @@ internal fun SeekBubble(frames: SeekPreviewFrames?, ms: Long, duration: Long) {
     }
 }
 
-internal class FilmstripSession(val original: Long, val wasPlaying: Boolean, initial: Long) {
-    var selected by mutableLongStateOf(initial)
+internal class FilmstripSession(val original: Long, val wasPlaying: Boolean) {
+    var selected by mutableLongStateOf(original)
     private var applied = original
 
     fun seekTo(ms: Long, onAction: (PlayerAction) -> Unit) {
@@ -137,10 +151,19 @@ internal fun PlayerFilmstrip(
         onClose()
         if (!cancel || strip.wasPlaying) onAction(PlayerAction.Play)
     }
+    // One entrance per pull. Playback ticks and thumbnail arrivals never restart it.
+    val entrance = remember(strip) { Animatable(0f) }
+    LaunchedEffect(strip) {
+        entrance.animateTo(1f, tween(260, easing = LinearOutSlowInEasing))
+    }
     BackHandler { finish(true) }
     DisposableEffect(Unit) { onDispose { onSubtitleLimit(null) } }
     Box(
         Modifier.fillMaxSize()
+            .graphicsLayer {
+                alpha = entrance.value
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
             .background(
                 Brush.verticalGradient(
                     0f to Color.Black.copy(.35f),
@@ -178,6 +201,8 @@ internal fun PlayerFilmstrip(
                 .onGloballyPositioned {
                     onSubtitleLimit(it.positionInWindow().y)
                 }
+                // Keep the caption limit at the final position while the controls slide in.
+                .graphicsLayer { translationY = 64.dp.toPx() * (1f - entrance.value) }
                 .padding(bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -204,7 +229,14 @@ private fun FrameRow(
 ) {
     val cell = 64.dp
     val pitch = with(LocalDensity.current) { cell.roundToPx() }
-    val step = (duration / 60_000).coerceIn(1, 5) * 1000
+    // Keep the strip under the finger. A screen spans 10% of the movie (up to 15 min),
+    // retaining the original spacing for short clips when it already covers more.
+    fun stepForWidth(widthPx: Int): Long {
+        val minimum = (duration / 60_000).coerceIn(1, 5) * 1000
+        val span = (duration / 10).coerceAtMost(15 * 60_000L)
+        return maxOf(minimum, span * pitch / widthPx.coerceAtLeast(1))
+    }
+
     val currentCommit by rememberUpdatedState(commit)
     BoxWithConstraints(
         Modifier.fillMaxWidth()
@@ -213,6 +245,7 @@ private fun FrameRow(
             .testTag("filmstrip")
             .pointerInput(strip, duration, pitch) {
                 detectTapGestures { point ->
+                    val step = stepForWidth(size.width)
                     strip.selected =
                         (strip.selected + (point.x - size.width / 2f) * step.toDouble() / pitch)
                             .roundToLong()
@@ -232,6 +265,7 @@ private fun FrameRow(
                     onDragCancel = { strip.selected = start },
                 ) { change, dx ->
                     change.consume()
+                    val step = stepForWidth(size.width)
                     dragPosition =
                         (dragPosition - dx * step.toDouble() / pitch).coerceIn(
                             0.0,
@@ -241,6 +275,7 @@ private fun FrameRow(
                 }
             }
     ) {
+        val step = stepForWidth(constraints.maxWidth)
         val center = constraints.maxWidth / 2
         val nearest = (strip.selected + step / 2) / step
         // Request the frame at the playhead first, then work outwards on both sides.

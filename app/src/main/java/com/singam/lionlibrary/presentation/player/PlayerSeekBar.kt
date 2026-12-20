@@ -80,10 +80,9 @@ internal fun PlayerSeekBar(
     onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier,
     frames: SeekPreviewFrames? = null,
-    onOpenFilmstrip: ((Long, Long) -> Unit)? = null,
+    showPreview: Boolean = false,
     onCancel: () -> Unit = {},
 ) {
-    val openStrip by rememberUpdatedState(onOpenFilmstrip)
     val currentPosition by rememberUpdatedState(positionMs)
     val scrub by rememberUpdatedState(onScrub)
     val finish by rememberUpdatedState(onScrubEnd)
@@ -141,8 +140,6 @@ internal fun PlayerSeekBar(
                         val down = awaitFirstDown()
                         val width = size.width.toFloat()
                         if (currentDuration <= 0 || width <= 0f) return@awaitEachGesture
-                        val original = currentPosition().coerceIn(0, currentDuration)
-                        var target = original
                         var horizontal = false
                         var released = false
                         // Chapter region under the finger; a change while scrubbing ticks once.
@@ -155,8 +152,7 @@ internal fun PlayerSeekBar(
                             if (region >= 0 && now != region)
                                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             region = now
-                            target = scrubPosition(fraction, duration)
-                            scrub(target)
+                            scrub(scrubPosition(fraction, duration))
                         }
                         pressed = true
                         down.consume()
@@ -169,13 +165,13 @@ internal fun PlayerSeekBar(
                                 if (change.isConsumed) break
                                 val delta = change.position - down.position
                                 change.consume()
-                                if (openStrip != null && delta.y < -32.dp.toPx()) {
-                                    openStrip?.invoke(
-                                        original,
-                                        if (horizontal) target else original,
-                                    )
+                                // A vertical miss on the track must not commit a seek.
+                                if (
+                                    !horizontal &&
+                                        kotlin.math.abs(delta.y) > viewConfiguration.touchSlop &&
+                                        kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)
+                                )
                                     break
-                                }
                                 if (!change.pressed) {
                                     released = true
                                     break
@@ -216,7 +212,7 @@ internal fun PlayerSeekBar(
                     }
                 }
         ) {
-            if (pressed && onOpenFilmstrip != null && durationMs > 0) {
+            if (pressed && showPreview && durationMs > 0) {
                 SeekBubble(frames, positionMs(), durationMs)
             }
         }

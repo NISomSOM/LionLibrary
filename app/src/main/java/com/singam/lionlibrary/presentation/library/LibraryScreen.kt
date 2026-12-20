@@ -2,9 +2,7 @@ package com.singam.lionlibrary.presentation.library
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.material3.*
 import androidx.compose.material3.SnackbarHostState
@@ -44,6 +42,7 @@ import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 @Composable
 fun LibraryRoot(
@@ -52,7 +51,8 @@ fun LibraryRoot(
     initialGenres: List<String> = emptyList(),
     onMediaClick: (Long, MediaType) -> Unit,
     onSettingsClick: () -> Unit,
-    viewModel: LibraryViewModel = koinViewModel(),
+    watchlistOnly: Boolean = false,
+    viewModel: LibraryViewModel = koinViewModel { parametersOf(watchlistOnly) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -128,6 +128,7 @@ fun LibraryScreen(
             LaunchedEffect(id) { openSeries = null }
         }
     }
+    val shelf = if (state.query.watchlistOnly) "watchlist" else "library"
     val tapOrigin = LocalPosterTapOrigin.current
     val showSkeleton = state.isLoading && state.items.isEmpty()
     val skeletonDescription = stringResource(R.string.loading_content)
@@ -151,7 +152,7 @@ fun LibraryScreen(
                     )
                     .imePadding()
                     .onGloballyPositioned {
-                        tapOrigin?.onViewport(LIBRARY_SHELF, it.boundsInRoot())
+                        tapOrigin?.onViewport(shelf, it.boundsInRoot())
                     },
             columns = GridCells.Adaptive(minimumCardWidth),
             contentPadding =
@@ -218,7 +219,7 @@ fun LibraryScreen(
                                     onAction(LibraryAction.ToggleItemWatchlist(item.id))
                                 },
                                 onLongClick = { onAction(LibraryAction.MediaOptions(item)) },
-                                sharedShelf = LIBRARY_SHELF,
+                                sharedShelf = shelf,
                             )
                         }
                     }
@@ -250,20 +251,13 @@ private fun LibraryHeader(
             stringResource(R.string.search_library),
             Modifier.padding(bottom = 8.dp),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LibraryFilterChip(
-                selected = query.watchlistOnly,
-                onClick = { onAction(LibraryAction.ToggleWatchlist) },
-                label = { Text(stringResource(R.string.watchlist)) },
-            )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LibraryFilterChip(
                 selected = filtersVisible,
                 onClick = { onAction(LibraryAction.ToggleFilters) },
                 label = { Text(stringResource(R.string.filter_options)) },
             )
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(MediaFilter.entries) { filter ->
+            MediaFilter.entries.forEach { filter ->
                 LibraryFilterChip(
                     selected = query.type == filter,
                     onClick = { onAction(LibraryAction.TypeChanged(filter)) },
@@ -479,6 +473,3 @@ private fun ErrorPreview() {
         )
     }
 }
-
-/** Shelf name of the Library grid for the poster transition. */
-private const val LIBRARY_SHELF = "library"

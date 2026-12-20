@@ -190,6 +190,7 @@ class MainActivity : ComponentActivity() {
                     navBackStackEntry?.destination?.let { destination ->
                         destination.hasRoute<HomeRoute>() ||
                             destination.hasRoute<LibraryRoute>() ||
+                            destination.hasRoute<WatchlistRoute>() ||
                             destination.hasRoute<SettingsRoute>()
                     } == true
                 // A phone's forced landscape player can have a wide window. Orientation

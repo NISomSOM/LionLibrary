@@ -186,6 +186,16 @@ fun LionLibraryNavHost(
                     )
                 }
             }
+            composable<WatchlistRoute> {
+                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+                    LibraryRoot(
+                        snackbarHostState = snackbarHostState,
+                        watchlistOnly = true,
+                        onMediaClick = { id, _ -> openDetails(id) },
+                        onSettingsClick = { navController.navigate(SettingsRoute) },
+                    )
+                }
+            }
             composable<SettingsRoute> { SettingsRoot(snackbarHostState) }
             composable<DetailsRoute>(
                 // A page opened from a poster shares that poster with the card: the poster

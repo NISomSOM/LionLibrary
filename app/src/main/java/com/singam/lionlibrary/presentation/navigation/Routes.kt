@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class LibraryRoute(val filter: String? = null, val genres: List<String> = emptyList())
 
+@Serializable data object WatchlistRoute
+
 @Serializable data object SettingsRoute
 
 /**

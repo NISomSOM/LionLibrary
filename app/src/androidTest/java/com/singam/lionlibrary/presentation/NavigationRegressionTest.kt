@@ -2,6 +2,7 @@ package com.singam.lionlibrary.presentation
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.*
 import androidx.navigation.toRoute
+import com.singam.lionlibrary.presentation.library.LibraryRoot
 import com.singam.lionlibrary.presentation.navigation.*
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import org.junit.Assert.*
@@ -61,6 +63,49 @@ class NavigationRegressionTest {
             assertEquals(initialChanges, navigationChanges)
             assertEquals(1, downloaderOpens)
         }
+    }
+
+    @Test
+    fun watchlistAndLibraryHaveSeparateSearchAndSelection() {
+        compose.setContent {
+            LionLibraryTheme {
+                val controller = rememberNavController()
+                val snackbar = remember { SnackbarHostState() }
+                Box(Modifier.fillMaxSize()) {
+                    NavHost(controller, startDestination = HomeRoute) {
+                        composable<HomeRoute> { Text("Start") }
+                        composable<LibraryRoute> {
+                            LibraryRoot(snackbar, onMediaClick = { _, _ -> }, onSettingsClick = {})
+                        }
+                        composable<WatchlistRoute> {
+                            LibraryRoot(
+                                snackbar,
+                                onMediaClick = { _, _ -> },
+                                onSettingsClick = {},
+                                watchlistOnly = true,
+                            )
+                        }
+                    }
+                    BottomNavBar(controller, {}, Modifier.align(Alignment.BottomCenter))
+                }
+            }
+        }
+        val library = compose.onNode(hasText("Library") and hasClickAction())
+        val saved = compose.onNode(hasText("Watchlist") and hasClickAction())
+        library.performClick()
+        library.assertIsSelected()
+        compose.onAllNodesWithText("Watchlist").assertCountEquals(1)
+        compose.onNode(hasSetTextAction()).performTextReplacement("Library search")
+        saved.performClick()
+        saved.assertIsSelected()
+        library.assertIsNotSelected()
+        compose.onNode(hasText("Watchlist") and hasClickAction().not()).assertExists()
+        compose.onNodeWithText("Library search").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Saved search")
+        library.performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("Library search")
+        saved.performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("Saved search")
     }
 
     @Test

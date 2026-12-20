@@ -55,6 +55,7 @@ private val bottomNavItems =
     listOf(
         BottomNavItem(HomeRoute, R.string.home, Icons.Outlined.Home),
         BottomNavItem(LibraryRoute(), R.string.library, Icons.Outlined.VideoLibrary),
+        BottomNavItem(WatchlistRoute, R.string.watchlist, Icons.Outlined.BookmarkBorder),
         BottomNavItem(null, R.string.downloader, Icons.Outlined.Download),
         BottomNavItem(SettingsRoute, R.string.settings, Icons.Outlined.Settings),
     )
@@ -78,7 +79,7 @@ internal fun NavHostController.openTopLevel(route: Any) {
 }
 
 /**
- * Two states only: full (labels, up to 368 x 64 dp) and [compact] (icons, 272 x 52 dp) while the
+ * Two states only: full (labels, up to 448 x 64 dp) and [compact] (icons, 320 x 52 dp) while the
  * page scrolls down. One progress value drives width, height and the labels together, so the bar
  * can never rest between the two. Above 140% text scale the bar never compacts: labels stay
  * visible.
@@ -115,21 +116,19 @@ internal fun BottomNavBarContent(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    val enlargedText = LocalDensity.current.fontScale > 1.4f
-    Box(
-        modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(
+        modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (enlargedText) {
-            // At large text sizes, preserve whole labels and all four buttons.
+        // Use the two-row layout sooner on narrow phones so every label fits.
+        if (fontScale > 1.4f || maxWidth < 300.dp * fontScale) {
+            // Keep Downloader and Settings on the wider second row.
             // Shrinking text or hiding labels would defeat the user's accessibility setting.
             FloatingBarSurface(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
                 Column {
-                    LargeTextDestinationBar(listOf(0, 1), selectedIndex, onDestinationClick)
-                    LargeTextDestinationBar(listOf(2, 3), selectedIndex, onDestinationClick)
+                    LargeTextDestinationBar(listOf(0, 1, 2), selectedIndex, onDestinationClick)
+                    LargeTextDestinationBar(listOf(3, 4), selectedIndex, onDestinationClick)
                 }
             }
         } else {
@@ -235,7 +234,10 @@ private fun RowScope.CollapsingDestination(
             )
         }
     Column(
-        Modifier.weight(1f).fillMaxHeight().then(actionModifier),
+        // Downloader needs more space than the four shorter tab labels.
+        Modifier.weight(if (item.label == R.string.downloader) 1.25f else 1f)
+            .fillMaxHeight()
+            .then(actionModifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -321,8 +323,8 @@ private fun LargeTextDestinationBar(
     }
 }
 
-private val BarWidth = 368.dp
-private val CompactBarWidth = 272.dp
+private val BarWidth = 448.dp
+private val CompactBarWidth = 320.dp
 private val BarHeight = 64.dp
 private val CompactBarHeight = 52.dp
 private val IndicatorWidth = 56.dp
@@ -347,7 +349,7 @@ private fun LibraryNavigationPreview() {
 )
 @Composable
 private fun SettingsNavigationPreview() {
-    LionLibraryTheme { BottomNavBarContent(3, {}) }
+    LionLibraryTheme { BottomNavBarContent(4, {}) }
 }
 
 @Preview(name = "Compact while scrolling")

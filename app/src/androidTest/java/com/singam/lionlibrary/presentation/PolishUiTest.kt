@@ -340,13 +340,24 @@ class PolishUiTest {
 
     @Test
     fun navigationLabelsRemainCompleteAndSelectableAtLargeText() {
+        checkNavigationLabels(360, 2f)
+        snapshot("navigation-large-text")
+    }
+
+    @Test
+    fun navigationLabelsFitNarrowPhones() {
+        checkNavigationLabels(320, 1f)
+        snapshot("navigation-phone")
+    }
+
+    private fun checkNavigationLabels(widthDp: Int, fontScale: Float) {
         var selected by androidx.compose.runtime.mutableIntStateOf(0)
         compose.setContent {
             LionLibraryTheme {
                 CompositionLocalProvider(
-                    LocalDensity provides Density(LocalDensity.current.density, 2f)
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale)
                 ) {
-                    Box(Modifier.width(360.dp)) {
+                    Box(Modifier.width(widthDp.dp)) {
                         com.singam.lionlibrary.presentation.navigation.BottomNavBarContent(
                             selected,
                             { selected = it },
@@ -355,7 +366,7 @@ class PolishUiTest {
                 }
             }
         }
-        for (label in listOf("Home", "Library", "Downloader", "Settings")) {
+        for (label in listOf("Home", "Library", "Watchlist", "Downloader", "Settings")) {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             compose.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
@@ -371,11 +382,13 @@ class PolishUiTest {
             )
         }
         compose.onNodeWithText("Home").assertIsSelected()
+        compose.onNodeWithText("Watchlist").performClick()
+        compose.runOnIdle { assertEquals(2, selected) }
+        compose.onNodeWithText("Watchlist").assertIsSelected()
         compose.onNodeWithText("Settings").performClick()
-        compose.runOnIdle { assertEquals(3, selected) }
+        compose.runOnIdle { assertEquals(4, selected) }
         compose.onNodeWithText("Settings").assertIsSelected()
         compose.onNodeWithText("Home").assertIsNotSelected()
-        snapshot("navigation-large-text")
     }
 
     @Test

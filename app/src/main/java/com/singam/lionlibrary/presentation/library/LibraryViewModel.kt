@@ -64,8 +64,6 @@ sealed interface LibraryAction {
 
     data class YearChanged(val value: String) : LibraryAction
 
-    data object ToggleWatchlist : LibraryAction
-
     data object ToggleFilters : LibraryAction
 
     data class ToggleItemWatchlist(val id: Long) : LibraryAction
@@ -79,6 +77,7 @@ class LibraryViewModel(
     private val saved: SavedStateHandle,
     private val markMediaWatched: MarkMediaWatchedUseCase,
     deletionRepository: MediaDeletionRepository,
+    watchlistOnly: Boolean = false,
 ) : ViewModel() {
     private val _events = Channel<LibraryEvent>()
     val events = _events.receiveAsFlow()
@@ -107,7 +106,7 @@ class LibraryViewModel(
             sort =
                 LibrarySort.entries.find { it.name == saved.get<String>("sort") }
                     ?: LibrarySort.TITLE_ASC,
-            watchlistOnly = saved["watchlist"] ?: false,
+            watchlistOnly = watchlistOnly,
         )
     // Screen-local query/filter choices. Results are merged in only while the screen collects.
     private val local =
@@ -124,7 +123,7 @@ class LibraryViewModel(
 
     private val genres: Flow<List<String>> =
         media
-            .browse(LibraryQuery())
+            .browse(LibraryQuery(watchlistOnly = watchlistOnly))
             .map { items ->
                 items
                     .flatMap { it.genres?.split(",").orEmpty() }
@@ -215,7 +214,6 @@ class LibraryViewModel(
         saved[GENRES_KEY] = ArrayList(query.genres)
         saved["watch"] = query.watch.name
         saved["sort"] = query.sort.name
-        saved["watchlist"] = query.watchlistOnly
     }
 
     fun onAction(action: LibraryAction) {
@@ -278,8 +276,6 @@ class LibraryViewModel(
                 local.update { it.copy(yearInput = action.value) }
                 updateQuery { it.copy(year = action.value.toIntOrNull()) }
             }
-            LibraryAction.ToggleWatchlist ->
-                updateQuery { it.copy(watchlistOnly = !it.watchlistOnly) }
             LibraryAction.AllGenresSelected -> updateQuery { it.copy(genres = emptySet()) }
             // Only shows or hides the menus; the filters they set stay applied.
             LibraryAction.ToggleFilters -> setFiltersVisible(!local.value.filtersVisible)

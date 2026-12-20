@@ -34,7 +34,7 @@ class LibraryViewModelTest {
     @AfterEach fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `restored filters are not overwritten by the original route`() =
+    fun `Library restores filters but ignores the retired watchlist toggle`() =
         runTest(dispatcher) {
             val repository = FakeMediaRepository()
             val handle =
@@ -53,9 +53,7 @@ class LibraryViewModelTest {
             runCurrent()
 
             assertThat(repository.queries.last())
-                .isEqualTo(
-                    LibraryQuery(text = "😀 %_", type = MediaFilter.ANIME, watchlistOnly = true)
-                )
+                .isEqualTo(LibraryQuery(text = "😀 %_", type = MediaFilter.ANIME))
             vm.viewModelScope.cancel()
         }
 
@@ -164,7 +162,7 @@ class LibraryViewModelTest {
         }
 
     @Test
-    fun `watchlist filter only offers matching episodes inside the series`() =
+    fun `Watchlist keeps only saved episodes even after clearing filters`() =
         runTest(dispatcher) {
             val files =
                 listOf(1L, 2L).map {
@@ -193,9 +191,22 @@ class LibraryViewModelTest {
             advanceTimeBy(201)
             assertThat(vm.state.value.items.single().title).isEqualTo("Cowboy Bebop")
             assertThat(vm.state.value.localEpisodes.values.single()).hasSize(2)
-            vm.onAction(LibraryAction.ToggleWatchlist)
+            val watchlist =
+                LibraryViewModel(
+                    repo,
+                    SavedStateHandle(),
+                    MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
+                    FakeDeletionRepository(),
+                    watchlistOnly = true,
+                )
+            backgroundScope.launch { watchlist.state.collect {} }
+            watchlist.onAction(LibraryAction.QueryChanged("Bebop"))
+            watchlist.onAction(LibraryAction.Reset)
             advanceTimeBy(201)
-            val filtered = vm.state.value
+            assertThat(vm.state.value.localEpisodes.values.single()).hasSize(2)
+            val filtered = watchlist.state.value
+            assertThat(filtered.query).isEqualTo(LibraryQuery(watchlistOnly = true))
+            watchlist.viewModelScope.cancel()
             assertThat(filtered.localEpisodes.getValue(filtered.items.single().id).single().id)
                 .isEqualTo(2L)
             vm.viewModelScope.cancel()

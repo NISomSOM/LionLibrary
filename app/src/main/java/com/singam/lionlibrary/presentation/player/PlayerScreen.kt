@@ -550,10 +550,26 @@ fun PlayerScreen(
         )
     }
 
+    var strip by
+        remember(state.session, compact, state.failure, state.isLocked, state.durationMs > 0) {
+            mutableStateOf<FilmstripSession?>(null)
+        }
+    var barTarget by remember(state.session) { mutableStateOf<Long?>(null) }
+    val draggingTimeline by remember(state.session) { derivedStateOf { barTarget != null } }
+    val seeking = strip != null || draggingTimeline
+    if (draggingTimeline) {
+        DisposableEffect(state.session) {
+            onAction(PlayerAction.OnTimelineDrag(true))
+            onDispose { onAction(PlayerAction.OnTimelineDrag(false)) }
+        }
+    }
+    val frames = rememberSeekFrames(state.videoPath, state.session, seeking)
+
     // Auto-hide controls; an open panel keeps them up. Locked, the unlock button always fades.
-    LaunchedEffect(compact, showControls, state.isPlaying, state.panel, state.isLocked) {
+    LaunchedEffect(compact, showControls, state.isPlaying, state.panel, state.isLocked, seeking) {
         if (
             !compact &&
+                !seeking &&
                 showControls &&
                 state.panel == PlayerPanel.NONE &&
                 (state.isPlaying || state.isLocked)
@@ -573,9 +589,11 @@ fun PlayerScreen(
         state.panel,
         state.isLocked,
         state.seekRevision,
+        seeking,
     ) {
         if (
             !compact &&
+                !seeking &&
                 showControls &&
                 !state.isPlaying &&
                 !state.isLocked &&
@@ -600,6 +618,17 @@ fun PlayerScreen(
     Box(modifier = Modifier.fillMaxSize().background(LionTheme.colors.playerBackground)) {
         videoSurface()
         if (compact) return@Box
+        strip?.let {
+            PlayerFilmstrip(
+                it,
+                state.durationMs,
+                frames,
+                onAction,
+                { strip = null },
+                onSubtitleLimit,
+            )
+            return@Box
+        }
 
         Box(
             Modifier.fillMaxSize()
@@ -693,15 +722,26 @@ fun PlayerScreen(
                 PlayerBottomControls(
                     title = state.title,
                     subtitle = state.subtitle,
-                    currentPositionMs = positionMs,
+                    currentPositionMs = { barTarget ?: positionMs() },
                     durationMs = state.durationMs,
                     isEpisode = state.isEpisode,
                     hasPrevious = state.hasPrevious,
                     hasNext = state.hasNext,
                     playbackSpeed = state.playbackSpeed,
                     aspectMode = state.aspectMode,
-                    onScrub = { onAction(PlayerAction.OnScrub(it)) },
-                    onScrubEnd = { onAction(PlayerAction.OnScrubEnd) },
+                    frames = frames,
+                    onScrub = { barTarget = it },
+                    onScrubEnd = {
+                        barTarget?.let { onAction(PlayerAction.OnSeek(it)) }
+                        barTarget = null
+                    },
+                    onCancel = { barTarget = null },
+                    onOpenFilmstrip = { original, target ->
+                        val selection = FilmstripSession(original, state.isPlaying, target)
+                        strip = selection
+                        onAction(PlayerAction.Pause)
+                        selection.seekTo(target, onAction)
+                    },
                     onPreviousClick = { onAction(PlayerAction.OnPlayPrevious) },
                     onSeekForward90Click = {
                         val target = (positionMs() + 90_000).coerceAtMost(state.durationMs)

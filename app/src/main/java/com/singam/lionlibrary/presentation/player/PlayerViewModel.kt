@@ -75,6 +75,7 @@ data class PlayerState(
     val showEpisodes: PlayerShowEpisodes = PlayerShowEpisodes(),
     /** Season tab open in the episodes sheet. */
     val episodesSeason: Int? = null,
+    val videoPath: String? = null,
 ) {
     /** The paused "You're watching" card: subtitles and the skip button step aside for it. */
     val isPauseCardVisible: Boolean
@@ -173,6 +174,9 @@ sealed interface PlayerAction {
     data class OnScrub(val positionMs: Long) : PlayerAction
 
     data object OnScrubEnd : PlayerAction
+
+    /** The timeline keeps its preview local. Suspend auto-skip until release or cancellation. */
+    data class OnTimelineDrag(val active: Boolean) : PlayerAction
 
     data class OnControlsVisibilityChanged(val isVisible: Boolean) : PlayerAction
 
@@ -422,6 +426,7 @@ class PlayerViewModel(
             mutableState.value =
                 PlayerState(
                     title = next.title,
+                    videoPath = next.filePath,
                     subtitle =
                         next.season?.let { season ->
                             "S$season E${next.episode}" +
@@ -879,6 +884,7 @@ class PlayerViewModel(
             is PlayerAction.OnSeekBy -> userSeek(mutablePosition.value + action.offsetMs)
             PlayerAction.OnSeekForward -> userSeek(mutablePosition.value + 10_000)
             PlayerAction.OnSeekBackward -> userSeek(mutablePosition.value - 10_000)
+            is PlayerAction.OnTimelineDrag -> scrubbing = action.active
             is PlayerAction.OnScrub -> {
                 scrubbing = true
                 mutablePosition.value = action.positionMs.coerceAtLeast(0)

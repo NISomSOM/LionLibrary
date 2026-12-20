@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -78,8 +79,15 @@ internal fun PlayerSeekBar(
     onScrub: (Long) -> Unit,
     onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier,
+    frames: SeekPreviewFrames? = null,
+    onOpenFilmstrip: ((Long, Long) -> Unit)? = null,
+    onCancel: () -> Unit = {},
 ) {
-    // Compose-internal: pressed state only drives the track thickness.
+    val openStrip by rememberUpdatedState(onOpenFilmstrip)
+    val currentPosition by rememberUpdatedState(positionMs)
+    val scrub by rememberUpdatedState(onScrub)
+    val finish by rememberUpdatedState(onScrubEnd)
+    val cancel by rememberUpdatedState(onCancel)
     var pressed by remember { mutableStateOf(false) }
     val thickness by animateDpAsState(if (pressed) 10.dp else 6.dp, label = "seekThickness")
     val currentDuration by rememberUpdatedState(durationMs)
@@ -89,13 +97,13 @@ internal fun PlayerSeekBar(
     val marks = remember(chapters, durationMs) { chapterMarkFractions(chapters, durationMs) }
     val chapterTitle by
         remember(chapters) {
-            derivedStateOf { chapterLabelAt(chapters, positionMs()) }
+            derivedStateOf { chapterLabelAt(chapters, currentPosition()) }
         }
     // Whole percent only, so semantics change at most a hundred times per file.
     val percent by
         remember(durationMs) {
             derivedStateOf {
-                if (durationMs > 0) (positionMs() * 100 / durationMs).toInt().coerceIn(0, 100)
+                if (durationMs > 0) (currentPosition() * 100 / durationMs).toInt().coerceIn(0, 100)
                 else 0
             }
         }
@@ -111,7 +119,7 @@ internal fun PlayerSeekBar(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = .8f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 4.dp).alpha(if (pressed) 0f else 1f),
             )
         }
         Box(
@@ -132,6 +140,11 @@ internal fun PlayerSeekBar(
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val width = size.width.toFloat()
+                        if (currentDuration <= 0 || width <= 0f) return@awaitEachGesture
+                        val original = currentPosition().coerceIn(0, currentDuration)
+                        var target = original
+                        var horizontal = false
+                        var released = false
                         // Chapter region under the finger; a change while scrubbing ticks once.
                         var region = -1
                         fun report(x: Float) {
@@ -142,7 +155,8 @@ internal fun PlayerSeekBar(
                             if (region >= 0 && now != region)
                                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             region = now
-                            onScrub(scrubPosition(fraction, duration))
+                            target = scrubPosition(fraction, duration)
+                            scrub(target)
                         }
                         pressed = true
                         down.consume()
@@ -152,13 +166,27 @@ internal fun PlayerSeekBar(
                                 val change =
                                     awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                                         ?: break
-                                if (!change.pressed) break
+                                if (change.isConsumed) break
+                                val delta = change.position - down.position
                                 change.consume()
+                                if (openStrip != null && delta.y < -32.dp.toPx()) {
+                                    openStrip?.invoke(
+                                        original,
+                                        if (horizontal) target else original,
+                                    )
+                                    break
+                                }
+                                if (!change.pressed) {
+                                    released = true
+                                    break
+                                }
+                                if (kotlin.math.abs(delta.x) > viewConfiguration.touchSlop)
+                                    horizontal = true
                                 report(change.position.x)
                             }
                         } finally {
                             pressed = false
-                            onScrubEnd()
+                            if (released) finish() else cancel()
                         }
                     }
                 }
@@ -187,7 +215,11 @@ internal fun PlayerSeekBar(
                         )
                     }
                 }
-        )
+        ) {
+            if (pressed && onOpenFilmstrip != null && durationMs > 0) {
+                SeekBubble(frames, positionMs(), durationMs)
+            }
+        }
     }
 }
 

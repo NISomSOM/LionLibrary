@@ -1,5 +1,6 @@
 package com.singam.lionlibrary.presentation.player
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -62,8 +64,13 @@ internal fun PlayerBottomControls(
     modifier: Modifier = Modifier,
     chapters: List<PlaybackChapter> = emptyList(),
     onEpisodesClick: () -> Unit = {},
+    frames: SeekPreviewFrames? = null,
+    onOpenFilmstrip: ((Long, Long) -> Unit)? = null,
+    onCancel: () -> Unit = {},
 ) {
     val formatLabels = rememberPlayerFormatLabels()
+    val scrubbing = remember { mutableStateOf(false) }
+    val labelAlpha = animateFloatAsState(if (scrubbing.value) 0f else 1f, label = "seekLabels")
     Column(modifier.fillMaxWidth()) {
         Text(
             text = title,
@@ -73,7 +80,7 @@ internal fun PlayerBottomControls(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             // Never reaches under the centre controls, however long the title is.
-            modifier = Modifier.fillMaxWidth(.6f),
+            modifier = Modifier.fillMaxWidth(.6f).alpha(labelAlpha.value),
         )
         if (subtitle.isNotBlank()) {
             // Breathing room between the show name and the episode line.
@@ -84,10 +91,9 @@ internal fun PlayerBottomControls(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(.6f),
+                modifier = Modifier.fillMaxWidth(.6f).alpha(labelAlpha.value),
             )
         }
-        val scrubbing = remember { mutableStateOf(false) }
         PlayerSeekBar(
             currentPositionMs,
             durationMs,
@@ -99,6 +105,12 @@ internal fun PlayerBottomControls(
             {
                 scrubbing.value = false
                 onScrubEnd()
+            },
+            frames = frames,
+            onOpenFilmstrip = onOpenFilmstrip,
+            onCancel = {
+                scrubbing.value = false
+                onCancel()
             },
         )
         Row(

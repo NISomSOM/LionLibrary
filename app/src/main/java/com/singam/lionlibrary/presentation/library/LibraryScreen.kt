@@ -38,6 +38,7 @@ import com.singam.lionlibrary.presentation.components.PageHeading
 import com.singam.lionlibrary.presentation.components.ShimmerHost
 import com.singam.lionlibrary.presentation.navigation.LocalFloatingNavigationInset
 import com.singam.lionlibrary.presentation.navigation.LocalPosterTapOrigin
+import com.singam.lionlibrary.presentation.navigation.searchLionDownloader
 import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import kotlinx.coroutines.launch
@@ -71,7 +72,21 @@ fun LibraryRoot(
             }
         }
     }
-    LibraryScreen(state, viewModel::onAction, onMediaClick, onSettingsClick)
+    LibraryScreen(
+        state,
+        viewModel::onAction,
+        onMediaClick,
+        onSettingsClick,
+        onSearchDownloader = { query ->
+            if (!context.searchLionDownloader(query)) {
+                snackbarScope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.downloader_search_unavailable)
+                    )
+                }
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -82,6 +97,7 @@ fun LibraryScreen(
     onMediaClick: (Long, MediaType) -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onSearchDownloader: (LibraryQuery) -> Unit = {},
 ) {
     val minimumCardWidth =
         LionLayout.libraryCellMin * (LocalDensity.current.fontScale / 1.3f).coerceIn(1f, 1.6f)
@@ -190,6 +206,14 @@ fun LibraryScreen(
                             query = state.query,
                             onClearFilters = { onAction(LibraryAction.Reset) },
                             onSettingsClick = onSettingsClick,
+                            onSearchDownloader =
+                                if (
+                                    state.error == null &&
+                                        !state.query.watchlistOnly &&
+                                        state.query.text.isNotBlank()
+                                ) {
+                                    { onSearchDownloader(state.query) }
+                                } else null,
                         )
                     }
                 else ->
@@ -348,6 +372,7 @@ private fun LibraryEmptyState(
     query: LibraryQuery,
     onClearFilters: () -> Unit,
     onSettingsClick: () -> Unit,
+    onSearchDownloader: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val filtered =
@@ -363,8 +388,24 @@ private fun LibraryEmptyState(
         if (filtered) R.string.filter_empty_help
         else if (query.watchlistOnly) R.string.watchlist_empty_help else R.string.library_empty_help
     Column(modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(help), style = MaterialTheme.typography.bodyLarge)
+        if (onSearchDownloader != null) {
+            Text(
+                stringResource(R.string.library_search_empty, query.text.trim()),
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Text(
+                stringResource(R.string.library_search_download_help),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Button(onClick = onSearchDownloader, modifier = Modifier.padding(top = 8.dp)) {
+                Text(stringResource(R.string.search_downloader))
+            }
+        } else {
+            Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(help), style = MaterialTheme.typography.bodyLarge)
+        }
         if (filtered)
             TextButton(onClick = onClearFilters) { Text(stringResource(R.string.clear_filters)) }
         else if (!query.watchlistOnly)

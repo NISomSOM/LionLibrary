@@ -38,6 +38,10 @@
     <string name="library_empty_help">Choose your folders and scan them to start browsing.</string>
     <string name="watchlist_empty">Your watchlist is empty</string>
     <string name="watchlist_empty_help">Save a title from its Details screen to find it here.</string>
+    <string name="library_search_empty">No matches for “%1$s”</string>
+    <string name="library_search_download_help">Search online and choose a result to download.</string>
+    <string name="search_downloader">Search in LionDownloader</string>
+    <string name="downloader_search_unavailable">Install or update LionDownloader to search from your library.</string>
     <string name="filter_empty">No titles match these filters</string>
     <string name="filter_empty_help">Try a different search or reset the filters.</string>
     <string name="add_watchlist">Add to watchlist</string>

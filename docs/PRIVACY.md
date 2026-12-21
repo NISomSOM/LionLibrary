@@ -20,6 +20,11 @@ Tapping a rating opens the corresponding title on IMDb or Letterboxd. An IMDb ta
 look up the title's IMDb ID using its TMDB ID. If a direct link is unavailable, the app
 opens a search for the title and year.
 
+Library searches stay on the device unless you tap **Search in LionDownloader** after
+a search finds no matches. LionLibrary then sends the search text and media category
+to LionDownloader, which searches its configured providers. You choose whether to
+download a result.
+
 Recap, intro and credits skips come first from named chapters inside the file, which
 needs no network. With **Online skip times** on (Settings > Playback, on by default),
 the player also asks two keyless services while a file plays, once its length is known:

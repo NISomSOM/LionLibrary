@@ -43,17 +43,8 @@ import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.conflate
 
 @Composable
-private fun PreviewFrame(frames: SeekPreviewFrames?, ms: Long, modifier: Modifier) {
-    // Finish the current decode even when the finger moves faster than the decoder.
-    // Drop intervening positions and decode the latest target next.
-    val target by rememberUpdatedState(ms)
-    val image by
-        produceState<ImageBitmap?>(null, frames) {
-            if (frames != null)
-                snapshotFlow { target }.conflate().collect { value = frames.frame(it) }
-        }
+private fun PreviewFrame(bitmap: ImageBitmap?, ms: Long, modifier: Modifier) {
     Box(modifier.background(Color(0xff222222)), contentAlignment = Alignment.Center) {
-        val bitmap = image
         // Fade in late frames once. Subsequent updates during a scrub stay immediate.
         val opacity =
             animateFloatAsState(if (bitmap == null) 0f else 1f, tween(110), label = "previewFrame")
@@ -75,9 +66,9 @@ private fun PreviewFrame(frames: SeekPreviewFrames?, ms: Long, modifier: Modifie
 }
 
 @Composable
-private fun SeekTime(ms: Long) {
+private fun SeekTime(positionMs: () -> Long) {
     Text(
-        preciseTime(ms),
+        preciseTime(positionMs()),
         color = Color.White,
         style = MaterialTheme.typography.labelMedium,
         modifier =
@@ -112,16 +103,23 @@ internal fun SeekBubble(frames: SeekPreviewFrames?, ms: Long, duration: Long) {
     ) {
         if (frames != null) {
             val shape = RoundedCornerShape(8.dp)
+            // The bubble follows a moving target. Let the current decode finish, then
+            // skip any intervening positions and decode the latest target next.
+            val target by rememberUpdatedState(ms / 500 * 500)
+            val image by
+                produceState<ImageBitmap?>(null, frames) {
+                    snapshotFlow { target }.conflate().collect { value = frames.frame(it) }
+                }
             PreviewFrame(
-                frames,
-                ms / 500 * 500,
+                image,
+                target,
                 Modifier.width(144.dp)
                     .aspectRatio(16f / 9f)
                     .clip(shape)
                     .border(2.dp, Color.White, shape),
             )
         }
-        SeekTime(ms)
+        SeekTime { ms }
     }
 }
 
@@ -206,7 +204,7 @@ internal fun PlayerFilmstrip(
                 .padding(bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SeekTime(strip.selected)
+            SeekTime { strip.selected }
             PlayerSeekBar(
                 { strip.selected },
                 duration,
@@ -215,16 +213,29 @@ internal fun PlayerFilmstrip(
                 ::commit,
                 Modifier.padding(horizontal = 20.dp),
             )
-            FrameRow(strip, duration, frames, ::commit)
+            FrameRow(strip, duration, frames?.let { it::frame }, ::commit)
         }
     }
 }
 
 @Composable
-private fun FrameRow(
+private fun FilmstripFrame(
+    loadFrame: (suspend (Long) -> ImageBitmap?)?,
+    ms: Long,
+    modifier: Modifier,
+) {
+    // Each keyed cell has a fixed timestamp. Its job can finish after one load.
+    val image =
+        if (loadFrame == null) null
+        else produceState<ImageBitmap?>(null, loadFrame, ms) { value = loadFrame(ms) }.value
+    PreviewFrame(image, ms, modifier)
+}
+
+@Composable
+internal fun FrameRow(
     strip: FilmstripSession,
     duration: Long,
-    frames: SeekPreviewFrames?,
+    loadFrame: (suspend (Long) -> ImageBitmap?)?,
     commit: () -> Unit,
 ) {
     val cell = 64.dp
@@ -277,15 +288,23 @@ private fun FrameRow(
     ) {
         val step = stepForWidth(constraints.maxWidth)
         val center = constraints.maxWidth / 2
-        val nearest = (strip.selected + step / 2) / step
+        // Between cell boundaries only the offset below needs the exact drag position.
+        val nearest =
+            remember(strip, step) { derivedStateOf { (strip.selected + step / 2) / step } }.value
         // Request the frame at the playhead first, then work outwards on both sides.
-        for (i in 0..(center / pitch + 2) * 2) {
-            val index = nearest + (if (i % 2 == 0) i / 2 else -(i + 1) / 2)
-            val time = index * step
-            if (time < 0 || time > duration + step / 2) continue
+        // Keep the keyed calls in one group. Branching inside the composable loop
+        // gives each position its own group, restarting retained tiles when they move.
+        val times = buildList {
+            for (i in 0..(center / pitch + 2) * 2) {
+                val index = nearest + (if (i % 2 == 0) i / 2 else -(i + 1) / 2)
+                val time = index * step
+                if (time in 0..(duration + step / 2)) add(time)
+            }
+        }
+        for (time in times) {
             key(time) {
-                PreviewFrame(
-                    frames,
+                FilmstripFrame(
+                    loadFrame,
                     time.coerceAtMost(duration - 1),
                     Modifier.offset {
                             IntOffset(

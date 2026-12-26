@@ -16,8 +16,24 @@ data class IntroEpisodeFile(
 
 data class EpisodeLocation(val showId: Long, val filePath: String)
 
+data class EpisodeFileLocation(val id: Long, val showId: Long, val filePath: String)
+
+data class ScanEpisodeFile(val filePath: String, val hasRange: Boolean, val hasSubtitle: Boolean)
+
 @Dao
 interface EpisodeDao {
+    @Query("SELECT id, showId, filePath FROM episodes")
+    suspend fun fileLocations(): List<EpisodeFileLocation>
+
+    @Query(
+        """
+        SELECT filePath, episodeEndNumber IS NOT NULL AS hasRange,
+               externalSubtitlePath IS NOT NULL AS hasSubtitle
+        FROM episodes
+        """
+    )
+    suspend fun filesForScan(): List<ScanEpisodeFile>
+
     @Query(
         """
         SELECT e.id, m.tmdbId, e.seasonNumber, e.episodeNumber, e.filePath

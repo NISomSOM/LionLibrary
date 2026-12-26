@@ -1,7 +1,7 @@
 package com.singam.lionlibrary.data.scanner
 
-import com.singam.lionlibrary.data.local.db.entity.EpisodeEntity
-import com.singam.lionlibrary.data.local.db.entity.MediaEntity
+import com.singam.lionlibrary.data.local.db.dao.ScanEpisodeFile
+import com.singam.lionlibrary.data.local.db.dao.ScanMediaFile
 
 /**
  * What the library held when a scan started (after missing-file reconciliation), read once so the
@@ -9,12 +9,11 @@ import com.singam.lionlibrary.data.local.db.entity.MediaEntity
  * appears in at most one candidate of a scan, so rows this scan writes never need to be looked up
  * here. Paths that fail or turn out unidentified still go to the database for fresh state.
  */
-internal class ScanIndex(media: List<MediaEntity>, episodes: List<EpisodeEntity>) {
-    private val mediaByPath: Map<String, MediaEntity> =
-        media.mapNotNull { row -> row.filePath?.let { it to row } }.toMap()
-    private val episodesByPath: Map<String, EpisodeEntity> = episodes.associateBy { it.filePath }
+internal class ScanIndex(media: List<ScanMediaFile>, episodes: List<ScanEpisodeFile>) {
+    private val mediaByPath: Map<String, ScanMediaFile> = media.associateBy { it.filePath }
+    private val episodesByPath: Map<String, ScanEpisodeFile> = episodes.associateBy { it.filePath }
 
-    fun media(path: String): MediaEntity? = mediaByPath[path]
+    fun media(path: String): ScanMediaFile? = mediaByPath[path]
 
     fun isKnownEpisode(path: String): Boolean = path in episodesByPath
 
@@ -25,8 +24,8 @@ internal class ScanIndex(media: List<MediaEntity>, episodes: List<EpisodeEntity>
      */
     fun episodeBackfill(path: String, rangeEnd: Int?, subtitle: String?): EpisodeBackfill? {
         val known = episodesByPath[path] ?: return null
-        val range = rangeEnd.takeIf { known.episodeEndNumber == null }
-        val sidecar = subtitle.takeIf { known.externalSubtitlePath == null }
+        val range = rangeEnd.takeIf { !known.hasRange }
+        val sidecar = subtitle.takeIf { !known.hasSubtitle }
         return if (range == null && sidecar == null) null else EpisodeBackfill(range, sidecar)
     }
 

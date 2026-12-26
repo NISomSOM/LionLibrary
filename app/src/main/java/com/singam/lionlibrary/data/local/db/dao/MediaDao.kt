@@ -7,8 +7,32 @@ import androidx.room.Upsert
 import com.singam.lionlibrary.data.local.db.entity.MediaEntity
 import kotlinx.coroutines.flow.Flow
 
+data class MediaFileLocation(val id: Long, val filePath: String)
+
+/** Fields needed to skip known files and preserve local choices when a raw file is matched. */
+data class ScanMediaFile(
+    val id: Long,
+    val filePath: String,
+    val isUnidentified: Boolean,
+    val addedAt: Long,
+    val isWatchlisted: Boolean,
+    val preferredEngine: String,
+    val externalSubtitlePath: String?,
+)
+
 @Dao
 interface MediaDao {
+    @Query("SELECT id, filePath FROM media WHERE filePath IS NOT NULL")
+    suspend fun fileLocations(): List<MediaFileLocation>
+
+    @Query(
+        """
+        SELECT id, filePath, isUnidentified, addedAt, isWatchlisted, preferredEngine, externalSubtitlePath
+        FROM media WHERE filePath IS NOT NULL
+        """
+    )
+    suspend fun filesForScan(): List<ScanMediaFile>
+
     @Query("SELECT * FROM media ORDER BY title") fun getAll(): Flow<List<MediaEntity>>
 
     @Query("SELECT * FROM media WHERE mediaType = :type AND isUnidentified = 0 ORDER BY title ASC")

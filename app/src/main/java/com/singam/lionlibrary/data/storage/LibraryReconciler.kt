@@ -76,11 +76,11 @@ class LibraryReconciler(
         tree: StorageTree,
         configured: List<String>,
     ): Set<Long> {
-        val media = database.mediaDao().getAll().first()
-        val episodes = database.episodeDao().getAll()
+        val media = database.mediaDao().fileLocations()
+        val episodes = database.episodeDao().fileLocations()
         val showsWithEpisodes = episodes.mapTo(hashSetOf()) { it.showId }
-        suspend fun absent(path: String?): Boolean {
-            val key = path?.let(documents::location) ?: return false
+        suspend fun absent(path: String): Boolean {
+            val key = documents.location(path) ?: return false
             if (
                 key.authority != tree.authority || key.treeId != tree.rootId || key.id in tree.nodes
             )

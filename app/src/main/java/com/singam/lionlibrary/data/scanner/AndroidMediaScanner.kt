@@ -172,7 +172,7 @@ class AndroidMediaScanner(
 
     /** One read of each table instead of several queries per file. */
     private suspend fun loadIndex(): ScanIndex =
-        ScanIndex(mediaDao.getAll().first(), episodeDao.getAll())
+        ScanIndex(mediaDao.filesForScan(), episodeDao.filesForScan())
 
     /**
      * Runs candidates with bounded concurrency and writes results in batches. Returns true when a

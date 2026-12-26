@@ -58,6 +58,12 @@ scripts/build-preview.sh -PlionPreviewAbi=arm64-v8a :app:assembleDebugAndroidTes
 
 Omit the ABI option to include all supported architectures. To choose a single architecture, check `adb shell getprop ro.product.cpu.abi` on the target first. Regular debug and release builds keep their package IDs. The script builds APKs without installing them.
 
+### Update Preview on a device
+
+With `adb` on PATH and `ANDROID_HOME` configured, run `python3 scripts/install_preview.py` after a Preview build. Set `ANDROID_SERIAL` to pick a device if more than one is connected. Add `--tests` after building the instrumentation APK too.
+
+The installer verifies the package names, checks the current Android user's installed APKs and skips each exact SHA-256 match. Missing, split or unreadable packages fall back to a regular in-place ADB install. It never uninstalls or clears data. Hashing adds work when both APKs have changed. Use `--force` to bypass comparison, including when you need a fresh process.
+
 ## Tech Stack
 
 LionLibrary uses Clean Architecture and MVI in a single `:app` module. It requires Android 7.0 (API 24) or later.

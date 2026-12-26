@@ -121,7 +121,9 @@ class LibraryViewModel(
     private var lastGenres: List<String> = emptyList()
     private var lastResult: BrowseResult? = null
 
-    private val genres: Flow<List<String>> =
+    // Only the open menu needs the unfiltered catalogue. A search still needs all
+    // genre options, including those absent from the current grid.
+    private val menuGenres =
         media
             .browse(LibraryQuery(watchlistOnly = watchlistOnly))
             .map { items ->
@@ -135,8 +137,14 @@ class LibraryViewModel(
             .distinctUntilChanged()
             .catch { emit(emptyList()) }
             .onEach { lastGenres = it }
-            // A restarted collection starts from the last answer, never from an empty placeholder.
-            .onStart { emit(lastGenres) }
+
+    private val genres: Flow<List<String>> =
+        local
+            .map { it.filtersVisible }
+            .distinctUntilChanged()
+            .flatMapLatest { visible ->
+                if (visible) menuGenres.onStart { emit(lastGenres) } else flowOf(lastGenres)
+            }
 
     private val results: Flow<BrowseResult?> =
         local

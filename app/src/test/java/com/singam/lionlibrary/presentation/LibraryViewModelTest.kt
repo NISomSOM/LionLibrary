@@ -109,6 +109,48 @@ class LibraryViewModelTest {
         }
 
     @Test
+    fun `only the open filter menu observes an extra unfiltered catalogue on either tab`() =
+        runTest(dispatcher) {
+            for (watchlist in listOf(false, true)) {
+                val repo =
+                    FakeMediaRepository().apply {
+                        browseAnswer = { query ->
+                            if (query.text.isEmpty()) listOf(media(1, genres = "Drama, Crime"))
+                            else emptyList()
+                        }
+                    }
+                val vm =
+                    LibraryViewModel(
+                        repo,
+                        SavedStateHandle(),
+                        MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
+                        FakeDeletionRepository(),
+                        watchlistOnly = watchlist,
+                    )
+                backgroundScope.launch { vm.state.collect {} }
+                advanceTimeBy(201)
+                assertThat(repo.subscriptions.active.value).isEqualTo(1)
+                assertThat(repo.subscriptions.starts).isEqualTo(1)
+
+                vm.onAction(LibraryAction.QueryChanged("missing"))
+                advanceTimeBy(201)
+                assertThat(repo.subscriptions.active.value).isEqualTo(1)
+                assertThat(vm.state.value.items).isEmpty()
+
+                vm.onAction(LibraryAction.ToggleFilters)
+                runCurrent()
+                assertThat(repo.subscriptions.active.value).isEqualTo(2)
+                assertThat(repo.queries.last()).isEqualTo(LibraryQuery(watchlistOnly = watchlist))
+                assertThat(vm.state.value.genres).containsExactly("Crime", "Drama")
+                vm.onAction(LibraryAction.ToggleFilters)
+                runCurrent()
+                assertThat(repo.subscriptions.active.value).isEqualTo(1)
+                assertThat(vm.state.value.query.text).isEqualTo("missing")
+                vm.viewModelScope.cancel()
+            }
+        }
+
+    @Test
     fun `collecting again after playback shows cached results without a loading state`() =
         runTest(dispatcher) {
             val repo = FakeMediaRepository().apply { browseAnswer = { listOf(media(1)) } }

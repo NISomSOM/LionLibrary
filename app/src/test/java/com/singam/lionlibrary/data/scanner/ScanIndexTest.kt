@@ -5,57 +5,34 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
-import com.singam.lionlibrary.data.local.db.entity.EpisodeEntity
-import com.singam.lionlibrary.data.local.db.entity.MediaEntity
+import com.singam.lionlibrary.data.local.db.dao.ScanEpisodeFile
+import com.singam.lionlibrary.data.local.db.dao.ScanMediaFile
 import org.junit.jupiter.api.Test
 
 class ScanIndexTest {
     // Break vectors: an existing sidecar or range overwritten (tie-break must stay with the first
     // stored sidecar), an unknown path back-filled, a range-only or sidecar-only change, nothing
-    // found by the scan, raw rows with no file path, and look-alike paths (case, encoding).
+    // found by the scan, and look-alike paths (case, encoding).
 
-    private fun episode(path: String, end: Int? = null, subtitle: String? = null) =
-        EpisodeEntity(
-            showId = 1,
-            seasonNumber = 1,
-            episodeNumber = 1,
-            title = null,
-            overview = null,
-            runtime = null,
-            airDate = null,
-            thumbnailPath = null,
+    private fun movie(path: String, subtitle: String? = null) =
+        ScanMediaFile(
+            id = 42,
             filePath = path,
-            externalSubtitlePath = subtitle,
-            episodeEndNumber = end,
-        )
-
-    private fun movie(path: String?, subtitle: String? = null, unidentified: Boolean = false) =
-        MediaEntity(
-            tmdbId = null,
-            title = "M",
-            originalTitle = null,
-            overview = null,
-            posterPath = null,
-            backdropPath = null,
-            genres = null,
-            rating = null,
-            year = null,
-            mediaType = "MOVIE",
-            matchConfidence = 1f,
-            isUnidentified = unidentified,
-            lastUpdated = 1,
-            filePath = path,
+            isUnidentified = false,
+            addedAt = 1,
+            isWatchlisted = false,
+            preferredEngine = "EXOPLAYER",
             externalSubtitlePath = subtitle,
         )
 
     private val index =
         ScanIndex(
-            media = listOf(movie("content://m/a"), movie("content://m/b", "sub-b"), movie(null)),
+            media = listOf(movie("content://m/a"), movie("content://m/b", "sub-b")),
             episodes =
                 listOf(
-                    episode("content://e/1"),
-                    episode("content://e/2", end = 3, subtitle = "old.srt"),
-                    episode("content://e/4", end = 5),
+                    ScanEpisodeFile("content://e/1", hasRange = false, hasSubtitle = false),
+                    ScanEpisodeFile("content://e/2", hasRange = true, hasSubtitle = true),
+                    ScanEpisodeFile("content://e/4", hasRange = true, hasSubtitle = false),
                 ),
         )
 
@@ -79,7 +56,7 @@ class ScanIndexTest {
     fun `known episodes and media are matched by exact path`() {
         assertThat(index.isKnownEpisode("content://e/1")).isTrue()
         assertThat(index.isKnownEpisode("content://e/1%20")).isFalse()
-        assertThat(index.media("content://m/a")?.title).isEqualTo("M")
+        assertThat(index.media("content://m/a")).isEqualTo(movie("content://m/a"))
         assertThat(index.media("content://m/z")).isNull()
     }
 

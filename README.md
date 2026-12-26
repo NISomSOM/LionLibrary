@@ -32,6 +32,20 @@ A build with a built-in TMDB key can scan as soon as you select a library folder
 
 To include a key in local debug and release builds, create a `.env` file in the repository root with `LIONLIBRARY_TMDB_API_KEY=` followed by your TMDB v3 API key. The file is gitignored. For automated builds, set `LIONLIBRARY_TMDB_API_KEY` as a private environment variable to override the file. APKs built with this setting contain the credential, so use a key dedicated to LionLibrary.
 
+## Local verification on a busy machine
+
+With JDK 21 and the Android SDK configured, run a focused JVM test while editing.
+
+```sh
+scripts/check-local.sh --tests '*LibraryViewModelTest'
+```
+
+Omit `--tests` for the whole debug JVM suite. The script uses two Gradle workers, a 2 GiB daemon heap, in-process Kotlin compilation and three JVM-visible processors. These limits apply to this command. Test processes and native memory still count toward total RAM. The first run may start a separate Gradle daemon. Use the regular wrapper if a larger build needs more heap.
+
+Keep using the same checkout and JDK while iterating. Run one Gradle invocation at a time and avoid `clean` between edits. After an interruption, check `app/build/reports/tests/testDebugUnitTest/index.html` and the source revision before repeating a finished test.
+
+Before release, run the full [Android verification workflow](.github/workflows/android.yml), including lint, release APK checks and emulator tests. Use an optimized build for device performance measurements.
+
 ## Tech Stack
 
 LionLibrary uses Clean Architecture and MVI in a single `:app` module. It requires Android 7.0 (API 24) or later.

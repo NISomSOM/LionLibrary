@@ -46,6 +46,18 @@ Keep using the same checkout and JDK while iterating. Run one Gradle invocation 
 
 Before release, run the full [Android verification workflow](.github/workflows/android.yml), including lint, release APK checks and emulator tests. Use an optimized build for device performance measurements.
 
+## Preview APKs
+
+Run `scripts/build-preview.sh` for a debug APK with the package ID `com.singam.lionlibrary.preview`. The script enables `-PlionPreview=true` and leaves Gradle's configuration cache enabled. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. It shares that output path with regular debug builds, so use the output from the latest invocation.
+
+To build both the app and instrumentation APK for an ARM64 device, run
+
+```sh
+scripts/build-preview.sh -PlionPreviewAbi=arm64-v8a :app:assembleDebugAndroidTest
+```
+
+Omit the ABI option to include all supported architectures. To choose a single architecture, check `adb shell getprop ro.product.cpu.abi` on the target first. Regular debug and release builds keep their package IDs. The script builds APKs without installing them.
+
 ## Tech Stack
 
 LionLibrary uses Clean Architecture and MVI in a single `:app` module. It requires Android 7.0 (API 24) or later.

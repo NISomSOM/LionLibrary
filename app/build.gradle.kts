@@ -48,6 +48,19 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Preview updates the separate debug installation. Keep the normal debug and
+            // release APKs unchanged unless the caller explicitly opts in.
+            if (providers.gradleProperty("lionPreview").orNull == "true") {
+                applicationIdSuffix = ".preview"
+                providers.gradleProperty("lionPreviewAbi").orNull?.let { abi ->
+                    require(abi in setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
+                        "Unsupported lionPreviewAbi: $abi"
+                    }
+                    ndk.abiFilters += abi
+                }
+            }
+        }
         release {
             if (canSignRelease) signingConfig = signingConfigs.getByName("publicRelease")
             isMinifyEnabled = true

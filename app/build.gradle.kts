@@ -178,7 +178,14 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
-tasks.withType<Test>().configureEach { useJUnitPlatform() }
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    // ScannerParityTest skips its real-layout check when this local fixture is absent.
+    // A cached test result from a clean worktree must not hide that check.
+    val layouts = rootProject.layout.projectDirectory.file("References/LIBRARY_FOLDER_STRUCTURES.md")
+    inputs.files(layouts).withPropertyName("scannerLayouts").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.doNotCacheIf("Local scanner fixture and snapshots") { layouts.asFile.isFile }
+}
 
 val kotlinFormatter = configurations.create("kotlinFormatter")
 dependencies { add(kotlinFormatter.name, libs.ktfmt) }

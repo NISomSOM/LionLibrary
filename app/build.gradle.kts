@@ -189,6 +189,12 @@ tasks.register<JavaExec>("formatKotlin") {
     args(listOf("--kotlinlang-style") + kotlinSources.files.sorted().map { it.absolutePath })
 }
 tasks.register<JavaExec>("checkKotlinFormat") {
+    // JavaExec tracks the formatter classpath and arguments. Also track source contents,
+    // and only record success when ktfmt exits cleanly.
+    val marker = layout.buildDirectory.file("checks/kotlin-format.ok")
+    inputs.files(kotlinSources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(marker)
+    doLast { marker.get().asFile.writeText("OK\n") }
     classpath = kotlinFormatter
     mainClass.set("com.facebook.ktfmt.cli.Main")
     args(listOf("--kotlinlang-style", "--dry-run", "--set-exit-if-changed") + kotlinSources.files.sorted().map { it.absolutePath })

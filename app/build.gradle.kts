@@ -1,4 +1,9 @@
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.work.ChangeType
+import org.gradle.work.DisableCachingByDefault
+import org.gradle.work.Incremental
+import org.gradle.work.InputChanges
 
 plugins {
     alias(libs.plugins.android.application)
@@ -195,14 +200,39 @@ tasks.register<JavaExec>("formatKotlin") {
     mainClass.set("com.facebook.ktfmt.cli.Main")
     args(listOf("--kotlinlang-style") + kotlinSources.files.sorted().map { it.absolutePath })
 }
-tasks.register<JavaExec>("checkKotlinFormat") {
-    // JavaExec tracks the formatter classpath and arguments. Also track source contents,
-    // and only record success when ktfmt exits cleanly.
-    val marker = layout.buildDirectory.file("checks/kotlin-format.ok")
-    inputs.files(kotlinSources).withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.file(marker)
-    doLast { marker.get().asFile.writeText("OK\n") }
-    classpath = kotlinFormatter
-    mainClass.set("com.facebook.ktfmt.cli.Main")
-    args(listOf("--kotlinlang-style", "--dry-run", "--set-exit-if-changed") + kotlinSources.files.sorted().map { it.absolutePath })
+
+@DisableCachingByDefault(because = "The success marker tracks this checkout's ktfmt passes")
+abstract class CheckKotlinFormat : DefaultTask() {
+    @get:Incremental
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Classpath abstract val formatter: ConfigurableFileCollection
+    @get:OutputFile abstract val marker: RegularFileProperty
+    @get:Inject abstract val exec: ExecOperations
+
+    @TaskAction
+    fun check(changes: InputChanges) {
+        // A clean build or changed formatter classpath supplies the entire source set.
+        val paths = changes.getFileChanges(sources)
+            .filter { it.changeType != ChangeType.REMOVED && it.file.isFile }
+            .map { it.file.absolutePath }
+            .sorted()
+        if (paths.isNotEmpty()) {
+            logger.info("Kotlin files to check with ktfmt: ${paths.size}")
+            exec.javaexec {
+                classpath = formatter
+                mainClass.set("com.facebook.ktfmt.cli.Main")
+                args(listOf("--kotlinlang-style", "--dry-run", "--set-exit-if-changed") + paths)
+            }
+        }
+        marker.get().asFile.writeText("OK\n")
+    }
+}
+
+tasks.register<CheckKotlinFormat>("checkKotlinFormat") {
+    sources.from(kotlinSources)
+    formatter.from(kotlinFormatter)
+    marker.set(layout.buildDirectory.file("checks/kotlin-format.ok"))
 }

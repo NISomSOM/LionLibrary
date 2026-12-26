@@ -32,6 +32,12 @@ A build with a built-in TMDB key can scan as soon as you select a library folder
 
 To include a key in local debug and release builds, create a `.env` file in the repository root with `LIONLIBRARY_TMDB_API_KEY=` followed by your TMDB v3 API key. The file is gitignored. For automated builds, set `LIONLIBRARY_TMDB_API_KEY` as a private environment variable to override the file. APKs built with this setting contain the credential, so use a key dedicated to LionLibrary.
 
+## Locate local tools
+
+Run `scripts/android-env.sh` to print the detected SDK, Java, ADB and GitHub CLI paths. It checks configured roots, common SDK locations, the local LionLibrary tool caches and PATH without scanning the home directory or installing anything. Set `JAVA_HOME` and `ANDROID_HOME` to select specific installations.
+
+Prefix a command to use those paths for that process only, for example `scripts/android-env.sh adb devices -l` or `scripts/android-env.sh scripts/check-local.sh --tests '*LibraryViewModelTest'`.
+
 ## Local verification on a busy machine
 
 With JDK 21 and the Android SDK configured, run a focused JVM test while editing.

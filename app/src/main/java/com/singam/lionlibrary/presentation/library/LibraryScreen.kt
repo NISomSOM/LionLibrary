@@ -58,6 +58,7 @@ fun LibraryRoot(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarScope = rememberCoroutineScope()
+    val searchUnavailable = stringResource(R.string.downloader_search_unavailable)
     LaunchedEffect(initialFilter, initialGenres) {
         viewModel.setInitialFilter(initialFilter, initialGenres)
     }
@@ -79,11 +80,7 @@ fun LibraryRoot(
         onSettingsClick,
         onSearchDownloader = { query ->
             if (!context.searchLionDownloader(query)) {
-                snackbarScope.launch {
-                    snackbarHostState.showSnackbar(
-                        context.getString(R.string.downloader_search_unavailable)
-                    )
-                }
+                snackbarScope.launch { snackbarHostState.showSnackbar(searchUnavailable) }
             }
         },
     )

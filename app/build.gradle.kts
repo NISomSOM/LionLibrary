@@ -178,7 +178,14 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
-tasks.withType<Test>().configureEach { useJUnitPlatform() }
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    // ScannerParityTest skips its real-layout check when this local fixture is absent.
+    // A cached test result from a clean worktree must not hide that check.
+    val layouts = rootProject.layout.projectDirectory.file("References/LIBRARY_FOLDER_STRUCTURES.md")
+    inputs.files(layouts).withPropertyName("scannerLayouts").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.doNotCacheIf("Local scanner fixture and snapshots") { layouts.asFile.isFile }
+}
 
 val kotlinFormatter = configurations.create("kotlinFormatter")
 dependencies { add(kotlinFormatter.name, libs.ktfmt) }
@@ -189,6 +196,12 @@ tasks.register<JavaExec>("formatKotlin") {
     args(listOf("--kotlinlang-style") + kotlinSources.files.sorted().map { it.absolutePath })
 }
 tasks.register<JavaExec>("checkKotlinFormat") {
+    // JavaExec tracks the formatter classpath and arguments. Also track source contents,
+    // and only record success when ktfmt exits cleanly.
+    val marker = layout.buildDirectory.file("checks/kotlin-format.ok")
+    inputs.files(kotlinSources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(marker)
+    doLast { marker.get().asFile.writeText("OK\n") }
     classpath = kotlinFormatter
     mainClass.set("com.facebook.ktfmt.cli.Main")
     args(listOf("--kotlinlang-style", "--dry-run", "--set-exit-if-changed") + kotlinSources.files.sorted().map { it.absolutePath })

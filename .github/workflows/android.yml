@@ -21,8 +21,21 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Select Android checks
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/ci_scope.py >> "$GITHUB_OUTPUT"
+      - name: Test local tooling
+        run: |
+          bash -n scripts/check-local.sh
+          python3 -B -m unittest discover -s scripts -p 'test_*.py'
       - run: python3 scripts/check_android_patterns.py
       - uses: actions/setup-java@v4
+        if: steps.scope.outputs.android != 'false'
         with:
           distribution: temurin
           java-version: '21'
@@ -31,30 +44,38 @@ jobs:
       # Name the packages explicitly instead of relying on that default.
       # From API 37 platforms are minor-versioned: compileSdk 37 is 'platforms;android-37.0'.
       - uses: android-actions/setup-android@v3
+        if: steps.scope.outputs.android != 'false'
         with:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
       # Caches Gradle dependencies, wrapper and build cache between runs.
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.scope.outputs.android != 'false'
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - run: chmod +x gradlew
+        if: steps.scope.outputs.android != 'false'
       # testDebugUnitTest includes the Robolectric Compose UI tests (JVM, no emulator).
       - name: Check formatting, unit tests and debug lint
+        if: steps.scope.outputs.android != 'false'
         run: ./gradlew :app:checkKotlinFormat :app:testDebugUnitTest :app:lintDebug --console=plain
       - run: python3 scripts/verify_schema_upgrades.py
       # Keep R8 and APK packaging out of failed debug checks and schema upgrades.
       - name: Build APKs
+        if: steps.scope.outputs.android != 'false'
         run: ./gradlew :app:assembleDebug :app:assembleRelease --console=plain
       - run: python3 scripts/verify_release_apk.py
+        if: steps.scope.outputs.android != 'false'
       # Without KVM the x86_64 emulator runs unaccelerated on hosted runners, and adb sees
       # it as offline until the renderer fails. The runner's own defaults already use
       # swiftshader, -no-snapshot, -no-boot-anim and disabled animations.
       - name: Enable KVM
+        if: steps.scope.outputs.android != 'false'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        if: steps.scope.outputs.android != 'false'
         with:
           api-level: 35
           arch: x86_64
@@ -75,7 +96,7 @@ jobs:
           PY
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.scope.outputs.android != 'false'
         with:
           name: validation-reports
           path: |

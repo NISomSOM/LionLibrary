@@ -149,6 +149,7 @@ data class PlayerInfoUi(
     val audio: EngineTrackInfo?,
     val subtitle: EngineTrackInfo?,
     val videoHasHdr: Boolean? = null,
+    val fileSizeBytes: Long? = null,
 )
 
 sealed interface PlayerAction {
@@ -304,7 +305,7 @@ class PlayerViewModel(
     private var episodesJob: Job? = null
     private var dialogueJob: Job? = null
     private var subtitleJob: Job? = null
-    private var infoHdrJob: Job? = null
+    private var infoJob: Job? = null
     private var pendingSubtitle: OnlineSubtitle? = null
 
     init {
@@ -370,7 +371,7 @@ class PlayerViewModel(
         try {
             dialogueJob?.cancel()
             subtitleJob?.cancel()
-            infoHdrJob?.cancel()
+            infoJob?.cancel()
             pendingSubtitle = null
             // Previous progress has already been captured. Detach its observer before releasing it.
             observer?.cancelAndJoin()
@@ -1056,7 +1057,7 @@ class PlayerViewModel(
 
     private fun openPanel(panel: PlayerPanel) {
         if (panel == PlayerPanel.EPISODES && !state.value.isEpisode) return
-        infoHdrJob?.cancel()
+        infoJob?.cancel()
         if (panel == PlayerPanel.SUBTITLES || panel == PlayerPanel.AUDIO) refreshTracks()
         if (panel == PlayerPanel.SUBTITLE_FILES) {
             subtitleTask { source, current ->
@@ -1081,14 +1082,22 @@ class PlayerViewModel(
         if (panel == PlayerPanel.INFO && state.value.info != null) {
             val current = target ?: return
             val session = state.value.session
-            infoHdrJob = viewModelScope.launch {
-                val hasHdr = repository.videoHasHdr(current)
-                mutableState.update {
-                    if (it.session == session && it.panel == PlayerPanel.INFO)
-                        it.copy(info = it.info?.copy(videoHasHdr = hasHdr))
-                    else it
+            infoJob = viewModelScope.launch {
+                launch {
+                    val size = repository.fileSizeBytes(current)
+                    updateInfo(session) { copy(fileSizeBytes = size) }
                 }
+                val hasHdr = repository.videoHasHdr(current)
+                updateInfo(session) { copy(videoHasHdr = hasHdr) }
             }
+        }
+    }
+
+    private fun updateInfo(session: Long, change: PlayerInfoUi.() -> PlayerInfoUi) {
+        mutableState.update {
+            if (it.session == session && it.panel == PlayerPanel.INFO)
+                it.copy(info = it.info?.change())
+            else it
         }
     }
 

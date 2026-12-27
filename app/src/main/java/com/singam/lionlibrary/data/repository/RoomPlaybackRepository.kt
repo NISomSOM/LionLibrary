@@ -1,6 +1,8 @@
 package com.singam.lionlibrary.data.repository
 
 import android.content.Context
+import android.provider.OpenableColumns
+import androidx.core.database.getLongOrNull
 import androidx.core.net.toUri
 import androidx.room.withTransaction
 import com.singam.lionlibrary.data.intro.IntroMatchCache
@@ -13,6 +15,7 @@ import com.singam.lionlibrary.data.scanner.CodecCapabilityChecker
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.repository.PlaybackRepository
 import com.singam.lionlibrary.domain.usecase.OrderedProgressWriter
+import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -120,6 +123,35 @@ class RoomPlaybackRepository(
         val path = target.filePath ?: return false
         return withContext(Dispatchers.IO) {
             CodecCapabilityChecker.supportsExoPlayback(appContext, path.toUri())
+        }
+    }
+
+    override suspend fun fileSizeBytes(target: PlaybackTarget): Long? {
+        val path = target.filePath ?: return null
+        return withContext(Dispatchers.IO) {
+            val uri = path.toUri()
+            try {
+                val size =
+                    when (uri.scheme) {
+                        "content" ->
+                            context
+                                ?.contentResolver
+                                ?.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                                ?.use { cursor ->
+                                    val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+                                    if (column < 0 || !cursor.moveToFirst()) null
+                                    else cursor.getLongOrNull(column)
+                                }
+                        "file" -> uri.path?.let { File(it).length() }
+                        null -> File(path).length()
+                        else -> null
+                    }
+                size?.takeIf { it > 0 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 

@@ -101,6 +101,7 @@
     <string name="ui_info_unknown">Not reported</string>
     <string name="ui_info_file">File</string>
     <string name="ui_info_name">Name</string>
+    <string name="ui_info_file_size">File size</string>
     <string name="ui_info_engine">Player engine</string>
     <string name="ui_engine_exoplayer">ExoPlayer</string>
     <string name="ui_engine_vlc">VLC</string>

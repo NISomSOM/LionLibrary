@@ -736,6 +736,27 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun infoShowsFileSizeForTheCurrentEpisodeWithoutWaitingForHdr() = playerTest {
+        start()
+        vm.onAction(PlayerAction.OnPanelChange(PlayerPanel.INFO))
+        runCurrent()
+        assertEquals(4_500_000_000L, vm.state.value.info?.fileSizeBytes)
+        assertNull(vm.state.value.info?.videoHasHdr)
+
+        repository.hdr.complete(true)
+        runCurrent()
+        assertEquals(true, vm.state.value.info?.videoHasHdr)
+        assertEquals(4_500_000_000L, vm.state.value.info?.fileSizeBytes)
+
+        vm.onAction(PlayerAction.OnPlayNext)
+        runCurrent()
+        vm.onAction(PlayerAction.OnPanelChange(PlayerPanel.INFO))
+        runCurrent()
+        assertEquals(12L, vm.state.value.episodeId)
+        assertNull(requireNotNull(vm.state.value.info).fileSizeBytes)
+    }
+
+    @Test
     fun episodesSheetOpensOnThePlayingSeasonAndAPickPlaysThatEpisode() = playerTest {
         start()
 
@@ -783,6 +804,7 @@ private class PlaybackFake : PlaybackRepository {
     var pendingSave: Deferred<OperationResult<Unit, DataError>>? = null
     var preferredEngine = EngineType.EXOPLAYER
     var exoSupported = false
+    val hdr = CompletableDeferred<Boolean>()
     val saved = mutableListOf<PlaybackSnapshot>()
 
     private fun first() =
@@ -821,6 +843,11 @@ private class PlaybackFake : PlaybackRepository {
     override suspend fun progress(target: PlaybackTarget): WatchProgress? = null
 
     override suspend fun supportsExoPlayback(target: PlaybackTarget): Boolean = exoSupported
+
+    override suspend fun fileSizeBytes(target: PlaybackTarget) =
+        4_500_000_000L.takeIf { target.episodeId == 11L }
+
+    override suspend fun videoHasHdr(target: PlaybackTarget) = hdr.await()
 
     override fun episodes(showId: Long) = kotlinx.coroutines.flow.flowOf(emptyList<Episode>())
 

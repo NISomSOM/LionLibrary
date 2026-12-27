@@ -1,11 +1,14 @@
 package com.singam.lionlibrary.presentation
 
 import android.net.Uri
+import android.text.format.Formatter
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.media3.common.C
@@ -14,9 +17,18 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.inspector.MetadataRetriever
 import androidx.media3.ui.PlayerView
+import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
+import com.singam.lionlibrary.data.local.db.MediaDatabase
+import com.singam.lionlibrary.data.repository.RoomPlaybackRepository
 import com.singam.lionlibrary.domain.model.EngineType
+import com.singam.lionlibrary.domain.model.MediaType
+import com.singam.lionlibrary.domain.model.PlaybackTarget
+import com.singam.lionlibrary.presentation.player.PlayerHdrStatus
+import com.singam.lionlibrary.presentation.player.PlayerInfoOverlay
+import com.singam.lionlibrary.presentation.player.PlayerInfoUi
 import com.singam.lionlibrary.presentation.player.engine.*
+import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -35,6 +47,48 @@ class NativePlayerIntegrationTest {
     @get:Rule val compose = createComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    @Test
+    fun infoShowsTheSizeOfTheVideoBehindAContentUri() = runBlocking {
+        val file = fixture("silent-black-25s.mp4")
+        val db = Room.inMemoryDatabaseBuilder(context, MediaDatabase::class.java).build()
+        try {
+            val repository =
+                RoomPlaybackRepository(
+                    db.mediaDao(),
+                    db.episodeDao(),
+                    db.watchProgressDao(),
+                    db,
+                    context = context,
+                )
+            val engine = EngineType.EXOPLAYER
+            val target =
+                PlaybackTarget(
+                    1,
+                    0,
+                    MediaType.MOVIE,
+                    file.name,
+                    uri(file).toString(),
+                    null,
+                    engine.name,
+                )
+            val size = repository.fileSizeBytes(target)
+            assertEquals(file.length(), size)
+            val info = PlayerInfoUi(file.name, engine, null, null, null, fileSizeBytes = size)
+            compose.setContent {
+                LionLibraryTheme { PlayerInfoOverlay(info, PlayerHdrStatus.UNKNOWN, {}) }
+            }
+            compose.onNodeWithText("File size").assertIsDisplayed()
+            compose
+                .onNodeWithText(Formatter.formatFileSize(context, file.length()))
+                .assertIsDisplayed()
+            assertTrue(file.delete())
+            assertNull(repository.fileSizeBytes(target))
+        } finally {
+            db.close()
+            file.delete()
+        }
+    }
 
     @Test
     fun bundledAudioDecoderLoadsAndRecognizesItsCodecs() {

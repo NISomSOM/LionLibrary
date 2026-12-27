@@ -1,5 +1,6 @@
 package com.singam.lionlibrary.presentation.player
 
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +50,11 @@ internal fun PlayerInfoOverlay(
         }
         InfoSection(stringResource(R.string.ui_info_file)) {
             InfoValue(stringResource(R.string.ui_info_name), info.fileName, wide = true)
+            InfoValue(
+                stringResource(R.string.ui_info_file_size),
+                info.fileSizeBytes?.let { Formatter.formatFileSize(LocalContext.current, it) }
+                    ?: unknown,
+            )
             InfoValue(
                 stringResource(R.string.ui_info_engine),
                 stringResource(
@@ -165,6 +172,7 @@ private fun InfoFullPreview() {
         PlayerInfoOverlay(
             PlayerInfoUi(
                 fileName = "Frieren - S01E12 - A Real Hero [1080p].mkv",
+                fileSizeBytes = 1_520_000_000L,
                 engineType = EngineType.LIBVLC,
                 video = EngineVideoInfo("HEVC", 1920, 1080, 23.976f),
                 audio =

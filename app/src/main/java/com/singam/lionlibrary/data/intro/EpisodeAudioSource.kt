@@ -20,6 +20,7 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.metadata.Chapter
+import androidx.media3.extractor.text.SubtitleParser
 import com.singam.lionlibrary.BuildConfig
 import com.singam.lionlibrary.domain.model.IntroHint
 import com.singam.lionlibrary.domain.model.PlaybackChapter
@@ -83,7 +84,8 @@ internal class EpisodeAudioSource(
         val beginning = openAt(0)
         val candidates =
             DefaultExtractorsFactory()
-                .setTextTrackTranscodingEnabled(false)
+                // This extractor consumes audio only. Skip parsing embedded captions.
+                .setSubtitleParserFactory(SubtitleParser.Factory.UNSUPPORTED)
                 .createExtractors(uri, emptyMap())
         extractor = candidates.firstOrNull { candidate ->
             try {

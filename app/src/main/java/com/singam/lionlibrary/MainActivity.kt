@@ -81,16 +81,19 @@ class MainActivity : ComponentActivity() {
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
-    override fun onPictureInPictureModeChanged(inPictureInPicture: Boolean, config: Configuration) {
-        super.onPictureInPictureModeChanged(inPictureInPicture, config)
-        playerPictureInPicture.onModeChanged(inPictureInPicture)
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        playerPictureInPicture.onModeChanged(isInPictureInPictureMode)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    override fun onPictureInPictureUiStateChanged(state: PictureInPictureUiState) {
-        super.onPictureInPictureUiStateChanged(state)
+    override fun onPictureInPictureUiStateChanged(pipState: PictureInPictureUiState) {
+        super.onPictureInPictureUiStateChanged(pipState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            playerPictureInPicture.onTransitionChanged(state.isTransitioningToPip)
+            playerPictureInPicture.onTransitionChanged(pipState.isTransitioningToPip)
         }
     }
 
@@ -107,15 +110,10 @@ class MainActivity : ComponentActivity() {
         val key = event.deviceId to event.keyCode
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
-                if (event.repeatCount == 0) {
-                    playerVolumeKeys.remove(key)
-                    if (adjustPlayerVolume?.invoke(step) == true) {
-                        playerVolumeKeys.add(key)
-                        return true
-                    }
-                } else if (key in playerVolumeKeys) {
-                    adjustPlayerVolume?.invoke(step)
-                    return true
+                if (event.repeatCount == 0) playerVolumeKeys.remove(key)
+                if (event.repeatCount == 0 || key in playerVolumeKeys) {
+                    if (adjustPlayerVolume?.invoke(step) == true) playerVolumeKeys.add(key)
+                    if (key in playerVolumeKeys) return true
                 }
             }
             // A key pressed in the player still belongs to it if playback pauses before release.

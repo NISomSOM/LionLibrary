@@ -8,6 +8,8 @@ import android.os.Handler
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.View
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -37,7 +39,7 @@ internal fun View.inSubtitleBand(
 /** Sample only the subtitle layer so a gesture on the picture keeps its usual meaning. */
 internal fun View.hitsSubtitle(windowX: Float, windowY: Float): Boolean {
     val region = subtitleRegion(windowX, windowY) ?: return false
-    val sample = Bitmap.createBitmap(region.width(), region.height(), Bitmap.Config.ARGB_8888)
+    val sample = createBitmap(region.width(), region.height())
     try {
         val canvas = Canvas(sample)
         canvas.translate(-region.left.toFloat(), -region.top.toFloat())
@@ -65,7 +67,7 @@ internal fun SurfaceView.testSubtitlePixels(
     val viewWidth = width
     val viewHeight = height
     val sampleSize = 192
-    val sample = Bitmap.createBitmap(sampleSize, sampleSize, Bitmap.Config.ARGB_8888)
+    val sample = createBitmap(sampleSize, sampleSize)
     val scaled =
         Rect(
             region.left * sampleSize / viewWidth,
@@ -101,7 +103,7 @@ internal fun SurfaceView.testSubtitlePixels(
 /** A blank surface keeps the usual navigation band. Never lift an upper caption. */
 internal fun SurfaceView.readSubtitleBottom(handler: Handler, result: (Float?) -> Unit) {
     val size = 128
-    val sample = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val sample = createBitmap(size, size)
     try {
         PixelCopy.request(
             this,
@@ -149,7 +151,7 @@ private fun View.subtitleRegion(windowX: Float, windowY: Float): Rect? {
 private fun Bitmap.hasInk(region: Rect): Boolean {
     for (y in region.top until region.bottom) {
         for (x in region.left until region.right) {
-            if (Color.alpha(getPixel(x, y)) >= 32) return true
+            if (Color.alpha(this[x, y]) >= 32) return true
         }
     }
     return false
@@ -157,7 +159,7 @@ private fun Bitmap.hasInk(region: Rect): Boolean {
 
 // A surface without an alpha channel cannot distinguish subtitle pixels from its background.
 private fun Bitmap.hasTransparentCorner(): Boolean =
-    Color.alpha(getPixel(0, 0)) < 32 ||
-        Color.alpha(getPixel(width - 1, 0)) < 32 ||
-        Color.alpha(getPixel(0, height - 1)) < 32 ||
-        Color.alpha(getPixel(width - 1, height - 1)) < 32
+    Color.alpha(this[0, 0]) < 32 ||
+        Color.alpha(this[width - 1, 0]) < 32 ||
+        Color.alpha(this[0, height - 1]) < 32 ||
+        Color.alpha(this[width - 1, height - 1]) < 32

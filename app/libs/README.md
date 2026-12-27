@@ -8,4 +8,6 @@ FFmpeg is LGPL 2.1 or later and the Media3 wrapper is Apache 2.0. Both license t
 - [Build record](media3-ffmpeg-1.11.1-1-BUILD_INFO.txt) lists the exact source revisions, toolchain and decoder flags.
 - [Tagged build scripts and library replacement instructions](https://github.com/linusbjorklund/matinee-ffmpeg/tree/v1.11.1-1) explain how to rebuild the AAR and replace `libffmpegJNI.so` in an APK. To build LionLibrary against a replacement AAR, place it at the configured path in this directory, then rebuild and sign the APK with your own key.
 
-Rebuild or replace this AAR when changing Media3 versions. The renderer uses Media3 APIs that can change between releases.
+[Media3 1.11.2](https://github.com/androidx/media/compare/1.11.1...1.11.2) uses the same [decoder_ffmpeg source tree](https://github.com/androidx/media/tree/1.11.2/libraries/decoder_ffmpeg) as 1.11.1 (Git tree b864d6fcac0e6074c57d9bbb577dd56a0ed8c759). The app uses Media3 1.11.2 with the original 1.11.1-1 decoder AAR.
+
+Check the decoder sources and rebuild or replace this AAR before further Media3 updates. The renderer uses Media3 APIs that can change between releases.

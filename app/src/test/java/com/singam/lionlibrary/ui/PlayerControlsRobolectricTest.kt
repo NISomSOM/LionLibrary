@@ -1,15 +1,19 @@
 package com.singam.lionlibrary.ui
 
 import android.app.Application
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.player.PlayerAction
+import com.singam.lionlibrary.presentation.player.PlayerPanel
 import com.singam.lionlibrary.presentation.player.PlayerScreen
 import com.singam.lionlibrary.presentation.player.PlayerState
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,7 +23,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class PlayerControlsRobolectricTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val actions = mutableListOf<PlayerAction>()
 
     private fun player(
@@ -37,6 +41,21 @@ class PlayerControlsRobolectricTest {
                     gestures = gestures,
                 )
             }
+        }
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun backKeyClosesThePlayerPanelBeforeLeavingOnAndroid12L() {
+        player(PlayerState(panel = PlayerPanel.SPEED))
+        compose.runOnIdle {
+            val activity = compose.activity
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(PlayerAction.OnPanelChange(PlayerPanel.NONE)), actions)
+            assertFalse(compose.activity.isFinishing)
         }
     }
 

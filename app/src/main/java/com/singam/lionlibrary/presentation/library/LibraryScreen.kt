@@ -146,11 +146,8 @@ fun LibraryScreen(
     // One grid scrolls the whole page: heading, search and filters move up with the posters.
     ShimmerHost(active = showSkeleton) {
         LazyVerticalGrid(
-            state =
-                rememberLazyGridState(
-                    cacheWindow =
-                        remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) }
-                ),
+            cacheWindow =
+                remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) },
             // The grid's own bounds are where its cards can show: a poster flying to or from a
             // card half under the status bar is cut off there too.
             modifier =

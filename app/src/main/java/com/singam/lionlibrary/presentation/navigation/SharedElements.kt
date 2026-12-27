@@ -33,8 +33,8 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -145,17 +145,17 @@ val LocalDetailsBlur = staticCompositionLocalOf { true }
  * hero, and comes back the same way. The card's picture is drawn underneath the hero's copy of the
  * same poster: it fades away as the poster leaves and is there at once on the way back.
  *
- * Returns an empty modifier outside a shared transition layout, for a card with no [origin] and
+ * Leaves the modifier unchanged outside a shared transition layout, for a card with no [origin] and
  * with system animations off.
  */
 @Composable
-fun posterCardSharedBounds(mediaId: Long, origin: String?): Modifier {
+fun Modifier.posterCardSharedBounds(mediaId: Long, origin: String?): Modifier {
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
     if (origin == null || sharedTransitionScope == null || animatedVisibilityScope == null) {
-        return Modifier
+        return this
     }
-    val tapOrigin = LocalPosterTapOrigin.current ?: return Modifier
+    val tapOrigin = LocalPosterTapOrigin.current ?: return this
     val density = LocalDensity.current
     val heroHeightPx = with(density) { posterHeroHeight().toPx() }
     with(sharedTransitionScope) {
@@ -165,7 +165,7 @@ fun posterCardSharedBounds(mediaId: Long, origin: String?): Modifier {
             remember(tapOrigin, origin, heroHeightPx) {
                 PosterOverlayClip({ cornerPx }, tapOrigin, origin, heroHeightPx)
             }
-        return Modifier.sharedBounds(
+        return this@posterCardSharedBounds.sharedBounds(
             rememberSharedContentState(PosterSharedElementKey(mediaId, origin)),
             animatedVisibilityScope = animatedVisibilityScope,
             enter = EnterTransition.None,
@@ -182,17 +182,17 @@ fun posterCardSharedBounds(mediaId: Long, origin: String?): Modifier {
  * Shared bounds for the Details hero poster, the other end of [posterCardSharedBounds]. Its corners
  * are rounded like the card while it is small and square once it has arrived.
  *
- * Returns null (plain navigation fades) without a [key], outside a shared transition layout and
- * with system animations off.
+ * Leaves the modifier unchanged (plain navigation fades) without a [key], outside a shared
+ * transition layout and with system animations off.
  */
 @Composable
-fun detailsPosterSharedBounds(key: PosterSharedElementKey?): Modifier? {
+fun Modifier.detailsPosterSharedBounds(key: PosterSharedElementKey?): Modifier {
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
     if (key == null || sharedTransitionScope == null || animatedVisibilityScope == null) {
-        return null
+        return this
     }
-    if (!rememberSystemMotionEnabled()) return null
+    if (!rememberSystemMotionEnabled()) return this
     val tapOrigin = LocalPosterTapOrigin.current
     val density = LocalDensity.current
     val heroHeightPx = with(density) { posterHeroHeight().toPx() }
@@ -215,7 +215,7 @@ fun detailsPosterSharedBounds(key: PosterSharedElementKey?): Modifier? {
                     heroHeightPx,
                 )
             }
-        return Modifier.sharedBounds(
+        return this@detailsPosterSharedBounds.sharedBounds(
             rememberSharedContentState(key),
             animatedVisibilityScope = animatedVisibilityScope,
             enter = EnterTransition.None,
@@ -300,7 +300,7 @@ private class PosterOverlayClip(
  */
 @Composable
 internal fun posterHeroHeight(): Dp =
-    (LocalConfiguration.current.screenWidthDp.dp * POSTER_HERO_RATIO).coerceIn(420.dp, 760.dp)
+    (LocalWindowInfo.current.containerDpSize.width * POSTER_HERO_RATIO).coerceIn(420.dp, 760.dp)
 
 private const val POSTER_HERO_RATIO = 1.5f
 

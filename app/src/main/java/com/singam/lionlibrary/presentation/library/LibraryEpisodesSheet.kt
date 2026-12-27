@@ -1,6 +1,5 @@
 package com.singam.lionlibrary.presentation.library
 
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.MediaItem
 
@@ -29,7 +29,11 @@ internal fun LibraryEpisodesSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState =
+            rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            ),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
@@ -73,14 +77,15 @@ private fun EpisodeRow(
 ) {
     ListItem(
         modifier = Modifier.clickable { onOpen(item) },
-        headlineContent = { Text(label) },
         supportingContent = caption?.let { { Text(it) } },
         trailingContent = {
             IconButton(onClick = { onOptions(item) }) {
                 Icon(Icons.Filled.MoreVert, stringResource(R.string.media_options))
             }
         },
-    )
+    ) {
+        Text(label)
+    }
 }
 
 // The scanner may only store "Show S1E2". For external storage, the document ID also
@@ -89,7 +94,7 @@ private fun episodeCaption(file: MediaItem): String? {
     val token = episodeToken.find(file.title) ?: return file.title
     val suffix = file.title.drop(token.range.last + 1).trimStart(' ', '.', '-', '_')
     if (suffix.isNotBlank()) return suffix
-    val uri = file.filePath?.let(Uri::parse) ?: return null
+    val uri = file.filePath?.toUri() ?: return null
     if (uri.authority != "com.android.externalstorage.documents") return null
     val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: return null
     val code = episodeToken.find(name) ?: return null

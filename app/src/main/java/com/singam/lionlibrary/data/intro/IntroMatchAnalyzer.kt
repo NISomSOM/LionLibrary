@@ -3,6 +3,7 @@ package com.singam.lionlibrary.data.intro
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import com.singam.lionlibrary.BuildConfig
 import com.singam.lionlibrary.data.local.db.dao.EpisodeDao
 import com.singam.lionlibrary.data.local.db.dao.IntroEpisodeFile
@@ -52,7 +53,7 @@ internal class IntroMatchAnalyzer(
         for ((season, candidates) in groups) {
             currentCoroutineContext().ensureActive()
             val files = candidates.mapNotNull { episode ->
-                val uri = Uri.parse(episode.filePath)
+                val uri = episode.filePath.toUri()
                 safely { cache.identity(uri) }?.let { File(episode, uri, it) }
             }
             if (files.isEmpty()) continue

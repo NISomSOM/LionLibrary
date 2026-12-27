@@ -10,6 +10,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.inspector.MetadataRetriever
 import androidx.media3.ui.PlayerView
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,6 +35,20 @@ class NativePlayerIntegrationTest {
     @get:Rule val compose = createComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    @Test
+    fun bundledAudioDecoderLoadsAndRecognizesItsCodecs() {
+        assertTrue("Cannot load libffmpegJNI", FfmpegLibrary.isAvailable())
+        for (mime in
+            listOf(
+                MimeTypes.AUDIO_AC3,
+                MimeTypes.AUDIO_E_AC3,
+                MimeTypes.AUDIO_DTS,
+                MimeTypes.AUDIO_MPEG,
+            )) {
+            assertTrue("No FFmpeg decoder for $mime", FfmpegLibrary.supportsFormat(mime))
+        }
+    }
 
     @Test fun exoSafResumePauseSeekAndRelease() = playback(EngineType.EXOPLAYER)
 

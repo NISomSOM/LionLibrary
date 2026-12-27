@@ -4,14 +4,17 @@ import android.app.Application
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.singam.lionlibrary.domain.model.SkipSegmentType
 import com.singam.lionlibrary.domain.repository.DeletionPreview
 import com.singam.lionlibrary.presentation.common.DeletionUiState
 import com.singam.lionlibrary.presentation.components.DeletionDialog
+import com.singam.lionlibrary.presentation.components.SubtitleKeyForm
 import com.singam.lionlibrary.presentation.player.PlayerSkipButton
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import org.junit.Assert.assertEquals
@@ -40,6 +43,22 @@ class ComposeComponentsRobolectricTest {
             fileCount = 1,
             combinedEpisode = true,
         )
+
+    @Test
+    fun savingSubtitleKeyCapsInputThenClearsAndHidesIt() {
+        val saved = mutableListOf<String>()
+        compose.setContent {
+            LionLibraryTheme { SubtitleKeyForm(configured = false, enabled = true) { saved += it } }
+        }
+        compose.onNodeWithText("Save key").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("a".repeat(256) + "extra")
+        compose.onNodeWithContentDescription("Show key").performClick()
+        compose.onNodeWithContentDescription("Hide key").assertExists()
+        compose.onNodeWithText("Save key").performClick()
+        compose.runOnIdle { assertEquals(listOf("a".repeat(256)), saved) }
+        compose.onNodeWithContentDescription("Show key").assertExists()
+        compose.onNodeWithText("Save key").assertIsNotEnabled()
+    }
 
     @Test
     fun deletionDialogShowsExactPathAndCombinedWarningAndConfirmsOnce() {

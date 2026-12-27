@@ -1,7 +1,6 @@
 package com.singam.lionlibrary.presentation.player
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -10,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import java.io.IOException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -47,7 +48,7 @@ internal class SeekPreviewFrames(private val context: Context, private val uri: 
                             source.getScaledFrameAtTime(timeUs, mode, 256, 144)
                         } else {
                             source.getFrameAtTime(timeUs, mode)?.let { original ->
-                                Bitmap.createScaledBitmap(original, 256, 144, true).also {
+                                original.scale(256, 144).also {
                                     if (it !== original) original.recycle()
                                 }
                             }
@@ -87,7 +88,7 @@ internal fun rememberSeekFrames(path: String?, session: Long, active: Boolean): 
     val frames =
         remember(session, path) {
             path
-                ?.let { Uri.parse(it) }
+                ?.toUri()
                 ?.takeIf { it.scheme in listOf("file", "content", null) }
                 ?.let { SeekPreviewFrames(context, it) }
         }

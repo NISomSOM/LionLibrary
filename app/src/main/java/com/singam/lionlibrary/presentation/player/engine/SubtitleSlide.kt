@@ -1,7 +1,6 @@
 package com.singam.lionlibrary.presentation.player.engine
 
 import android.animation.ValueAnimator
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Picture
 import android.os.Build
@@ -12,6 +11,7 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import androidx.core.animation.doOnEnd
+import androidx.core.graphics.createBitmap
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -187,10 +187,9 @@ class SubtitleSlide internal constructor(private val layer: View) {
         }
         val scale = minOf(1f, 1600f / layer.width, 1000f / layer.height)
         val bitmap =
-            Bitmap.createBitmap(
+            createBitmap(
                 (layer.width * scale).roundToInt().coerceAtLeast(1),
                 (layer.height * scale).roundToInt().coerceAtLeast(1),
-                Bitmap.Config.ARGB_8888,
             )
         fun snapshot() {
             bitmap.prepareToDraw()

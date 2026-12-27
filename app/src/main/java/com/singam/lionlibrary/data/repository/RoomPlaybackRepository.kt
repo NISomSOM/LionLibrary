@@ -1,7 +1,7 @@
 package com.singam.lionlibrary.data.repository
 
 import android.content.Context
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.room.withTransaction
 import com.singam.lionlibrary.data.intro.IntroMatchCache
 import com.singam.lionlibrary.data.local.db.MediaDatabase
@@ -119,7 +119,7 @@ class RoomPlaybackRepository(
         val appContext = context ?: return false
         val path = target.filePath ?: return false
         return withContext(Dispatchers.IO) {
-            CodecCapabilityChecker.supportsExoPlayback(appContext, Uri.parse(path))
+            CodecCapabilityChecker.supportsExoPlayback(appContext, path.toUri())
         }
     }
 
@@ -127,7 +127,7 @@ class RoomPlaybackRepository(
         val appContext = context ?: return null
         val path = target.filePath ?: return null
         return withContext(Dispatchers.IO) {
-            CodecCapabilityChecker.videoHasHdr(appContext, Uri.parse(path))
+            CodecCapabilityChecker.videoHasHdr(appContext, path.toUri())
         }
     }
 
@@ -142,7 +142,7 @@ class RoomPlaybackRepository(
         return withContext(Dispatchers.IO) {
             runCatching {
                 target.filePath
-                    ?.let { cache.identity(Uri.parse(it)) }
+                    ?.let { cache.identity(it.toUri()) }
                     ?.let { cache.episode(target.episodeId, it)?.intro }
             }
                 .getOrNull()

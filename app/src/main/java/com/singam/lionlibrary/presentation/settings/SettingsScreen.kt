@@ -10,11 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
@@ -29,8 +28,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -42,6 +39,7 @@ import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
 import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
 import com.singam.lionlibrary.domain.model.PlayerGesture
 import com.singam.lionlibrary.domain.model.ScanOutcome
+import com.singam.lionlibrary.presentation.components.ApiKeyField
 import com.singam.lionlibrary.presentation.components.PageHeading
 import com.singam.lionlibrary.presentation.components.SubtitleKeyForm
 import com.singam.lionlibrary.presentation.components.repeatOnHold
@@ -52,6 +50,7 @@ import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
@@ -133,7 +132,6 @@ fun SettingsScreen(
     notices: List<LicenseNotice> = emptyList(),
 ) {
     var selectedNotice by remember { mutableStateOf<LicenseNotice?>(null) }
-    var revealKey by remember { mutableStateOf(false) }
     var showCredits by remember { mutableStateOf(false) }
     var showScanNetworkHelp by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -370,31 +368,23 @@ fun SettingsScreen(
                 )
             }
             SettingsSection(stringResource(R.string.api_key)) {
-                OutlinedTextField(
-                    value = state.apiKeyInput,
-                    onValueChange = { onAction(SettingsAction.OnApiKeyInputChange(it)) },
-                    label = { Text(stringResource(R.string.custom_tmdb_api_key)) },
-                    singleLine = true,
-                    visualTransformation =
-                        if (revealKey) VisualTransformation.None
-                        else PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = state.apiKeyLoaded && !state.keyChecking,
-                    shape = RoundedCornerShape(12.dp),
-                    trailingIcon = {
-                        IconButton(
-                            onClick = { revealKey = !revealKey },
-                            enabled = state.apiKeyLoaded && !state.keyChecking,
-                        ) {
-                            Icon(
-                                if (revealKey) Icons.Default.VisibilityOff
-                                else Icons.Default.Visibility,
-                                stringResource(
-                                    if (revealKey) R.string.hide_key else R.string.show_key
-                                ),
-                            )
+                // Keep edits in memory. Loading, saving and removing a key can replace the field.
+                val key =
+                    remember(state.apiKeyLoaded, state.hasCustomTmdbApiKey, state.keyChecking) {
+                        TextFieldState(state.apiKeyInput)
+                    }
+                val dispatch by rememberUpdatedState(onAction)
+                LaunchedEffect(key) {
+                    snapshotFlow { key.text.toString() }
+                        .drop(1)
+                        .collect {
+                            dispatch(SettingsAction.OnApiKeyInputChange(it))
                         }
-                    },
+                }
+                ApiKeyField(
+                    key,
+                    stringResource(R.string.custom_tmdb_api_key),
+                    enabled = state.apiKeyLoaded && !state.keyChecking,
                 )
                 val keyStatus =
                     when {
@@ -430,7 +420,6 @@ fun SettingsScreen(
                 if (state.hasCustomTmdbApiKey) {
                     TextButton(
                         onClick = {
-                            revealKey = false
                             onAction(SettingsAction.OnRemoveApiKey)
                         },
                         enabled = !state.keyChecking,
@@ -639,11 +628,12 @@ private fun DoubleTapDurationSlider(
             )
             Text(value, style = MaterialTheme.typography.bodySmall, color = tint)
         }
+        val slider = remember { SliderState(trackRange = 0.01f..120f) }
+        slider.value = ticks / 100f
         Slider(
-            value = ticks / 100f,
+            state = slider,
             onValueChange = { ticks = (it * 100).roundToInt().coerceIn(1, 12000) },
             onValueChangeFinished = { save(ticks) },
-            valueRange = 0.01f..120f,
             enabled = enabled,
             modifier =
                 Modifier.semantics {

@@ -138,7 +138,7 @@
     <string name="open_external">Open externally</string>
     <string name="ui_mark_as_watched">Mark as Watched</string>
     <string name="ui_mark_as_unwatched">Mark as Unwatched</string>
-    <string name="ui_mark_as_watched_upto_here">Mark as watched upto here</string>
+    <string name="ui_mark_as_watched_upto_here">Mark as watched up to here</string>
     <string name="ui_play_in_external_player">Play in external player</string>
     <string name="ui_letterboxd">Letterboxd</string>
     <string name="ui_no_episodes_found_for_this_season">No episodes found for this season.</string>

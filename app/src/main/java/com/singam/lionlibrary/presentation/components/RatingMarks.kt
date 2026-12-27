@@ -43,8 +43,8 @@ internal fun ImdbBadge(modifier: Modifier = Modifier) {
 
 /** Letterboxd's three overlapping dots, drawn rather than shipped as an image asset. */
 @Composable
-internal fun LetterboxdMark(modifier: Modifier = Modifier.height(12.dp).aspectRatio(2.6f)) {
-    Canvas(modifier) {
+internal fun LetterboxdMark(modifier: Modifier = Modifier) {
+    Canvas(modifier.height(12.dp).aspectRatio(2.6f)) {
         val radius = size.height / 2f
         val step = (size.width - 2 * radius) / 2f
         listOf(LetterboxdOrange, LetterboxdGreen, LetterboxdBlue).forEachIndexed { index, color ->

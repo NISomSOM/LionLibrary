@@ -118,7 +118,7 @@ class PolishUiTest {
             node.performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
             ) {
-                it(layouts)
+                assertTrue(it(layouts))
             }
             val layout = layouts.single()
             // Only the first genre is shown; the line stays single and ellipsizes if needed.
@@ -361,7 +361,7 @@ class PolishUiTest {
             compose.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
             ) {
-                it(layouts)
+                assertTrue(it(layouts))
             }
             val layout = layouts.single()
             assertEquals("Navigation label wraps: $label", 1, layout.lineCount)

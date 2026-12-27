@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract as DC
+import android.util.Log
+import androidx.core.net.toUri
 import com.singam.lionlibrary.data.remote.SubtitlePayload
 import com.singam.lionlibrary.data.remote.subtitleExtension
 import com.singam.lionlibrary.data.remote.subtitleExtensions
@@ -43,8 +45,7 @@ internal class SubtitleSidecars(
 
     suspend fun grantWriteAccess(target: PlaybackTarget, chosenTree: String) = storage {
         val expected = tree(target)
-        if (Uri.parse(chosenTree) != expected)
-            throw SubtitleException(SubtitleError.FOLDER_SELECTION)
+        if (chosenTree.toUri() != expected) throw SubtitleException(SubtitleError.FOLDER_SELECTION)
         resolver.takePersistableUriPermission(expected, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }
 
@@ -105,7 +106,17 @@ internal class SubtitleSidecars(
                     val actualName = displayName(uri) ?: name
                     localSubtitle(uri, actualName, prefix)
                 } finally {
-                    if (!written) created?.let { runCatching { DC.deleteDocument(resolver, it) } }
+                    if (!written && created != null) {
+                        // Keep the original write failure even when the provider refuses cleanup.
+                        val deleted =
+                            try {
+                                DC.deleteDocument(resolver, created)
+                            } catch (_: Exception) {
+                                false
+                            }
+                        if (!deleted)
+                            Log.w("SubtitleSidecars", "Could not remove incomplete subtitle")
+                    }
                 }
             }
         }

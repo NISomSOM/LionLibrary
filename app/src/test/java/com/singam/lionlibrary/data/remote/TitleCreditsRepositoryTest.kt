@@ -29,6 +29,8 @@ import org.robolectric.annotation.Config
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
+private val creditsJson = Json { ignoreUnknownKeys = true }
+
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class TitleCreditsRepositoryTest {
@@ -133,8 +135,7 @@ class TitleCreditsRepositoryTest {
             Retrofit.Builder()
                 .baseUrl(server.url("/"))
                 .addConverterFactory(
-                    Json { ignoreUnknownKeys = true }
-                        .asConverterFactory("application/json".toMediaType())
+                    creditsJson.asConverterFactory("application/json".toMediaType())
                 )
                 .build()
                 .create(TmdbCreditsApiService::class.java)

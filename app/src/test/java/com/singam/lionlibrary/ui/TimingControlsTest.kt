@@ -15,6 +15,7 @@ import com.singam.lionlibrary.presentation.player.engine.SubtitleHit
 import com.singam.lionlibrary.presentation.player.scrubPosition
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -209,7 +210,7 @@ class TimingControlsTest {
         compose
             .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
             .performSemanticsAction(SemanticsActions.SetProgress) {
-                it(1.237f)
+                assertTrue(it(1.237f))
             }
         compose.onNodeWithText("+1.24 s").assertExists()
         compose.onNodeWithText("Reset").performClick()

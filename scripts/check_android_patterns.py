@@ -9,7 +9,7 @@ for path in root.rglob('*.kt'):
     source = path.read_text(encoding='utf-8')
     relative = path.relative_to(root)
     if relative.parts[0] == 'domain' and path.name != 'LaunchPlayerUseCase.kt':
-        if re.search(r'^import (?:android\.|androidx\.|com\.singam\.lionlibrary\.(?:data|presentation)\.)', source, re.M):
+        if re.search(r'^import (?:android\.|androidx\.(?!annotation\.Keep$)|com\.singam\.lionlibrary\.(?:data|presentation)\.)', source, re.M):
             failures.append(f'{relative}: domain must remain independent of platform/data/presentation')
     if relative.parts[0] == 'data':
         # Fully qualified references count too, not only import lines.

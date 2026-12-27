@@ -1,8 +1,8 @@
 package com.singam.lionlibrary.presentation.home
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.runtime.Stable
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.singam.lionlibrary.R
@@ -231,7 +231,7 @@ class HomeViewModel(
                         try {
                             val intent =
                                 launchPlayerUseCase(
-                                    Uri.parse(path),
+                                    path.toUri(),
                                     action.item.positionMs,
                                 )
                             _events.send(HomeEvent.LaunchPlayer(intent))

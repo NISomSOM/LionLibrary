@@ -1,7 +1,6 @@
 package com.singam.lionlibrary.presentation.player
 
 import android.content.Intent
-import android.net.Uri
 import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.core.net.toUri
@@ -467,7 +466,7 @@ class PlayerViewModel(
                     ?: 0L
             confirmedPositionMs = resumeMs
             mutablePosition.value = resumeMs
-            selected.setMedia(Uri.parse(path), next.subtitlePath?.let(Uri::parse), resumeMs)
+            selected.setMedia(path.toUri(), next.subtitlePath?.toUri(), resumeMs)
             observe(selected)
             ticker = viewModelScope.launch {
                 var ticks = 0
@@ -520,8 +519,8 @@ class PlayerViewModel(
                         selected.resetToDefaultTrackSelection()
                         current?.filePath?.let {
                             selected.setMedia(
-                                Uri.parse(it),
-                                current.subtitlePath?.let(Uri::parse),
+                                it.toUri(),
+                                current.subtitlePath?.toUri(),
                                 position,
                             )
                             play()
@@ -1290,7 +1289,7 @@ class PlayerViewModel(
             try {
                 mutableEvents.send(
                     PlayerEvent.LaunchExternalPlayer(
-                        launchPlayerUseCase(Uri.parse(path), mutablePosition.value)
+                        launchPlayerUseCase(path.toUri(), mutablePosition.value)
                     )
                 )
             } catch (cancelled: CancellationException) {

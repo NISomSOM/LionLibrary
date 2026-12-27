@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Select Android checks
@@ -34,7 +34,7 @@ jobs:
           bash -n scripts/check-local.sh
           python3 -B -m unittest discover -s scripts -p 'test_*.py'
       - run: python3 scripts/check_android_patterns.py
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         if: steps.scope.outputs.android != 'false'
         with:
           distribution: temurin
@@ -42,13 +42,12 @@ jobs:
       # setup-android defaults to packages 'tools platform-tools'; the legacy 'tools'
       # package no longer exists in Google's SDK repository, so sdkmanager exits 1.
       # Name the packages explicitly instead of relying on that default.
-      # From API 37 platforms are minor-versioned: compileSdk 37 is 'platforms;android-37.0'.
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         if: steps.scope.outputs.android != 'false'
         with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+          packages: 'platform-tools platforms;android-37.1 build-tools;37.0.0'
       # Caches Gradle dependencies, wrapper and build cache between runs.
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         if: steps.scope.outputs.android != 'false'
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
@@ -58,9 +57,9 @@ jobs:
         run: ./gradlew :app:checkKotlinFormat :app:testDebugUnitTest :app:lintDebug --console=plain
       - run: python3 scripts/verify_schema_upgrades.py
       # Keep R8 and APK packaging out of failed debug checks and schema upgrades.
-      - name: Build APKs
+      - name: Build APKs and run release lint
         if: steps.scope.outputs.android != 'false'
-        run: ./gradlew :app:assembleDebug :app:assembleRelease --console=plain
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:lintRelease --console=plain
       - run: python3 scripts/verify_release_apk.py
         if: steps.scope.outputs.android != 'false'
       # Without KVM the x86_64 emulator runs unaccelerated on hosted runners, and adb sees
@@ -93,7 +92,7 @@ jobs:
                       print((problem.text or problem.get('message') or '')[:4000])
           PY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && steps.scope.outputs.android != 'false'
         with:
           name: validation-reports

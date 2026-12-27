@@ -2,6 +2,7 @@ package com.singam.lionlibrary.data.scanner
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.room.withTransaction
 import com.singam.lionlibrary.data.local.db.MediaDatabase
 import com.singam.lionlibrary.data.local.db.dao.EpisodeDao
@@ -146,12 +147,12 @@ class AndroidMediaScanner(
             if (moviesFolderUri.isNotBlank()) {
                 candidates +=
                     folderScanner.scanMoviesFolder(
-                        Uri.parse(moviesFolderUri),
-                        showsFolderUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) },
+                        moviesFolderUri.toUri(),
+                        showsFolderUri.takeIf { it.isNotBlank() }?.toUri(),
                     )
             }
             if (showsFolderUri.isNotBlank()) {
-                candidates += folderScanner.scanShowsFolder(Uri.parse(showsFolderUri))
+                candidates += folderScanner.scanShowsFolder(showsFolderUri.toUri())
             }
         } catch (e: FolderPermissionException) {
             return Discovery.Failed(ScanStatus.PERMISSION_REVOKED)
@@ -452,7 +453,7 @@ class AndroidMediaScanner(
                 .copy(
                     logoPath = logoLocalPath,
                     externalSubtitlePath = parsed.subtitleUri?.toString(),
-                    preferredEngine = determineEngine(Uri.parse(fileUri)),
+                    preferredEngine = determineEngine(fileUri.toUri()),
                 )
         }
     }
@@ -664,7 +665,7 @@ class AndroidMediaScanner(
                 lastUpdated = System.currentTimeMillis(),
                 filePath = fileUri,
                 externalSubtitlePath = subtitleUriString,
-                preferredEngine = determineEngine(Uri.parse(fileUri)),
+                preferredEngine = determineEngine(fileUri.toUri()),
                 sourceShowTitle = sourceShowTitle,
                 sourceSeason = sourceSeason,
                 sourceEpisode = sourceEpisode,

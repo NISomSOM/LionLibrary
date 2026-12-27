@@ -427,9 +427,11 @@ internal fun DelayControl(
             onIncrease = { onChange(DELAY_STEP_MS) },
             onReset = onReset.takeIf { enabled && delayMs != 0L },
         )
+        val slider =
+            remember(limitMs) { SliderState(trackRange = -limitMs / 1000f..limitMs / 1000f) }
+        slider.value = shown / 1000f
         Slider(
-            value = shown / 1000f,
-            valueRange = -limitMs / 1000f..limitMs / 1000f,
+            state = slider,
             enabled = enabled,
             onValueChange = { preview = (it * 100).roundToInt() * DELAY_STEP_MS },
             onValueChangeFinished = {

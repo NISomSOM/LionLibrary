@@ -79,6 +79,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -243,12 +244,7 @@ fun HomeScreen(
         return
     }
 
-    // Precompose nearby shelves in spare frame time and keep the last screen for reversals.
-    val listState =
-        rememberLazyListState(
-            cacheWindow =
-                remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) }
-        )
+    val listState = rememberLazyListState()
     // Same rubber band as the Details hero: a pull at the top stretches the carousel.
     val heroPull = remember { mutableFloatStateOf(0f) }
     val pullConnection =
@@ -258,6 +254,8 @@ fun HomeScreen(
         )
     LazyColumn(
         state = listState,
+        // Precompose nearby shelves and retain the last screen for reversals.
+        cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) },
         modifier =
             Modifier.fillMaxSize()
                 .nestedScroll(pullConnection)
@@ -475,6 +473,7 @@ internal fun HeroBannerCarousel(
     }
 
     val configuration = LocalConfiguration.current
+    val window = LocalWindowInfo.current.containerDpSize
     val fontScale = LocalDensity.current.fontScale
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     // Landscape keeps the backdrop's own 16:9 shape as far as the screen allows, so the picture
@@ -482,11 +481,11 @@ internal fun HeroBannerCarousel(
     val heroHeight =
         if (landscape) {
             minOf(
-                configuration.screenWidthDp.dp * 9f / 16f,
-                configuration.screenHeightDp.dp * LANDSCAPE_HERO_MAX,
+                window.width * 9f / 16f,
+                window.height * LANDSCAPE_HERO_MAX,
             )
         } else {
-            (configuration.screenHeightDp.dp * .58f).coerceIn(360.dp, 600.dp) +
+            (window.height * .58f).coerceIn(360.dp, 600.dp) +
                 (80.dp * (fontScale - 1f).coerceIn(0f, 1f))
         }
     // Portrait over-scales the picture a little so its sideways parallax never shows an edge;

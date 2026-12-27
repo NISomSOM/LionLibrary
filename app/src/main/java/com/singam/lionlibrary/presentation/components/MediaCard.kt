@@ -65,7 +65,7 @@ fun MediaCard(
             Modifier.onGloballyPositioned {
                     tapOrigin?.onCardPlaced(flightKey, Rect(it.positionInRoot(), it.size.toSize()))
                 }
-                .then(posterCardSharedBounds(mediaItem.id, sharedShelf))
+                .posterCardSharedBounds(mediaItem.id, sharedShelf)
     Column(
         modifier
             .width(LionLayout.posterCardWidth)

@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import java.util.Properties
 import javax.inject.Inject
 import org.gradle.work.ChangeType
@@ -24,9 +25,15 @@ require(tmdbApiKey.isEmpty() || tmdbApiKey.matches(Regex("[0-9a-fA-F]{32}"))) {
     "LIONLIBRARY_TMDB_API_KEY must be a TMDB v3 API key (32 hexadecimal characters)."
 }
 
+val preview = providers.gradleProperty("lionPreview").orNull == "true"
+val previewAbi = if (preview) providers.gradleProperty("lionPreviewAbi").orNull else null
+val releaseAbis = setOf("arm64-v8a", "x86_64")
+
 android {
     namespace = "com.singam.lionlibrary"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.singam.lionlibrary"
@@ -52,19 +59,16 @@ android {
             keyPassword = releaseKeyPassword
         }
     }
+    // Keep each release small and build one universal debug APK unless Preview targets a device.
+    splits.abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "x86_64", "armeabi-v7a", "x86")
+        isUniversalApk = previewAbi == null
+    }
     buildTypes {
         debug {
-            // Preview updates the separate debug installation. Keep the normal debug and
-            // release APKs unchanged unless the caller explicitly opts in.
-            if (providers.gradleProperty("lionPreview").orNull == "true") {
-                applicationIdSuffix = ".preview"
-                providers.gradleProperty("lionPreviewAbi").orNull?.let { abi ->
-                    require(abi in setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
-                        "Unsupported lionPreviewAbi: $abi"
-                    }
-                    ndk.abiFilters += abi
-                }
-            }
+            if (preview) applicationIdSuffix = ".preview"
         }
         release {
             if (canSignRelease) signingConfig = signingConfigs.getByName("publicRelease")
@@ -74,24 +78,36 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Ships only the owner's phone ABI (vivo X300, Android 16). Debug keeps every ABI,
-            // including x86_64 for emulators.
-            ndk {
-                abiFilters += listOf("arm64-v8a")
-            }
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    sourceSets.getByName("androidTest").assets.directories.add("schemas")
     buildFeatures {
         compose = true
         buildConfig = true
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+androidComponents.onVariants { variant ->
+    // Limit the API 33 declaration to the back opt-in, keeping minSdk checks on every component.
+    variant.sources.manifests.addStaticManifestFile("src/predictiveBack/AndroidManifest.xml")
+
+    val outputs = variant.outputs.associateBy { output ->
+        output.filters.singleOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+    }
+    if (variant.buildType == "release") {
+        outputs.forEach { (abi, output) -> output.enabled.set(abi in releaseAbis) }
+    } else {
+        // An output with no ABI filter is the universal debug APK.
+        val selected = requireNotNull(outputs[previewAbi]) { "Unsupported lionPreviewAbi: $previewAbi" }
+        outputs.values.forEach { it.enabled.set(it == selected) }
+        selected.outputFileName.set("app-debug.apk")
     }
 }
 
@@ -161,7 +177,8 @@ dependencies {
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.common)
     implementation(libs.androidx.media3.inspector)
-    implementation(files("libs/media3-ffmpeg-decoder-${libs.versions.media3.get()}-1.aar"))
+    // The decoder sources are identical in Media3 1.11.1 and 1.11.2 (see libs/README.md).
+    implementation(files("libs/media3-ffmpeg-decoder-1.11.1-1.aar"))
 
     // VLC Fallback
     implementation(libs.libvlc.all)

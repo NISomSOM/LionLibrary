@@ -1,8 +1,8 @@
 package com.singam.lionlibrary.presentation.details
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.runtime.Stable
+import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -304,7 +304,7 @@ class DetailsViewModel(
                 val path = action.episode.filePath
                 viewModelScope.launch {
                     try {
-                        val intent = launchPlayerUseCase(Uri.parse(path), 0L)
+                        val intent = launchPlayerUseCase(path.toUri(), 0L)
                         _events.send(DetailsEvent.LaunchPlayer(intent))
                     } catch (cancelled: CancellationException) {
                         throw cancelled

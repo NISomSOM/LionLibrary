@@ -95,6 +95,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -138,6 +139,7 @@ import com.singam.lionlibrary.presentation.navigation.LocalNavAnimatedVisibility
 import com.singam.lionlibrary.presentation.navigation.LocalPosterTapOrigin
 import com.singam.lionlibrary.presentation.navigation.LocalPosterTransitions
 import com.singam.lionlibrary.presentation.navigation.LocalSharedTransitionScope
+import com.singam.lionlibrary.presentation.navigation.PosterSharedElementKey
 import com.singam.lionlibrary.presentation.navigation.PosterTiming
 import com.singam.lionlibrary.presentation.navigation.PosterTransition
 import com.singam.lionlibrary.presentation.navigation.detailsPosterSharedBounds
@@ -238,13 +240,6 @@ fun DetailsScreen(
             }
         }
     val tapOrigin = LocalPosterTapOrigin.current
-    // The hero shares its bounds with the card only while it could fly back: scrolled away, the
-    // card is left alone so it shows as soon as Home does.
-    val heroSharedBounds =
-        detailsPosterSharedBounds(posterTransition?.key.takeIf { posterLayout && !scrolledAway })
-    // Same conditions as the hero's shared bounds, minus the scroll: a page whose poster has
-    // scrolled
-    // away still came from a card and still goes back to it.
     val shared =
         posterLayout &&
             posterTransition != null &&
@@ -376,7 +371,8 @@ fun DetailsScreen(
             SharedHeroPoster(
                 posterPath = posterTransition.posterPath,
                 contentDescription = state.media?.title,
-                sharedBounds = heroSharedBounds ?: Modifier,
+                // Once the hero scrolls away its card must be visible during the return.
+                sharedKey = posterTransition.key.takeUnless { scrolledAway },
                 listState = listState,
                 pullPx = { heroPull.floatValue },
                 fadeAmount = { heroFade?.value ?: 1f },
@@ -413,7 +409,7 @@ fun DetailsScreen(
 private fun SharedHeroPoster(
     posterPath: String,
     contentDescription: String?,
-    sharedBounds: Modifier,
+    sharedKey: PosterSharedElementKey?,
     listState: LazyListState,
     pullPx: () -> Float,
     fadeAmount: () -> Float,
@@ -439,7 +435,7 @@ private fun SharedHeroPoster(
                     placeable.place(0, -scrolled)
                 }
             }
-            .then(sharedBounds)
+            .detailsPosterSharedBounds(sharedKey)
             .clipToBounds()
     ) {
         LocalArtwork(
@@ -1154,7 +1150,7 @@ private fun HeroHeaderSection(
 /** Height of the portrait banner hero: a third taller than the screen is wide, within limits. */
 @Composable
 private fun bannerHeroHeight(): Dp =
-    (LocalConfiguration.current.screenWidthDp.dp * BANNER_HERO_RATIO).coerceIn(420.dp, 760.dp)
+    (LocalWindowInfo.current.containerDpSize.width * BANNER_HERO_RATIO).coerceIn(420.dp, 760.dp)
 
 /**
  * The banner hero (everywhere except a phone held upright with Poster animation on): the title's

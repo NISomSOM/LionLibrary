@@ -3,11 +3,10 @@ package com.singam.lionlibrary.ui
 import android.app.Activity
 import android.app.Application
 import android.app.SearchManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ActivityInfo
-import android.content.pm.ResolveInfo
 import androidx.test.core.app.ApplicationProvider
 import com.singam.lionlibrary.domain.model.LibraryQuery
 import com.singam.lionlibrary.domain.model.MediaFilter
@@ -57,26 +56,18 @@ class LionDownloaderLauncherTest {
     @Test
     fun opensInstalledDownloadersLauncherActivity() {
         val packageName = "com.singam.liondownloader"
-        val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val activityInfo =
-            ActivityInfo().apply {
-                this.packageName = packageName
-                name = "$packageName.MainActivity"
-            }
-        val resolveInfo =
-            ResolveInfo().apply {
-                this.activityInfo = activityInfo
-                filter =
-                    IntentFilter(Intent.ACTION_MAIN).apply {
-                        addCategory(Intent.CATEGORY_LAUNCHER)
-                    }
-            }
-        shadowOf(app.packageManager)
-            .addResolveInfoForIntent(Intent(launch).setPackage(packageName), resolveInfo)
+        val launcher = ComponentName(packageName, "$packageName.MainActivity")
+        shadowOf(app.packageManager).apply {
+            addActivityIfNotPresent(launcher)
+            addIntentFilterForActivity(
+                launcher,
+                IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) },
+            )
+        }
 
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         assertTrue(activity.openLionDownloader())
-        assertEquals(packageName, shadowOf(activity).nextStartedActivity.component?.packageName)
+        assertEquals(launcher, shadowOf(activity).nextStartedActivity.component)
     }
 
     @Test

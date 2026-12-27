@@ -1,7 +1,7 @@
 package com.singam.lionlibrary.presentation.player
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.repository.MediaRepository
 import com.singam.lionlibrary.domain.repository.SettingsRepository
@@ -44,7 +44,7 @@ class ExternalPlaybackRouter(
             val position =
                 if (fromStart || progress == null || progress.completed) 0L
                 else progress.lastPositionMs
-            launchPlayerUseCase(Uri.parse(path), position)
+            launchPlayerUseCase(path.toUri(), position)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {

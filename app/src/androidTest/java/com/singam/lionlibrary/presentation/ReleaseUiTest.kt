@@ -131,7 +131,7 @@ class ReleaseUiTest {
             slider.performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.SetProgress
             ) {
-                it(.5f)
+                assertTrue(it(.5f))
             }
             compose.onNodeWithText("45:00").assertIsDisplayed()
             compose.runOnIdle { assertEquals(1, scrubFinished) }
@@ -269,7 +269,9 @@ class ReleaseUiTest {
             )
         scoreNode.assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
-        scoreNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        scoreNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            assertTrue(it(layouts))
+        }
         val layout = layouts.single()
         assertEquals(1, layout.lineCount)
         val lastGlyph = layout.getBoundingBox(score.lastIndex)
@@ -545,7 +547,9 @@ class ReleaseUiTest {
         val stops = listOf(5, 10, 20, 30, 60, 120)
         backward.performScrollTo().assertIsDisplayed()
         for (seconds in stops) {
-            backward.performSemanticsAction(SemanticsActions.SetProgress) { it(seconds.toFloat()) }
+            backward.performSemanticsAction(SemanticsActions.SetProgress) {
+                assertTrue(it(seconds.toFloat()))
+            }
             backward.assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
@@ -558,7 +562,7 @@ class ReleaseUiTest {
             .assert(
                 SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "10.00 seconds")
             )
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(60f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(60f)) }
 
         compose.runOnIdle {
             assertEquals(DoubleTapSeekDuration.SECONDS_120, preferences.doubleTapBackwardDuration)

@@ -52,6 +52,10 @@ Keep using the same checkout and JDK while iterating. Run one Gradle invocation 
 
 Before release, run the full [Android verification workflow](.github/workflows/android.yml), including lint, release APK checks and emulator tests. Use an optimized build for device performance measurements.
 
+## Release APKs
+
+Run `./gradlew :app:assembleRelease` to build separate ARM64 and x86_64 APKs in `app/build/outputs/apk/release/`. Choose `arm64-v8a` for ARM64 phones and tablets, or `x86_64` for compatible Chromebooks and emulators. Run `python3 scripts/verify_release_apk.py` to check both unsigned APKs. To check signed APKs, pass their paths as arguments.
+
 ## Preview APKs
 
 Run `scripts/build-preview.sh` for a debug APK with the package ID `com.singam.lionlibrary.preview`. The script enables `-PlionPreview=true` and leaves Gradle's configuration cache enabled. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. It shares that output path with regular debug builds, so use the output from the latest invocation.

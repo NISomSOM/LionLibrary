@@ -53,8 +53,8 @@ private data class BottomNavItem(
 private val bottomNavItems =
     listOf(
         BottomNavItem(HomeRoute, R.string.home, Icons.Outlined.Home),
-        BottomNavItem(LibraryRoute(), R.string.library, Icons.Outlined.VideoLibrary),
         BottomNavItem(WatchlistRoute, R.string.watchlist, Icons.Outlined.BookmarkBorder),
+        BottomNavItem(LibraryRoute(), R.string.library, Icons.Outlined.VideoLibrary),
         BottomNavItem(null, R.string.downloader, Icons.Outlined.Download),
         BottomNavItem(SettingsRoute, R.string.settings, Icons.Outlined.Settings),
     )
@@ -231,11 +231,10 @@ private fun RowScope.CollapsingDestination(
                 onClick = onClick,
             )
         }
+    // Give the two longer labels equal space on either side of Library to keep it centered.
+    val wide = item.label == R.string.watchlist || item.label == R.string.downloader
     Column(
-        // Downloader needs more space than the four shorter tab labels.
-        Modifier.weight(if (item.label == R.string.downloader) 1.25f else 1f)
-            .fillMaxHeight()
-            .then(actionModifier),
+        Modifier.weight(if (wide) 1.4f else 1f).fillMaxHeight().then(actionModifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -337,7 +336,7 @@ private fun HomeNavigationPreview() {
 @Preview(name = "Library selected")
 @Composable
 private fun LibraryNavigationPreview() {
-    LionLibraryTheme { BottomNavBarContent(1, {}) }
+    LionLibraryTheme { BottomNavBarContent(2, {}) }
 }
 
 @Preview(
@@ -359,5 +358,5 @@ private fun CompactNavigationPreview() {
 @Preview(name = "Compact request ignored at large text", fontScale = 2f, widthDp = 360)
 @Composable
 private fun CompactLargeTextNavigationPreview() {
-    LionLibraryTheme { BottomNavBarContent(1, {}, compact = true) }
+    LionLibraryTheme { BottomNavBarContent(2, {}, compact = true) }
 }

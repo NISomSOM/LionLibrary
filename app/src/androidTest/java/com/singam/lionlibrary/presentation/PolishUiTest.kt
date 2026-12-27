@@ -356,7 +356,7 @@ class PolishUiTest {
                 }
             }
         }
-        for (label in listOf("Home", "Library", "Watchlist", "Downloader", "Settings")) {
+        for (label in listOf("Home", "Watchlist", "Library", "Downloader", "Settings")) {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             compose.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
@@ -373,8 +373,11 @@ class PolishUiTest {
         }
         compose.onNodeWithText("Home").assertIsSelected()
         compose.onNodeWithText("Watchlist").performClick()
-        compose.runOnIdle { assertEquals(2, selected) }
+        compose.runOnIdle { assertEquals(1, selected) }
         compose.onNodeWithText("Watchlist").assertIsSelected()
+        compose.onNodeWithText("Library").performClick()
+        compose.runOnIdle { assertEquals(2, selected) }
+        compose.onNodeWithText("Library").assertIsSelected()
         compose.onNodeWithText("Settings").performClick()
         compose.runOnIdle { assertEquals(4, selected) }
         compose.onNodeWithText("Settings").assertIsSelected()

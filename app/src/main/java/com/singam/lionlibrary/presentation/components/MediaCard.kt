@@ -76,11 +76,7 @@ fun MediaCard(
                     // A finger down is often the beginning of a fling. Defer Details
                     // work until the gesture has actually resolved to a click.
                     if (flightKey != null && posterPath != null) {
-                        tapOrigin?.onCardTapped(
-                            flightKey.origin,
-                            posterPath,
-                            tapOrigin.cardBoundsOf(flightKey)?.size,
-                        )
+                        tapOrigin?.onCardTapped(flightKey, posterPath, longPress.boundsInRoot())
                     }
                     onClick()
                 },

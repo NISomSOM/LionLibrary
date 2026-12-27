@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
-import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,9 +56,6 @@ import com.singam.lionlibrary.domain.repository.TitleMetadataRefresh
 import com.singam.lionlibrary.domain.usecase.ScanCoordinator
 import com.singam.lionlibrary.presentation.components.LocalArtworkStore
 import com.singam.lionlibrary.presentation.navigation.*
-import com.singam.lionlibrary.presentation.navigation.BottomNavBar
-import com.singam.lionlibrary.presentation.navigation.LionLibraryNavHost
-import com.singam.lionlibrary.presentation.navigation.NavigationScrollConnection
 import com.singam.lionlibrary.presentation.player.PlayerPictureInPicture
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import com.singam.lionlibrary.ui.theme.LionMotion
@@ -73,7 +68,7 @@ import org.koin.android.ext.android.inject
 
 private const val ARTWORK_SAMPLE_MS = 300L
 
-@OptIn(ExperimentalMaterial3WindowSizeClassApi::class, FlowPreview::class)
+@OptIn(FlowPreview::class)
 class MainActivity : ComponentActivity() {
 
     internal val playerPictureInPicture by lazy { PlayerPictureInPicture(this) }
@@ -175,7 +170,6 @@ class MainActivity : ComponentActivity() {
             val posterAnimation by posterTransitions.collectAsStateWithLifecycle()
             val blurredDetails by detailsBlur.collectAsStateWithLifecycle()
             LionLibraryTheme(artworkRevision = revision) {
-                val windowSizeClass = calculateWindowSizeClass(this)
                 val navController = rememberNavController()
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val density = LocalDensity.current
@@ -198,34 +192,19 @@ class MainActivity : ComponentActivity() {
                 val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
 
                 DisposableEffect(navController, isTablet) {
-                    val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-                        val isPlayer = destination.hasRoute<PlayerRoute>()
+                    fun orient(isPlayer: Boolean) {
                         requestedOrientation =
-                            if (isPlayer) {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            } else {
-                                if (isTablet) {
-                                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                } else {
-                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                }
+                            when {
+                                isPlayer -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                isTablet -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                             }
                     }
+                    val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+                        orient(destination.hasRoute<PlayerRoute>())
+                    }
+                    orient(navController.currentDestination?.hasRoute<PlayerRoute>() == true)
                     navController.addOnDestinationChangedListener(listener)
-
-                    // Initial orientation.
-                    val isPlayer = navController.currentDestination?.hasRoute<PlayerRoute>() == true
-                    requestedOrientation =
-                        if (isPlayer) {
-                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                        } else {
-                            if (isTablet) {
-                                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                            } else {
-                                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                            }
-                        }
-
                     onDispose { navController.removeOnDestinationChangedListener(listener) }
                 }
 
@@ -234,8 +213,7 @@ class MainActivity : ComponentActivity() {
                 val navScrollConnection = remember {
                     NavigationScrollConnection { compact -> navCompact = compact }
                 }
-                val navEntry by navController.currentBackStackEntryAsState()
-                LaunchedEffect(navEntry?.destination?.id) {
+                LaunchedEffect(navBackStackEntry?.destination?.id) {
                     navScrollConnection.reset()
                     navCompact = false
                 }
@@ -281,7 +259,6 @@ class MainActivity : ComponentActivity() {
                                         posterTransitions = posterAnimation,
                                         detailsBlur = blurredDetails,
                                         snackbarHostState = snackbarHostState,
-                                        windowSizeClass = windowSizeClass,
                                         modifier =
                                             Modifier.fillMaxSize()
                                                 .nestedScroll(navScrollConnection),

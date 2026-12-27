@@ -25,6 +25,7 @@ import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.domain.usecase.relatedMedia
 import com.singam.lionlibrary.presentation.common.DeletionPresenter
 import com.singam.lionlibrary.presentation.common.DeletionUiState
+import com.singam.lionlibrary.presentation.common.StorageActions
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.player.ExternalPlaybackRouter
 import kotlinx.coroutines.CancellationException
@@ -87,9 +88,7 @@ sealed interface DetailsAction {
 
     data object OnResumeTvShow : DetailsAction
 
-    data class OnPlayEpisode(val episodeId: Long, val filePath: String) : DetailsAction
-
-    data object OnMarkMovieWatchedToggle : DetailsAction
+    data class OnPlayEpisode(val episodeId: Long) : DetailsAction
 
     data class OnMarkEpisodeWatchedToggle(val episodeId: Long) : DetailsAction
 
@@ -128,6 +127,8 @@ class DetailsViewModel(
 
     private val _events = Channel<DetailsEvent>()
     val events = _events.receiveAsFlow()
+    private val storage =
+        StorageActions(viewModelScope) { message -> _events.send(DetailsEvent.ShowError(message)) }
     private val deletion =
         DeletionPresenter(
             deletionRepository,
@@ -233,13 +234,24 @@ class DetailsViewModel(
         }
     }
 
-    // In-app player, unless "Always use external player" is on.
-    private suspend fun navigateToPlayer(mediaType: MediaType, targetId: Long) {
-        val external = externalPlaybackRouter.intentIfForced(mediaType, targetId)
-        if (external != null) {
-            _events.send(DetailsEvent.LaunchPlayer(external))
-        } else {
-            _events.send(DetailsEvent.NavigateToPlayer(mediaType, targetId))
+    private fun play(episodeId: Long?) {
+        viewModelScope.launch {
+            if (episodeId == null) {
+                _events.send(DetailsEvent.ShowError(UiText.Resource(R.string.file_access_error)))
+                return@launch
+            }
+            val movie = episodeId == 0L
+            val mediaType =
+                if (movie) MediaType.MOVIE else state.value.media?.mediaType ?: MediaType.TV_SHOW
+            val targetId = if (movie) mediaId else episodeId
+            // A failure to record history must not prevent playing a readable file.
+            storage.run { watchProgressRepository.markAsStarted(mediaId, episodeId) }
+            val external = externalPlaybackRouter.intentIfForced(mediaType, targetId)
+            if (external != null) {
+                _events.send(DetailsEvent.LaunchPlayer(external))
+            } else {
+                _events.send(DetailsEvent.NavigateToPlayer(mediaType, targetId))
+            }
         }
     }
 
@@ -260,64 +272,16 @@ class DetailsViewModel(
                 local.update { it.copy(selectedEpisodeForOptions = action.episode) }
             DetailsAction.ToggleWatchlist ->
                 // The observed media row carries the new flag; no re-read needed.
-                viewModelScope.launch { mediaRepository.toggleWatchlist(mediaId) }
+                storage.launch { mediaRepository.toggleWatchlist(mediaId) }
             is DetailsAction.OnSeasonSelected -> {
                 savedStateHandle["season"] = action.seasonNumber
                 selectedSeasonFlow.value = action.seasonNumber
             }
-            is DetailsAction.OnPlayMovie -> {
-                val media = state.value.media
-                if (media != null && media.filePath != null) {
-                    viewModelScope.launch {
-                        watchProgressRepository.markAsStarted(mediaId, 0L)
-                        navigateToPlayer(MediaType.MOVIE, mediaId)
-                    }
-                } else {
-                    viewModelScope.launch {
-                        _events.send(
-                            DetailsEvent.ShowError(UiText.Resource(R.string.file_access_error))
-                        )
-                    }
-                }
-            }
-            is DetailsAction.OnResumeTvShow -> {
-                val nextEp = state.value.nextEpisodeToWatch
-                if (nextEp != null) {
-                    viewModelScope.launch {
-                        watchProgressRepository.markAsStarted(mediaId, nextEp.id)
-                        navigateToPlayer(
-                            state.value.media?.mediaType ?: MediaType.TV_SHOW,
-                            nextEp.id,
-                        )
-                    }
-                } else {
-                    viewModelScope.launch {
-                        _events.send(
-                            DetailsEvent.ShowError(UiText.Resource(R.string.file_access_error))
-                        )
-                    }
-                }
-            }
-            is DetailsAction.OnPlayEpisode -> {
-                viewModelScope.launch {
-                    watchProgressRepository.markAsStarted(mediaId, action.episodeId)
-                    navigateToPlayer(
-                        state.value.media?.mediaType ?: MediaType.TV_SHOW,
-                        action.episodeId,
-                    )
-                }
-            }
-            is DetailsAction.OnMarkMovieWatchedToggle -> {
-                viewModelScope.launch {
-                    if (state.value.isMovieWatched) {
-                        watchProgressRepository.markAsUnwatched(mediaId, 0L)
-                    } else {
-                        watchProgressRepository.markAsWatched(mediaId, 0L)
-                    }
-                }
-            }
+            DetailsAction.OnPlayMovie -> play(state.value.media?.filePath?.let { 0L })
+            DetailsAction.OnResumeTvShow -> play(state.value.nextEpisodeToWatch?.id)
+            is DetailsAction.OnPlayEpisode -> play(action.episodeId)
             is DetailsAction.OnMarkEpisodeWatchedToggle -> {
-                viewModelScope.launch {
+                storage.launch {
                     if (state.value.watchedEpisodeIds.contains(action.episodeId)) {
                         watchProgressRepository.markAsUnwatched(mediaId, action.episodeId)
                     } else {
@@ -326,7 +290,7 @@ class DetailsViewModel(
                 }
             }
             is DetailsAction.OnMarkWatchedUpTo -> {
-                viewModelScope.launch {
+                storage.launch {
                     val allEpisodesFlow = mediaRepository.getAllEpisodesForShow(mediaId)
                     val allEpisodes = allEpisodesFlow.firstOrNull() ?: return@launch
 
@@ -338,25 +302,15 @@ class DetailsViewModel(
             }
             is DetailsAction.OnPlayEpisodeExternal -> {
                 val path = action.episode.filePath
-                if (path != null) {
-                    viewModelScope.launch {
-                        try {
-                            val intent = launchPlayerUseCase(Uri.parse(path), 0L)
-                            _events.send(DetailsEvent.LaunchPlayer(intent))
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (e: Exception) {
-                            _events.send(
-                                DetailsEvent.ShowError(
-                                    UiText.Resource(R.string.external_launch_error)
-                                )
-                            )
-                        }
-                    }
-                } else {
-                    viewModelScope.launch {
+                viewModelScope.launch {
+                    try {
+                        val intent = launchPlayerUseCase(Uri.parse(path), 0L)
+                        _events.send(DetailsEvent.LaunchPlayer(intent))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
                         _events.send(
-                            DetailsEvent.ShowError(UiText.Resource(R.string.file_access_error))
+                            DetailsEvent.ShowError(UiText.Resource(R.string.external_launch_error))
                         )
                     }
                 }

@@ -8,6 +8,7 @@ import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.TitleCredits
+import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.domain.usecase.GetHomeContentUseCase
 import com.singam.lionlibrary.domain.usecase.MarkMediaWatchedUseCase
 import com.singam.lionlibrary.presentation.common.UiText
@@ -43,7 +44,9 @@ class HomeViewModelTest {
 
     @AfterEach fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel() =
+    private fun TestScope.viewModel(
+        history: WatchProgressRepository = this@HomeViewModelTest.history
+    ) =
         HomeViewModel(
             GetHomeContentUseCase(media, history, UnconfinedTestDispatcher(testScheduler)),
             UnusedLaunchPlayer(),
@@ -198,6 +201,32 @@ class HomeViewModelTest {
 
             assertThat(history.calls)
                 .containsExactly("delete:3:44", "hide:3", "delete:7:0", "hide:7")
+            vm.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `failed progress writes do not hide a title or resume it instead of restarting`() =
+        runTest(dispatcher) {
+            val broken =
+                object : WatchProgressRepository by history {
+                    override suspend fun deleteProgress(mediaId: Long, episodeId: Long) =
+                        error("disk full")
+
+                    override suspend fun markAsUnwatched(mediaId: Long, episodeId: Long) =
+                        error("disk full")
+                }
+            val vm = viewModel(broken)
+            val item = jump(3, MediaType.TV_SHOW, 44)
+            val failure = HomeEvent.ShowError(UiText.Resource(R.string.error_storage))
+            vm.events.test {
+                vm.onAction(HomeAction.OnRemoveWatchProgress(item))
+                assertThat(awaitItem()).isEqualTo(failure)
+                vm.onAction(HomeAction.OnStartFromBeginning(item))
+                assertThat(awaitItem()).isEqualTo(failure)
+                runCurrent()
+                expectNoEvents()
+            }
+            assertThat(history.calls).isEmpty()
             vm.viewModelScope.cancel()
         }
 

@@ -167,10 +167,6 @@ sealed interface PlayerAction {
 
     data class OnSeekBy(val offsetMs: Long) : PlayerAction
 
-    data object OnSeekForward : PlayerAction
-
-    data object OnSeekBackward : PlayerAction
-
     data class OnScrub(val positionMs: Long) : PlayerAction
 
     data object OnScrubEnd : PlayerAction
@@ -201,8 +197,6 @@ sealed interface PlayerAction {
     data class SelectSubtitleFile(val file: LocalSubtitle) : PlayerAction
 
     data class SubtitleFolderPicked(val treeUri: String?) : PlayerAction
-
-    data object RefreshTracks : PlayerAction
 
     data object Retry : PlayerAction
 
@@ -275,10 +269,10 @@ class PlayerViewModel(
     private val mutableState = MutableStateFlow(PlayerState())
     val state = mutableState.asStateFlow()
 
-    // Kept out of [state]: it ticks twice a second, and only the seek bar and time labels read it.
     internal val maxBrightnessOnEntry = settings.maxPlayerBrightness
     internal val playerGestures = settings.playerGestures
 
+    // Keep the twice-per-second position ticks out of the main UI state.
     private val mutablePosition = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = mutablePosition.asStateFlow()
     private val mutableEvents = Channel<PlayerEvent>(Channel.BUFFERED)
@@ -334,24 +328,22 @@ class PlayerViewModel(
                 .distinctUntilChanged()
                 .collect { (_, hidden) -> engine?.setSubtitlesHidden(hidden) }
         }
-        viewModelScope.launch {
-            transition.withLock {
-                try {
-                    val initial = repository.target(mediaType, mediaId)
-                    if (initial == null)
-                        mutableState.update {
-                            it.copy(failure = UiText.Resource(R.string.file_access_error))
-                        }
-                    else open(initial)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    mutableState.update {
-                        it.copy(failure = UiText.Resource(R.string.playback_failure))
-                    }
-                }
+        runTransition { openCurrentTarget() }
+    }
+
+    private suspend fun openCurrentTarget() {
+        val current = target
+        val id = current?.episodeId?.takeIf { it != 0L } ?: current?.mediaId ?: mediaId
+        val resolved = repository.target(current?.type ?: mediaType, id)
+        if (resolved == null) {
+            mutableState.update {
+                it.copy(videoPath = null, failure = UiText.Resource(R.string.file_access_error))
             }
+            return
         }
+        // A manually selected sidecar belongs to this file and may only exist in this session.
+        val sidecar = current?.takeIf { it.filePath == resolved.filePath }?.subtitlePath
+        open(if (sidecar != null) resolved.copy(subtitlePath = sidecar) else resolved)
     }
 
     /** Binds the current engine's video output to the surface the screen created for it. */
@@ -461,7 +453,7 @@ class PlayerViewModel(
                 mutableState.update { it.copy(hasNext = hasNext, hasPrevious = hasPrevious) }
             }
             val path = next.filePath
-            if (path == null) {
+            if (path.isNullOrBlank()) {
                 mutableState.update {
                     it.copy(failure = UiText.Resource(R.string.file_access_error))
                 }
@@ -682,8 +674,7 @@ class PlayerViewModel(
             !scrubbing &&
             !current.isLocked &&
             current.panel == PlayerPanel.NONE &&
-            current.failure == null &&
-            !current.isPauseCardVisible
+            current.failure == null
     }
 
     private fun cancelCountdown() {
@@ -882,8 +873,6 @@ class PlayerViewModel(
             }
             is PlayerAction.OnDialogueSwipe -> stepDialogue(action)
             is PlayerAction.OnSeekBy -> userSeek(mutablePosition.value + action.offsetMs)
-            PlayerAction.OnSeekForward -> userSeek(mutablePosition.value + 10_000)
-            PlayerAction.OnSeekBackward -> userSeek(mutablePosition.value - 10_000)
             is PlayerAction.OnTimelineDrag -> scrubbing = action.active
             is PlayerAction.OnScrub -> {
                 scrubbing = true
@@ -966,7 +955,6 @@ class PlayerViewModel(
                 if (state.value.subtitleFiles.saved.contains(action.file))
                     subtitleTask { _, current -> loadSubtitle(current, action.file) }
             }
-            PlayerAction.RefreshTracks -> refreshTracks()
             is PlayerAction.OnLockChange ->
                 mutableState.update {
                     it.copy(
@@ -1036,10 +1024,8 @@ class PlayerViewModel(
                     val snapshot = save()
                     runTransition {
                         snapshot?.let { checkSave(it.await()) }
-                        target?.let {
-                            pausedByLifecycle = false
-                            open(it)
-                        }
+                        pausedByLifecycle = false
+                        openCurrentTarget()
                     }
                 }
             }
@@ -1297,8 +1283,7 @@ class PlayerViewModel(
 
     private fun external() {
         if (state.value.isExternalFallbackLoading) return
-        val current = target ?: return
-        val path = current.filePath ?: return
+        val path = state.value.videoPath?.takeIf { it.isNotBlank() } ?: return
         pause()
         mutableState.update { it.copy(isExternalFallbackLoading = true) }
         viewModelScope.launch {

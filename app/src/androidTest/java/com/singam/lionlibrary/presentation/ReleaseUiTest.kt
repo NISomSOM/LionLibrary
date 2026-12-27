@@ -2,7 +2,6 @@ package com.singam.lionlibrary.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -89,6 +88,8 @@ class ReleaseUiTest {
             compose.runOnIdle {
                 fontScale = scale
                 position = 90_000
+                scrubFinished = 0
+                options.clear()
             }
             val slider =
                 compose.onNode(
@@ -126,29 +127,14 @@ class ReleaseUiTest {
                 option.performClick()
                 compose.runOnIdle { assertEquals(expected, options.last()) }
             }
-            snapshot("player-footer-${scale.toInt()}x")
+            compose.snapshot("player-footer-${scale.toInt()}x")
             slider.performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.SetProgress
             ) {
                 it(.5f)
             }
             compose.onNodeWithText("45:00").assertIsDisplayed()
-            compose.runOnIdle { assertTrue(scrubFinished > 0) }
-        }
-    }
-
-    private fun snapshot(name: String) {
-        compose.waitForIdle()
-        val instrumentation =
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
-        val folder =
-            java.io
-                .File(instrumentation.targetContext.getExternalFilesDir(null), "reviewshots")
-                .apply { mkdirs() }
-        java.io.File(folder, "$name.png").outputStream().use {
-            instrumentation.uiAutomation
-                .takeScreenshot()
-                .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            compose.runOnIdle { assertEquals(1, scrubFinished) }
         }
     }
 
@@ -171,7 +157,7 @@ class ReleaseUiTest {
         }
         compose.onNodeWithText("Open Settings").performClick()
         compose.runOnIdle { assertTrue(selected) }
-        snapshot("library-large-text")
+        compose.snapshot("library-large-text")
     }
 
     @Test
@@ -220,12 +206,9 @@ class ReleaseUiTest {
         compose.onNodeWithText("Shows folder").assertExists()
         compose.onNodeWithText("Set up library").assertDoesNotExist()
         compose.onNodeWithText("Library health").assertDoesNotExist()
-        snapshot("settings-simple")
+        compose.snapshot("settings-simple")
     }
 
-    @OptIn(
-        androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi::class
-    )
     @Test
     fun movieRatingsKeepTheLetterboxdScoreReadableAndLinkReachableAtLargeText() {
         val letterboxdRating = 4.1f
@@ -261,8 +244,6 @@ class ReleaseUiTest {
                                 media = item,
                                 isLoading = false,
                             ),
-                            androidx.compose.material3.windowsizeclass.WindowSizeClass
-                                .calculateFromSize(androidx.compose.ui.unit.DpSize(360.dp, 800.dp)),
                             onAction = {},
                             onRatingClick = { media, site -> opened = media.id to site },
                         )
@@ -302,7 +283,7 @@ class ReleaseUiTest {
         compose.runOnIdle {
             assertEquals(item.id to TitleRatingSite.LETTERBOXD, opened)
         }
-        snapshot("details-large-text-ratings")
+        compose.snapshot("details-large-text-ratings")
     }
 
     @Test
@@ -390,7 +371,10 @@ class ReleaseUiTest {
 
     @Test
     fun playerTopBarKeepsInfoNextToExternalAndKeepsTheLockInItsSlot() {
-        var state by androidx.compose.runtime.mutableStateOf(PlayerState(showControls = true))
+        var state by
+            androidx.compose.runtime.mutableStateOf(
+                PlayerState(showControls = true, videoPath = "content://fixture/video")
+            )
         var externalRequests = 0
         var openedPanel = PlayerPanel.NONE
         compose.setContent {
@@ -704,7 +688,10 @@ class ReleaseUiTest {
         compose.setContent {
             LionLibraryTheme {
                 PlayerScreen(
-                    PlayerState(failure = UiText.Resource(R.string.playback_failure)),
+                    PlayerState(
+                        failure = UiText.Resource(R.string.playback_failure),
+                        videoPath = "content://fixture/video",
+                    ),
                     { 0L },
                     {},
                     { action = it },
@@ -715,6 +702,6 @@ class ReleaseUiTest {
         compose.onNodeWithText("Retry").performClick()
         compose.runOnIdle { assertEquals(PlayerAction.Retry, action) }
         compose.onNodeWithText("Open externally").assertHasClickAction()
-        snapshot("player-error")
+        compose.snapshot("player-error")
     }
 }

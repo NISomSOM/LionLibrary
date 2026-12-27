@@ -155,15 +155,6 @@ fun SeasonEntity.toSeason(): Season =
         posterPath = posterPath,
     )
 
-fun Season.toSeasonEntity(): SeasonEntity =
-    SeasonEntity(
-        id = id,
-        showId = showId,
-        seasonNumber = seasonNumber,
-        name = name,
-        posterPath = posterPath,
-    )
-
 fun WatchProgressEntity.toWatchProgress(): WatchProgress =
     WatchProgress(
         mediaId = mediaId,

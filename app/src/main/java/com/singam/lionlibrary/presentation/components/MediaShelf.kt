@@ -27,7 +27,7 @@ fun MediaRow(
     onItemClick: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
     onHeaderClick: (() -> Unit)? = null,
-    onItemLongClick: (MediaItem) -> Unit = {},
+    onItemLongClick: ((MediaItem) -> Unit)? = null,
     shelfKey: String? = null,
     gutter: Dp = LionLayout.Gutter,
 ) {
@@ -46,7 +46,7 @@ fun MediaRow(
                 MediaCard(
                     mediaItem = item,
                     onClick = { onItemClick(item) },
-                    onLongClick = { onItemLongClick(item) },
+                    onLongClick = onItemLongClick?.let { handler -> { handler(item) } },
                     modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                     sharedShelf = shelfKey,
                     reserveCaptionSpace = true,

@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearEasing
@@ -12,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -59,7 +60,6 @@ fun LionLibraryNavHost(
     // Off: Details sits on solid black instead of its blurred artwork.
     detailsBlur: Boolean,
     snackbarHostState: SnackbarHostState,
-    windowSizeClass: WindowSizeClass,
     modifier: Modifier = Modifier,
 ) {
     // A tapped poster card leaves its shelf and poster here; every route into Details passes
@@ -100,10 +100,11 @@ fun LionLibraryNavHost(
             configuration.smallestScreenWidthDp < 600 &&
             rememberSystemMotionEnabled()
     val openDetails: (Long) -> Unit = { id ->
-        val tapped = tapOrigin.consume()?.takeIf { posterFlight }
         // A tap that lands while a page is still opening or closing (on a card of the page
         // fading out behind it) is dropped, so one quick tap never opens a second title.
-        if (navController.isSettled()) {
+        val settled = navController.isSettled()
+        val tapped = tapOrigin.consume(accepted = settled && posterFlight)
+        if (settled) {
             navController.navigate(DetailsRoute(id, tapped?.first, tapped?.second))
         }
     }
@@ -154,12 +155,10 @@ fun LionLibraryNavHost(
             predictivePopExitTransition = { popExit(tapOrigin) },
         ) {
             composable<HomeRoute> {
-                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+                PosterSource(tapOrigin) {
                     HomeRoot(
                         snackbarHostState = snackbarHostState,
-                        windowSizeClass = windowSizeClass,
-                        onNavigateToMovieDetails = openDetails,
-                        onNavigateToShowDetails = openDetails,
+                        onOpenDetails = openDetails,
                         onNavigateToPlayer = { type, id ->
                             if (navController.isSettled()) {
                                 navController.navigate(PlayerRoute(type, id))
@@ -176,7 +175,7 @@ fun LionLibraryNavHost(
                 val route = entry.toRoute<LibraryRoute>()
                 val filter =
                     route.filter?.let { value -> MediaFilter.entries.find { it.name == value } }
-                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+                PosterSource(tapOrigin) {
                     LibraryRoot(
                         snackbarHostState = snackbarHostState,
                         initialFilter = filter,
@@ -187,7 +186,7 @@ fun LionLibraryNavHost(
                 }
             }
             composable<WatchlistRoute> {
-                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+                PosterSource(tapOrigin) {
                     LibraryRoot(
                         snackbarHostState = snackbarHostState,
                         watchlistOnly = true,
@@ -234,7 +233,6 @@ fun LionLibraryNavHost(
                 CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
                     DetailsRoot(
                         snackbarHostState = snackbarHostState,
-                        windowSizeClass = windowSizeClass,
                         onNavigateToPlayer = { type, id ->
                             navController.navigate(PlayerRoute(type, id))
                         },
@@ -256,6 +254,16 @@ fun LionLibraryNavHost(
             }
         }
     }
+}
+
+@Composable
+private fun AnimatedVisibilityScope.PosterSource(
+    origin: PosterTapOrigin,
+    content: @Composable () -> Unit,
+) {
+    // Navigation resumes the source only once the return animation is complete.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { origin.returnedToShelf() }
+    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this, content = content)
 }
 
 /** Going back to a page: Details fades in quickly over the closing player; other pages fade in. */

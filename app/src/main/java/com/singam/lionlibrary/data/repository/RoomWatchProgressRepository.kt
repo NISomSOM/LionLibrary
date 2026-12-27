@@ -46,7 +46,8 @@ class RoomWatchProgressRepository(
                 if (candidateIds.isEmpty()) emptyMap()
                 else
                     watchProgressDao
-                        .getVisibleEpisodeProgress(nextByShow.keys.toList(), candidateIds)
+                        .getEpisodeProgress(nextByShow.keys.toList(), candidateIds)
+                        .filterNot { it.isHidden }
                         .associateBy {
                             it.episodeId
                         }
@@ -130,24 +131,18 @@ class RoomWatchProgressRepository(
         }
 
     override suspend fun markAsWatched(mediaId: Long, episodeId: Long) =
-        writeIfTargetExists(mediaId, episodeId) {
-            val existing = watchProgressDao.getProgress(mediaId, episodeId)
-            watchProgressDao.upsert(
-                WatchProgressEntity(
-                    mediaId = mediaId,
-                    episodeId = episodeId,
-                    progress = 1.0f,
-                    lastPositionMs = existing?.lastPositionMs ?: 0L,
-                    durationMs = existing?.durationMs ?: 0L,
-                    lastWatched = System.currentTimeMillis(),
-                    completed = true,
-                    isHidden = false,
-                )
-            )
-        }
+        markAllAsWatched(mediaId, listOf(episodeId))
 
     override suspend fun markAllAsWatched(mediaId: Long, episodeIds: List<Long>) {
-        watchProgressDao.markAllWatched(mediaId, episodeIds)
+        database.withTransaction {
+            val media = mediaDao.getById(mediaId) ?: return@withTransaction
+            val singleFile =
+                media.mediaType == "MOVIE" || (media.isUnidentified && media.filePath != null)
+            watchProgressDao.markAllWatched(
+                mediaId,
+                if (singleFile) episodeIds else episodeIds.filterNot { it == 0L },
+            )
+        }
     }
 
     override suspend fun markAsUnwatched(mediaId: Long, episodeId: Long) =
@@ -186,10 +181,6 @@ class RoomWatchProgressRepository(
 
     override suspend fun deleteProgress(mediaId: Long, episodeId: Long) {
         watchProgressDao.deleteProgress(mediaId, episodeId)
-    }
-
-    override suspend fun deleteProgressForMedia(mediaId: Long) {
-        watchProgressDao.deleteProgressForMedia(mediaId)
     }
 
     override suspend fun hideMediaFromJumpBackIn(mediaId: Long) {

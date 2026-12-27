@@ -59,7 +59,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -130,6 +129,7 @@ import com.singam.lionlibrary.presentation.components.LongPressPreview
 import com.singam.lionlibrary.presentation.components.MediaOptionItem
 import com.singam.lionlibrary.presentation.components.MediaRow
 import com.singam.lionlibrary.presentation.components.PreviewFilm
+import com.singam.lionlibrary.presentation.components.numberLabel
 import com.singam.lionlibrary.presentation.components.rememberBackdropAlignment
 import com.singam.lionlibrary.presentation.components.rememberHeroPullConnection
 import com.singam.lionlibrary.presentation.components.stretchedHeight
@@ -156,7 +156,6 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun DetailsRoot(
     snackbarHostState: SnackbarHostState,
-    windowSizeClass: WindowSizeClass,
     onNavigateToPlayer: (MediaType, Long) -> Unit,
     onBack: () -> Unit = {},
     // A related title's poster opens its own Details page.
@@ -200,7 +199,6 @@ fun DetailsRoot(
 
     DetailsScreen(
         state = state,
-        windowSizeClass = windowSizeClass,
         onAction = viewModel::onAction,
         onBack = onBack,
         onMediaClick = onMediaClick,
@@ -214,7 +212,6 @@ fun DetailsRoot(
 @Composable
 fun DetailsScreen(
     state: DetailsState,
-    windowSizeClass: WindowSizeClass,
     onAction: (DetailsAction) -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
@@ -257,7 +254,7 @@ fun DetailsScreen(
     val shrinkClose =
         shared &&
             scrolledAway &&
-            posterTransition?.closesToCard == true &&
+            posterTransition.closesToCard &&
             tapOrigin?.cardBoundsOf(posterTransition.key) != null
     // The navigation host reads this to keep the page solid while it shrinks.
     SideEffect { posterTransition?.key?.let { tapOrigin?.setShrinksOnClose(it, shrinkClose) } }
@@ -367,7 +364,7 @@ fun DetailsScreen(
         if (LocalDetailsBlur.current) MaterialTheme.colorScheme.background
         else LionTheme.colors.playerBackground
     Box(modifier.fillMaxSize().pageShrink(pageShrink).background(pageBackground)) {
-        if (shared && posterTransition != null) {
+        if (shared) {
             // The shared poster is one element for the page's whole life, drawn here between the
             // ambient backdrop and the page (which leaves the hero's place empty): there from
             // the first frame for the flight out, and still the same element for the flight back.
@@ -389,7 +386,6 @@ fun DetailsScreen(
         if (bodyVisible && !bodyGone) {
             DetailsContent(
                 state,
-                windowSizeClass,
                 onAction,
                 onBack = onBack,
                 onMediaClick = onMediaClick,
@@ -402,7 +398,7 @@ fun DetailsScreen(
                 bodyReveal = reveal,
             )
         }
-        if (shrinkClose && posterTransition != null) {
+        if (shrinkClose) {
             pageShrink.ShrinkPoster(posterTransition.posterPath)
         }
     }
@@ -487,7 +483,6 @@ private fun Modifier.heroImageEffects(
 @Composable
 private fun DetailsContent(
     state: DetailsState,
-    windowSizeClass: WindowSizeClass,
     onAction: (DetailsAction) -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
@@ -501,7 +496,6 @@ private fun DetailsContent(
     listState: LazyListState = rememberLazyListState(),
     heroPullState: MutableFloatState = remember { mutableFloatStateOf(0f) },
     // 0..1 while the body rolls down from, or back up under, an external hero; null otherwise.
-    // Staggered entrance and exit of the body under an external hero; null otherwise.
     bodyReveal: BodyReveal? = null,
 ) {
     val selectedEpisodeForOptions = state.selectedEpisodeForOptions
@@ -548,7 +542,6 @@ private fun DetailsContent(
     val onPrimaryActionBottomChanged: (Float) -> Unit = { bottom ->
         primaryActionAboveToolbar = toolbarHeightPx > 0 && bottom <= toolbarHeightPx
     }
-    // Same trigger as before; the surface now slides down a little as it fades in (and back out).
     val toolbarProgress by
         animateFloatAsState(
             targetValue = if (showTopBarBackground) 1f else 0f,
@@ -571,23 +564,13 @@ private fun DetailsContent(
     // Episode long press: the thumbnail lifts out of the list with the episode's name, date and
     // full description, then the same options as before.
     selectedEpisodeForOptions?.let { episode ->
-        val episodeLabel =
-            if (episode.episodeEndNumber != null) {
-                stringResource(
-                    R.string.episode_range,
-                    episode.seasonNumber,
-                    episode.episodeNumber,
-                    episode.episodeEndNumber,
-                )
-            } else {
-                stringResource(R.string.episode_number, episode.seasonNumber, episode.episodeNumber)
-            }
         LongPressPreview(
             title = episode.title ?: "Episode ${episode.episodeNumber}",
             onDismiss = { onAction(DetailsAction.SelectOptions(null)) },
             artworkAspectRatio = 16f / 9f,
             subtitle =
-                listOfNotNull(episodeLabel, episode.airDate?.ifBlank { null }).joinToString(" · "),
+                listOfNotNull(episode.numberLabel(), episode.airDate?.ifBlank { null })
+                    .joinToString(" · "),
             description = episode.overview,
             artwork = {
                 LocalArtwork(
@@ -635,7 +618,6 @@ private fun DetailsContent(
     var castExpanded by rememberSaveable(media.id) { mutableStateOf(false) }
 
     val motionEnabled = rememberSystemMotionEnabled()
-    // Only the phone portrait hero has a fixed height that can stretch with a pull.
     val stretchEnabled = motionEnabled && !isLandscapeMode && !isTabletPortraitMovie
     // Hero parallax reads the list offset in draw; nothing recomposes while scrolling.
     val heroScrollOffset = {
@@ -657,7 +639,7 @@ private fun DetailsContent(
             // blur.
             if (!externalHero) {
                 DetailsAmbientBackdrop(
-                    if (isLandscapeMode || bannerHero) media.backdropPath ?: media.posterPath
+                    if (bannerHero) media.backdropPath ?: media.posterPath
                     else media.posterPath ?: media.backdropPath,
                     Modifier.matchParentSize(),
                 )
@@ -701,7 +683,7 @@ private fun DetailsContent(
                         contentPadding =
                             PaddingValues(
                                 bottom = 32.dp,
-                                top = if (isLandscapeMode) 16.dp else 64.dp,
+                                top = 16.dp,
                             ),
                     ) {
                         seasonSelectorAndEpisodes(
@@ -761,8 +743,6 @@ private fun DetailsContent(
                         onAction,
                         { onAction(DetailsAction.SelectOptions(it)) },
                     )
-                    // At the very bottom: after the synopsis of a movie, after every episode of a
-                    // show.
                     if (state.relatedMedia.isNotEmpty()) {
                         item(key = "related", contentType = "related") {
                             RelatedMediaRow(
@@ -783,13 +763,10 @@ private fun DetailsContent(
                     Box(
                         Modifier.matchParentSize()
                             .graphicsLayer {
-                                if (!isTwoPane) {
-                                    alpha = toolbarProgress
-                                    translationY =
-                                        -(1f - toolbarProgress) * size.height * TOOLBAR_SLIDE
-                                }
+                                alpha = toolbarProgress
+                                translationY = -(1f - toolbarProgress) * size.height * TOOLBAR_SLIDE
                             }
-                            .background(if (isTwoPane) LionTheme.colors.pane else toolbarSurface)
+                            .background(toolbarSurface)
                     )
                     TopAppBar(
                         modifier =
@@ -808,7 +785,7 @@ private fun DetailsContent(
                                                 Modifier.clearAndSetSemantics {}
                                             else Modifier
                                         )
-                                        .graphicsLayer { alpha = if (isTwoPane) 1f else logoAlpha },
+                                        .graphicsLayer { alpha = logoAlpha },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 ArtworkTitle(
@@ -1272,10 +1249,10 @@ private fun LazyListScope.seasonSelectorAndEpisodes(
     onAction: (DetailsAction) -> Unit,
     onEpisodeLongClick: (Episode) -> Unit,
 ) {
-    if (
+    val hasSeasons =
         (media.mediaType == MediaType.TV_SHOW || media.mediaType == MediaType.ANIME) &&
             state.seasons.isNotEmpty()
-    ) {
+    if (hasSeasons) {
         val selectedSeasonIndex =
             state.seasons
                 .indexOfFirst { it.seasonNumber == state.selectedSeasonNumber }
@@ -1334,18 +1311,13 @@ private fun LazyListScope.seasonSelectorAndEpisodes(
                 progress = state.episodeProgressMap[episode.id],
                 onMarkWatched = { onAction(DetailsAction.OnMarkEpisodeWatchedToggle(it)) },
                 onClick = {
-                    if (episode.filePath != null) {
-                        onAction(DetailsAction.OnPlayEpisode(episode.id, episode.filePath))
-                    }
+                    onAction(DetailsAction.OnPlayEpisode(episode.id))
                 },
                 onLongClick = { onEpisodeLongClick(episode) },
                 modifier = Modifier.bodyRevealGroup(2),
             )
         }
-    } else if (
-        (media.mediaType == MediaType.TV_SHOW || media.mediaType == MediaType.ANIME) &&
-            state.seasons.isNotEmpty()
-    ) {
+    } else if (hasSeasons) {
         item {
             Box(
                 modifier = Modifier.fillMaxWidth().padding(32.dp),

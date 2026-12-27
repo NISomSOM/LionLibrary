@@ -1,6 +1,5 @@
 package com.singam.lionlibrary.util
 
-// Jaro-Winkler.
 object JaroWinkler {
 
     private const val WINKLER_PREFIX_WEIGHT = 0.1

@@ -73,25 +73,35 @@ data class PosterTransition(
  */
 @Stable
 class PosterTapOrigin {
-    private var pending: Pair<String, String>? = null
+    private class Card(
+        val key: PosterSharedElementKey,
+        val path: String,
+        var bounds: Rect?,
+        var shrink: Boolean = false,
+    )
 
-    // Per shelf or grid: the part of the screen its cards can show in (root coordinates), and the
-    // size of its cards' artwork. Plain maps: written on layout, read only while a poster flies.
+    // A single poster can be in flight. Keep its snapshot while the source list is off screen,
+    // including when the player or another Details page temporarily covers this title.
+    private var pending: Card? = null
+    private var active: Card? = null
     private val viewports = HashMap<String, Rect>()
-    private val cardSizes = HashMap<String, Size>()
 
-    // Where each card's artwork last sat (root coordinates), for a page shrinking back into it, and
-    // the pages that will shrink rather than fly their poster when they close.
-    private val cardBounds = HashMap<PosterSharedElementKey, Rect>()
-    private val shrinkingPages = HashSet<PosterSharedElementKey>()
-
-    fun onCardTapped(origin: String, posterPath: String, cardSize: Size? = null) {
-        pending = origin to posterPath
-        if (cardSize != null) cardSizes[origin] = cardSize
+    internal fun onCardTapped(key: PosterSharedElementKey, posterPath: String, bounds: Rect?) {
+        pending = Card(key, posterPath, bounds)
     }
 
-    /** Shelf and poster of the card tapped in this click, once. */
-    fun consume(): Pair<String, String>? = pending.also { pending = null }
+    internal fun consume(accepted: Boolean): Pair<String, String>? {
+        val card = pending ?: return null
+        pending = null
+        if (!accepted) return null
+        active = card
+        return card.key.origin to card.path
+    }
+
+    internal fun returnedToShelf() {
+        active = null
+        pending = null
+    }
 
     /**
      * A scrolling grid or list whose cards can sit partly under a fixed bar above it (Library's
@@ -104,20 +114,22 @@ class PosterTapOrigin {
 
     internal fun viewportOf(origin: String): Rect? = viewports[origin]
 
-    internal fun cardSizeOf(origin: String): Size? = cardSizes[origin]
+    internal fun cardSizeOf(origin: String): Size? =
+        active?.takeIf { it.key.origin == origin }?.bounds?.size
 
-    fun onCardPlaced(key: PosterSharedElementKey, bounds: Rect) {
-        cardBounds[key] = bounds
+    internal fun onCardPlaced(key: PosterSharedElementKey, bounds: Rect) {
+        if (active?.key == key) active?.bounds = bounds
     }
 
-    internal fun cardBoundsOf(key: PosterSharedElementKey): Rect? = cardBounds[key]
+    internal fun cardBoundsOf(key: PosterSharedElementKey): Rect? =
+        active?.takeIf { it.key == key }?.bounds
 
-    /** Whether the Details page of [key] closes by shrinking into its card (see `pageShrink`). */
     internal fun setShrinksOnClose(key: PosterSharedElementKey, shrinks: Boolean) {
-        if (shrinks) shrinkingPages += key else shrinkingPages -= key
+        if (active?.key == key) active?.shrink = shrinks
     }
 
-    internal fun shrinksOnClose(key: PosterSharedElementKey): Boolean = key in shrinkingPages
+    internal fun shrinksOnClose(key: PosterSharedElementKey): Boolean =
+        active?.let { it.key == key && it.shrink } == true
 }
 
 val LocalPosterTapOrigin = staticCompositionLocalOf<PosterTapOrigin?> { null }

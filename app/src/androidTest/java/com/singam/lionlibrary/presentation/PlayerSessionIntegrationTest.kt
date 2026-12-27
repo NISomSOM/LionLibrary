@@ -16,25 +16,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerSessionIntegrationTest {
+    private fun player(repo: PlaybackFake, factory: EngineFactoryFake) =
+        PlayerViewModel(
+            SavedStateHandle(mapOf("mediaType" to "TV_SHOW", "mediaId" to 11L)),
+            repo,
+            object : LaunchPlayerUseCase {
+                override fun invoke(fileUri: Uri, positionMs: Long) = Intent()
+            },
+            SettingsFake(),
+            factory,
+            FocusFake(),
+            TrackPreferencesFake(),
+            SkipSegmentsFake(),
+        )
+
     @Test
     fun switchingFilesHonorsEngineAndSavesCapturedIdentity() = runBlocking {
         withContext(Dispatchers.Main) {
             val repo = PlaybackFake()
             val factory = EngineFactoryFake()
-            val focus = FocusFake()
-            val vm =
-                PlayerViewModel(
-                    SavedStateHandle(mapOf("mediaType" to "TV_SHOW", "mediaId" to 11L)),
-                    repo,
-                    object : LaunchPlayerUseCase {
-                        override fun invoke(fileUri: Uri, positionMs: Long) = Intent()
-                    },
-                    SettingsFake(),
-                    factory,
-                    focus,
-                    TrackPreferencesFake(),
-                    SkipSegmentsFake(),
-                )
+            val vm = player(repo, factory)
             val store = ViewModelStore()
             store.put("player", vm)
             try {
@@ -61,19 +62,7 @@ class PlayerSessionIntegrationTest {
         withContext(Dispatchers.Main) {
             val repo = PlaybackFake(single = true)
             val factory = EngineFactoryFake()
-            val vm =
-                PlayerViewModel(
-                    SavedStateHandle(mapOf("mediaType" to "TV_SHOW", "mediaId" to 11L)),
-                    repo,
-                    object : LaunchPlayerUseCase {
-                        override fun invoke(fileUri: Uri, positionMs: Long) = Intent()
-                    },
-                    SettingsFake(),
-                    factory,
-                    FocusFake(),
-                    TrackPreferencesFake(),
-                    SkipSegmentsFake(),
-                )
+            val vm = player(repo, factory)
             val store = ViewModelStore()
             store.put("player", vm)
             withTimeout(10_000) { vm.state.first { it.isPlaying } }
@@ -91,19 +80,7 @@ class PlayerSessionIntegrationTest {
         withContext(Dispatchers.Main) {
             val repo = PlaybackFake(single = true)
             val factory = EngineFactoryFake()
-            val vm =
-                PlayerViewModel(
-                    SavedStateHandle(mapOf("mediaType" to "TV_SHOW", "mediaId" to 11L)),
-                    repo,
-                    object : LaunchPlayerUseCase {
-                        override fun invoke(fileUri: Uri, positionMs: Long) = Intent()
-                    },
-                    SettingsFake(),
-                    factory,
-                    FocusFake(),
-                    TrackPreferencesFake(),
-                    SkipSegmentsFake(),
-                )
+            val vm = player(repo, factory)
             val store = ViewModelStore().apply { put("player", vm) }
             try {
                 withTimeout(10_000) { vm.state.first { it.isPlaying } }
@@ -197,10 +174,6 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
         mutable.value = mutable.value.copy(isPlaying = false)
     }
 
-    override fun stop() {
-        mutable.value = EngineState()
-    }
-
     override fun release() {
         released = true
     }
@@ -266,7 +239,6 @@ internal class SettingsFake : SettingsRepository {
     override val forceExternalPlayer = flowOf(false)
     override val onlineSkipTimes = flowOf(false)
     override val keyVerified = flowOf(false)
-    override val setupDismissed = flowOf(false)
     override val scanSummary = flowOf(ScanSummary())
 
     override suspend fun setTmdbApiKey(key: String, verified: Boolean) {}
@@ -282,8 +254,6 @@ internal class SettingsFake : SettingsRepository {
     override suspend fun setForceExternalPlayer(enabled: Boolean) {}
 
     override suspend fun setOnlineSkipTimes(enabled: Boolean) {}
-
-    override suspend fun setSetupDismissed(dismissed: Boolean) {}
 
     override suspend fun setScanSummary(summary: ScanSummary) {}
 }

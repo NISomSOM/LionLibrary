@@ -7,6 +7,15 @@ class FileNameParserTest {
     private val parser = FileNameParser()
 
     @Test
+    fun adjacentNumbersBelongToTheTitleUntilTheFinalYear() {
+        assertEquals("1917" to 2019, parser.parseMovieTitle("1917 (2019)"))
+        assertEquals(
+            "Blade Runner 2049" to 2017,
+            parser.parseMovieTitle("Blade Runner 2049 (2017)"),
+        )
+    }
+
+    @Test
     fun testParseShowFolderIdentity() {
         val (season1, identity1) = parser.parseShowFolderIdentity("Gen V S1 - [Group1]")
         assertEquals(1, season1)

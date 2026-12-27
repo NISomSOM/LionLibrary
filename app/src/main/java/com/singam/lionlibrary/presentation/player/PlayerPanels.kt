@@ -224,7 +224,6 @@ internal fun AudioPanel(
     }
 }
 
-/** Playback speed choices. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SpeedPanel(
@@ -549,6 +548,11 @@ private fun SubtitlePanelEmptyPreview() {
 }
 
 @Preview(name = "Audio", widthDp = 360)
+@Preview(
+    name = "Audio, large font",
+    widthDp = 360,
+    fontScale = 2f,
+)
 @Composable
 private fun AudioPanelPreview() {
     LionLibraryTheme { AudioPanel(previewAudio, {}, {}) }
@@ -558,16 +562,6 @@ private fun AudioPanelPreview() {
 @Composable
 private fun AudioPanelEmptyPreview() {
     LionLibraryTheme { AudioPanel(emptyList(), {}, {}) }
-}
-
-@Preview(
-    name = "Audio, large font",
-    widthDp = 360,
-    fontScale = 2f,
-)
-@Composable
-private fun AudioPanelLargeFontPreview() {
-    LionLibraryTheme { AudioPanel(previewAudio, {}, {}) }
 }
 
 @Preview(name = "Speed", widthDp = 420)

@@ -1,11 +1,9 @@
 package com.singam.lionlibrary.presentation
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.material3.windowsizeclass.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.unit.*
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.repository.DeletionPreview
 import com.singam.lionlibrary.presentation.common.DeletionUiState
@@ -17,10 +15,9 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 class DeletionUiTest {
     @get:Rule val compose = createComposeRule()
-    private val width = WindowSizeClass.calculateFromSize(DpSize(400.dp, 800.dp))
 
     private fun media(type: MediaType) =
         MediaItem(
@@ -49,7 +46,6 @@ class DeletionUiTest {
             LionLibraryTheme {
                 HomeScreen(
                     state,
-                    width,
                     { action ->
                         actions += action
                         if (action is HomeAction.MediaOptions)
@@ -96,7 +92,6 @@ class DeletionUiTest {
                         selectedEpisodeForOptions = episode,
                         isLoading = false,
                     ),
-                    width,
                     { actions += it },
                 )
             }

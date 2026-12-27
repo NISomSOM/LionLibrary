@@ -182,28 +182,13 @@ class SkipSegmentPolicyTest {
     }
 
     @Test
-    fun `TheIntroDB eligibility needs confidence of at least one half`() {
-        assertThat(SkipSegmentPolicy.isTheIntroDbEligible(0.5, hour, hour)).isTrue()
-        assertThat(SkipSegmentPolicy.isTheIntroDbEligible(0.4999, hour, hour)).isFalse()
-        assertThat(SkipSegmentPolicy.isTheIntroDbEligible(Double.NaN, hour, hour)).isFalse()
-        assertThat(SkipSegmentPolicy.isTheIntroDbEligible(null, hour, hour)).isFalse()
-    }
-
-    @Test
-    fun `TheIntroDB eligibility needs the release duration within two seconds`() {
-        assertThat(SkipSegmentPolicy.isTheIntroDbEligible(0.9, hour + 2_000, hour)).isTrue()
-        assertThat(SkipSegmentPolicy.isTheIntroDbEligible(0.9, hour - 2_001, hour)).isFalse()
-        assertThat(SkipSegmentPolicy.isTheIntroDbEligible(0.9, null, hour)).isFalse()
-        assertThat(SkipSegmentPolicy.isTheIntroDbEligible(0.9, 0, 0)).isFalse()
-    }
-
-    @Test
     fun `SkipDB eligibility needs an exact unadjusted match`() {
         assertThat(SkipSegmentPolicy.isSkipDbEligible(0.5, "exact", false, 0.0)).isTrue()
         assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "shifted", false, 0.0)).isFalse()
         assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "EXACT", false, 0.0)).isFalse()
         assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", true, 0.0)).isFalse()
         assertThat(SkipSegmentPolicy.isSkipDbEligible(0.9, "exact", null, 0.0)).isFalse()
+        assertThat(SkipSegmentPolicy.isSkipDbEligible(Double.NaN, "exact", false, 0.0)).isFalse()
         assertThat(SkipSegmentPolicy.isSkipDbEligible(0.49, "exact", false, 0.0)).isFalse()
     }
 

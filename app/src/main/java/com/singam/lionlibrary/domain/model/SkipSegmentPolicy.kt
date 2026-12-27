@@ -123,13 +123,8 @@ object SkipSegmentPolicy {
             runs
         }
 
-    /** TheIntroDB: enough agreement, and the matched release has the playing file's duration. */
-    fun isTheIntroDbEligible(confidence: Double?, groupDurationMs: Long?, fileDurationMs: Long) =
-        confidence != null &&
-            confidence >= MIN_CONFIDENCE &&
-            groupDurationMs != null &&
-            fileDurationMs > 0 &&
-            abs(groupDurationMs - fileDurationMs) <= DURATION_TOLERANCE_MS
+    internal fun hasEnoughConfidence(confidence: Double?) =
+        confidence != null && confidence.isFinite() && confidence >= MIN_CONFIDENCE
 
     /**
      * SkipDB: enough agreement and an unshifted match with a known [offsetMs]. SkipDB still calls a
@@ -142,8 +137,7 @@ object SkipSegmentPolicy {
         adjusted: Boolean?,
         offsetMs: Double?,
     ) =
-        confidence != null &&
-            confidence >= MIN_CONFIDENCE &&
+        hasEnoughConfidence(confidence) &&
             match == "exact" &&
             adjusted == false &&
             offsetMs != null &&

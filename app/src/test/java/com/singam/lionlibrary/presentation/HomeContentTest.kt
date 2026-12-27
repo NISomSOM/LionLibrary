@@ -5,14 +5,15 @@ import assertk.assertions.*
 import com.singam.lionlibrary.data.mapper.libraryGenres
 import com.singam.lionlibrary.data.remote.dto.*
 import com.singam.lionlibrary.domain.model.*
-import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.domain.usecase.GetHomeContentUseCase
 import com.singam.lionlibrary.testing.FakeMediaRepository
+import com.singam.lionlibrary.testing.FakeWatchProgressRepository
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class HomeContentTest {
     // Break vectors: anime movie excluded from Movies, series turned into a movie,
     // animation alone treated as anime, no genres, and mismatched original language/country.
@@ -49,7 +50,11 @@ class HomeContentTest {
                 byType = mapOf(MediaType.MOVIE to listOf(film), MediaType.ANIME to listOf(series))
             }
         val content =
-            GetHomeContentUseCase(repo, EmptyHistory(), UnconfinedTestDispatcher(testScheduler))
+            GetHomeContentUseCase(
+                    repo,
+                    FakeWatchProgressRepository(),
+                    UnconfinedTestDispatcher(testScheduler),
+                )
                 .invoke()
                 .first()
         assertThat(content.movies.map { it.id }).isEqualTo(listOf(7L))
@@ -96,7 +101,11 @@ class HomeContentTest {
                     recentlyAdded = recent
                 }
             val content =
-                GetHomeContentUseCase(repo, EmptyHistory(), UnconfinedTestDispatcher(testScheduler))
+                GetHomeContentUseCase(
+                        repo,
+                        FakeWatchProgressRepository(),
+                        UnconfinedTestDispatcher(testScheduler),
+                    )
                     .invoke()
                     .first()
 
@@ -147,26 +156,4 @@ class HomeContentTest {
         assertThat(MovieDetailsDto(2, "Live action", originalLanguage = "ja").libraryGenres())
             .isEmpty()
     }
-}
-
-private class EmptyHistory : WatchProgressRepository {
-    override fun getJumpBackInItems() = flowOf(emptyList<JumpBackInItem>())
-
-    override fun getProgressForMedia(mediaId: Long) = flowOf(emptyList<WatchProgress>())
-
-    override suspend fun getProgress(mediaId: Long, episodeId: Long): WatchProgress? = null
-
-    override suspend fun markAsStarted(mediaId: Long, episodeId: Long) {}
-
-    override suspend fun markAsWatched(mediaId: Long, episodeId: Long) {}
-
-    override suspend fun markAsUnwatched(mediaId: Long, episodeId: Long) {}
-
-    override suspend fun deleteProgress(mediaId: Long, episodeId: Long) {}
-
-    override suspend fun deleteProgressForMedia(mediaId: Long) {}
-
-    override suspend fun hideMediaFromJumpBackIn(mediaId: Long) {}
-
-    override suspend fun clearAll() {}
 }

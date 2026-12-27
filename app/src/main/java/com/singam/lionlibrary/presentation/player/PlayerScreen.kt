@@ -19,7 +19,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -137,7 +135,6 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         onDispose { view.keepScreenOn = previous }
     }
 
-    // Hide system bars.
     DisposableEffect(activity) {
         val window = activity?.window
         var controller: WindowInsetsControllerCompat? = null
@@ -221,7 +218,6 @@ fun PlayerRoot(onBack: () -> Unit, viewModel: PlayerViewModel = koinViewModel())
         }
     }
 
-    // One-time events.
     LaunchedEffect(viewModel.events) {
         viewModel.events.collect { event ->
             when (event) {
@@ -646,6 +642,12 @@ fun PlayerScreen(
                 Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 56.dp),
         )
 
+        val openExternal =
+            state.videoPath
+                ?.takeIf { it.isNotBlank() }
+                ?.let {
+                    { onAction(PlayerAction.OnExternalFallback) }
+                }
         val unlocked = !state.isLocked
         val showPlaybackControls =
             showControls &&
@@ -714,9 +716,9 @@ fun PlayerScreen(
                 )
                 PlayerCenterControls(
                     isPlaying = state.isPlaying,
-                    onRewindClick = { onAction(PlayerAction.OnSeekBackward) },
+                    onRewindClick = { onAction(PlayerAction.OnSeekBy(-10_000L)) },
                     onPlayPauseClick = { onAction(PlayerAction.OnPlayPause) },
-                    onForwardClick = { onAction(PlayerAction.OnSeekForward) },
+                    onForwardClick = { onAction(PlayerAction.OnSeekBy(10_000L)) },
                     modifier = Modifier.align(Alignment.Center),
                 )
                 PlayerBottomControls(
@@ -745,10 +747,7 @@ fun PlayerScreen(
                         onAction(PlayerAction.Pause)
                     },
                     onPreviousClick = { onAction(PlayerAction.OnPlayPrevious) },
-                    onSeekForward90Click = {
-                        val target = (positionMs() + 90_000).coerceAtMost(state.durationMs)
-                        onAction(PlayerAction.OnSeek(target))
-                    },
+                    onSeekForward90Click = { onAction(PlayerAction.OnSeekBy(90_000L)) },
                     onSubtitleClick = {
                         onAction(PlayerAction.OnPanelChange(PlayerPanel.SUBTITLES))
                     },
@@ -825,7 +824,7 @@ fun PlayerScreen(
                     isExternalLoading = state.isExternalFallbackLoading,
                     onInfoClick = { onAction(PlayerAction.OnPanelChange(PlayerPanel.INFO)) },
                     onLockClick = { onAction(PlayerAction.OnLockChange(!state.isLocked)) },
-                    onExternalClick = { onAction(PlayerAction.OnExternalFallback) },
+                    onExternalClick = openExternal,
                     onMinimizeClick = onMinimize,
                 )
             }
@@ -902,9 +901,10 @@ fun PlayerScreen(
                         TextButton(onClick = { onAction(PlayerAction.Retry) }) {
                             Text(stringResource(R.string.retry))
                         }
-                        TextButton(onClick = { onAction(PlayerAction.OnExternalFallback) }) {
-                            Text(stringResource(R.string.open_external))
-                        }
+                        if (openExternal != null)
+                            TextButton(onClick = openExternal) {
+                                Text(stringResource(R.string.open_external))
+                            }
                         TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
                     }
                 }
@@ -1077,7 +1077,6 @@ private fun AspectFeedback(mode: AspectMode, modifier: Modifier = Modifier) {
 @Composable
 @androidx.annotation.OptIn(UnstableApi::class)
 private fun PlayerVideoSurface(engineType: EngineType, onAttach: (ViewGroup) -> Unit) {
-    // Pick video surface by engine.
     when (engineType) {
         EngineType.EXOPLAYER -> {
             AndroidView(

@@ -11,8 +11,8 @@ import com.singam.lionlibrary.domain.repository.MediaRepository
 import com.singam.lionlibrary.domain.usecase.MarkMediaWatchedUseCase
 import com.singam.lionlibrary.presentation.common.DeletionPresenter
 import com.singam.lionlibrary.presentation.common.DeletionUiState
+import com.singam.lionlibrary.presentation.common.StorageActions
 import com.singam.lionlibrary.presentation.common.UiText
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
@@ -81,6 +81,8 @@ class LibraryViewModel(
 ) : ViewModel() {
     private val _events = Channel<LibraryEvent>()
     val events = _events.receiveAsFlow()
+    private val storage =
+        StorageActions(viewModelScope) { message -> local.update { it.copy(error = message) } }
     private val deletion =
         DeletionPresenter(
             deletionRepository,
@@ -127,12 +129,7 @@ class LibraryViewModel(
         media
             .browse(LibraryQuery(watchlistOnly = watchlistOnly))
             .map { items ->
-                items
-                    .flatMap { it.genres?.split(",").orEmpty() }
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-                    .sorted()
+                items.flatMap { it.genreList }.distinct().sorted()
             }
             .distinctUntilChanged()
             .catch { emit(emptyList()) }
@@ -230,17 +227,11 @@ class LibraryViewModel(
                 local.update { it.copy(selectedMediaForOptions = action.item) }
             is LibraryAction.MarkWatched -> {
                 local.update { it.copy(selectedMediaForOptions = null) }
-                viewModelScope.launch {
-                    try {
-                        markMediaWatched(action.item)
-                        _events.send(
-                            LibraryEvent.ShowMessage(UiText.Resource(R.string.marked_as_watched))
-                        )
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        local.update { it.copy(error = UiText.Resource(R.string.error_storage)) }
-                    }
+                storage.launch {
+                    markMediaWatched(action.item)
+                    _events.send(
+                        LibraryEvent.ShowMessage(UiText.Resource(R.string.marked_as_watched))
+                    )
                 }
             }
             is LibraryAction.RequestDelete -> {
@@ -251,14 +242,8 @@ class LibraryViewModel(
             LibraryAction.DismissDelete -> deletion.dismiss()
             is LibraryAction.ToggleItemWatchlist -> {
                 local.update { it.copy(selectedMediaForOptions = null) }
-                viewModelScope.launch {
-                    try {
-                        media.toggleWatchlist(action.id)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        local.update { it.copy(error = UiText.Resource(R.string.error_storage)) }
-                    }
+                storage.launch {
+                    media.toggleWatchlist(action.id)
                 }
             }
             is LibraryAction.QueryChanged -> updateQuery { it.copy(text = action.value) }

@@ -63,9 +63,6 @@ class PreferencesManager(context: Context) {
     private val portableData: Flow<Preferences> = portable.data.orDefaultsOnReadError()
 
     val keyVerified: Flow<Boolean> = settingsData.map { it[PreferencesKeys.KEY_VERIFIED] ?: false }
-    val setupDismissed: Flow<Boolean> = settingsData.map {
-        it[PreferencesKeys.SETUP_DISMISSED] ?: false
-    }
     val scanSummary: Flow<ScanSummary> = settingsData.map {
         val encoded = it[PreferencesKeys.SCAN_SUMMARY]
         if (encoded == null) ScanSummary()
@@ -75,10 +72,6 @@ class PreferencesManager(context: Context) {
             } catch (_: SerializationException) {
                 ScanSummary()
             }
-    }
-
-    suspend fun setSetupDismissed(value: Boolean) {
-        dataStore.edit { it[PreferencesKeys.SETUP_DISMISSED] = value }
     }
 
     suspend fun setScanSummary(value: ScanSummary) {
@@ -174,7 +167,6 @@ class PreferencesManager(context: Context) {
         portable.edit { prefs -> prefs[PreferencesKeys.DETAILS_BLUR] = enabled }
     }
 
-    /** Chapter marks and name on the player's seek bar; on by default. Display only. */
     val maxPlayerBrightness: Flow<Boolean> = portableData.map { prefs ->
         prefs[PreferencesKeys.MAX_PLAYER_BRIGHTNESS] ?: false
     }
@@ -183,6 +175,7 @@ class PreferencesManager(context: Context) {
         portable.edit { prefs -> prefs[PreferencesKeys.MAX_PLAYER_BRIGHTNESS] = enabled }
     }
 
+    /** Chapter marks and name on the player's seek bar; on by default. Display only. */
     val showChapters: Flow<Boolean> = portableData.map { prefs ->
         prefs[PreferencesKeys.SHOW_CHAPTERS] ?: true
     }

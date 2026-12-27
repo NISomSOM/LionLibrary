@@ -4,6 +4,7 @@ import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNull
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -86,6 +87,25 @@ class TmdbRetryTest {
         assertFailure { run(TmdbRetryPolicy.Details, listOf(CancellationException()), waits) }
             .isInstanceOf(CancellationException::class)
         assertThat(waits).isEqualTo(emptyList<Long>())
+    }
+
+    @Test
+    fun `optional details distinguish missing metadata from a failed scan`() = runTest {
+        assertThat(optionalTmdbDetails<String> { throw http(404) }).isNull()
+        assertThat(optionalTmdbDetails<String> { throw IllegalArgumentException() }).isNull()
+        assertFailure { optionalTmdbDetails<String> { throw http(401) } }
+            .isInstanceOf(HttpException::class)
+        assertFailure { optionalTmdbDetails<String> { throw CancellationException() } }
+            .isInstanceOf(CancellationException::class)
+        var calls = 0
+        assertFailure {
+                optionalTmdbDetails<String> {
+                    calls++
+                    throw IOException()
+                }
+            }
+            .isInstanceOf(IOException::class)
+        assertThat(calls).isEqualTo(5)
     }
 
     @Test

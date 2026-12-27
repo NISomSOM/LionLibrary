@@ -688,7 +688,7 @@ class LibVlcPlayerEngine(
     override val durationMs: Long
         get() = if (!released && mediaLoaded) mediaPlayer.length.coerceAtLeast(0) else 0
 
-    override fun stop() {
+    private fun stop() {
         if (released) return
         mediaGeneration++
         commands.reset()

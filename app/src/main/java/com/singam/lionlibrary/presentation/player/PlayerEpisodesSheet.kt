@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.Episode
 import com.singam.lionlibrary.presentation.components.LocalArtwork
+import com.singam.lionlibrary.presentation.components.numberLabel
 import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import com.singam.lionlibrary.ui.theme.LionTheme
@@ -190,7 +191,6 @@ private fun SeasonTabs(seasons: List<Int>, selected: Int?, onSeasonSelect: (Int)
     }
 }
 
-/** One episode: still with play icon and progress, title, number and runtime, short synopsis. */
 @Composable
 private fun PlayerEpisodeCard(
     episode: Episode,
@@ -282,19 +282,7 @@ private fun PlayerEpisodeCard(
         )
         Text(
             listOfNotNull(
-                    if (episode.episodeEndNumber != null)
-                        stringResource(
-                            R.string.episode_range,
-                            episode.seasonNumber,
-                            episode.episodeNumber,
-                            episode.episodeEndNumber,
-                        )
-                    else
-                        stringResource(
-                            R.string.episode_number,
-                            episode.seasonNumber,
-                            episode.episodeNumber,
-                        ),
+                    episode.numberLabel(),
                     episode.runtime
                         ?.takeIf { it > 0 }
                         ?.let { stringResource(R.string.ui_runtime_minutes, it) },

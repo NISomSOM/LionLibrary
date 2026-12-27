@@ -37,8 +37,6 @@ internal suspend fun <T> retryTmdb(
         val multiplier =
             try {
                 return block()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (e: HttpException) {
                 when {
                     e.code() == 429 -> policy.rateLimitMultiplier
@@ -53,3 +51,20 @@ internal suspend fun <T> retryTmdb(
     }
     return block()
 }
+
+/**
+ * Missing or unreadable optional metadata must not discard a match. Transport failures still stop
+ * the scan.
+ */
+internal suspend fun <T> optionalTmdbDetails(block: suspend () -> T): T? =
+    try {
+        retryTmdb(TmdbRetryPolicy.Details, block = block)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: HttpException) {
+        if (error.code() == 404) null else throw error
+    } catch (error: IOException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }

@@ -44,8 +44,15 @@ class WatchProgressPolicyTest {
 
     @Test
     fun `a started row without a position falls through to the first unfinished episode`() {
-        val history = listOf(progress(2, 10, completed = true), progress(3, 20, position = 0))
-        assertThat(WatchProgressPolicy.resumeEpisode(episodes, history)).isEqualTo(second)
+        val history = listOf(progress(3, 20, position = 0))
+        assertThat(WatchProgressPolicy.resumeEpisode(episodes, history)).isEqualTo(first)
+        assertThat(
+                WatchProgressPolicy.resumeEpisode(
+                    episodes,
+                    history + progress(2, 10, completed = true),
+                )
+            )
+            .isEqualTo(second)
     }
 
     @Test

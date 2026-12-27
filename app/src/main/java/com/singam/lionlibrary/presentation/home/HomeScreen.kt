@@ -2,7 +2,6 @@ package com.singam.lionlibrary.presentation.home
 
 import android.content.Context
 import android.content.res.Configuration
-import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
@@ -32,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
@@ -50,7 +50,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -129,15 +128,11 @@ import org.koin.androidx.compose.koinViewModel
 fun HomeRoot(
     viewModel: HomeViewModel = koinViewModel(),
     snackbarHostState: SnackbarHostState,
-    windowSizeClass: WindowSizeClass,
-    onNavigateToMovieDetails: (Long) -> Unit,
-    onNavigateToShowDetails: (Long) -> Unit,
+    onOpenDetails: (Long) -> Unit,
     onNavigateToPlayer: (MediaType, Long) -> Unit,
     onNavigateToLibrary: (MediaFilter) -> Unit,
     onNavigateToGenre: (String) -> Unit = {},
     onSettingsClick: () -> Unit = {},
-    onMediaClick: (Long, MediaType) -> Unit = { _, _ -> },
-    onLibraryClick: (MediaFilter) -> Unit = {},
     onRatingClick: ((MediaItem, TitleRatingSite) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -168,13 +163,9 @@ fun HomeRoot(
 
     HomeScreen(
         state = state,
-        windowSizeClass = windowSizeClass,
         onAction = viewModel::onAction,
         onSettingsClick = onSettingsClick,
-        onMediaClick = { id, type ->
-            if (type == MediaType.MOVIE) onNavigateToMovieDetails(id)
-            else onNavigateToShowDetails(id)
-        },
+        onMediaClick = { id, _ -> onOpenDetails(id) },
         onLibraryClick = onNavigateToLibrary,
         onGenreClick = onNavigateToGenre,
         onRatingClick = onRatingClick,
@@ -186,7 +177,6 @@ fun HomeRoot(
 @Composable
 fun HomeScreen(
     state: HomeState,
-    windowSizeClass: WindowSizeClass,
     onAction: (HomeAction) -> Unit,
     onSettingsClick: () -> Unit = {},
     onMediaClick: (Long, MediaType) -> Unit = { _, _ -> },
@@ -308,80 +298,40 @@ fun HomeScreen(
             }
         }
 
-        if (state.movies.isNotEmpty()) {
-            item(key = "movies", contentType = "shelf") {
+        fun LazyListScope.shelf(
+            key: String,
+            items: List<MediaItem>,
+            title: @Composable () -> String,
+            onHeaderClick: (() -> Unit)? = null,
+        ) {
+            if (items.isEmpty()) return
+            item(key = key, contentType = "shelf") {
                 MediaRow(
-                    title = stringResource(R.string.movies),
-                    items = state.movies,
+                    title = title(),
+                    items = items,
                     onItemClick = { onMediaClick(it.id, it.mediaType) },
                     onItemLongClick = { onAction(HomeAction.MediaOptions(it)) },
-                    shelfKey = "movies",
-                    onHeaderClick = {
-                        onLibraryClick(MediaFilter.MOVIES)
-                    },
+                    shelfKey = key,
+                    onHeaderClick = onHeaderClick,
                 )
             }
         }
 
-        if (state.tvShows.isNotEmpty()) {
-            item(key = "tv-shows", contentType = "shelf") {
-                MediaRow(
-                    title = stringResource(R.string.tv_shows),
-                    items = state.tvShows,
-                    onItemClick = { onMediaClick(it.id, it.mediaType) },
-                    onItemLongClick = { onAction(HomeAction.MediaOptions(it)) },
-                    shelfKey = "tv-shows",
-                    onHeaderClick = {
-                        onLibraryClick(MediaFilter.TV_SHOWS)
-                    },
-                )
-            }
+        shelf("movies", state.movies, { stringResource(R.string.movies) }) {
+            onLibraryClick(MediaFilter.MOVIES)
         }
-
-        if (state.anime.isNotEmpty()) {
-            item(key = "anime", contentType = "shelf") {
-                MediaRow(
-                    title = stringResource(R.string.anime),
-                    items = state.anime,
-                    onItemClick = { onMediaClick(it.id, it.mediaType) },
-                    onItemLongClick = { onAction(HomeAction.MediaOptions(it)) },
-                    shelfKey = "anime",
-                    onHeaderClick = {
-                        onLibraryClick(MediaFilter.ANIME)
-                    },
-                )
-            }
+        shelf("tv-shows", state.tvShows, { stringResource(R.string.tv_shows) }) {
+            onLibraryClick(MediaFilter.TV_SHOWS)
         }
-
-        if (state.recentlyAdded.isNotEmpty()) {
-            item(key = "recently-added", contentType = "shelf") {
-                MediaRow(
-                    title = stringResource(R.string.ui_recently_added),
-                    items = state.recentlyAdded,
-                    onItemClick = { onMediaClick(it.id, it.mediaType) },
-                    onItemLongClick = { onAction(HomeAction.MediaOptions(it)) },
-                    shelfKey = "recently-added",
-                )
-            }
+        shelf("anime", state.anime, { stringResource(R.string.anime) }) {
+            onLibraryClick(MediaFilter.ANIME)
         }
-
+        shelf("recently-added", state.recentlyAdded, { stringResource(R.string.ui_recently_added) })
         state.genresContent.forEach { (genre, items) ->
-            if (items.isNotEmpty()) {
-                item(key = "genre:$genre", contentType = "shelf") {
-                    MediaRow(
-                        title = genre,
-                        items = items,
-                        onItemClick = { onMediaClick(it.id, it.mediaType) },
-                        onItemLongClick = { onAction(HomeAction.MediaOptions(it)) },
-                        shelfKey = "genre:$genre",
-                        onHeaderClick = { onGenreClick(genre) },
-                    )
-                }
-            }
+            shelf("genre:$genre", items, { genre }) { onGenreClick(genre) }
         }
     }
 
-    // Jump Back In long press: the card's picture lifts out of the row, same options as before.
     selectedJumpBackInItem?.let { item ->
         LongPressPreview(
             title = item.mediaTitle,
@@ -499,16 +449,7 @@ internal fun HeroBannerCarousel(
     val lifecycle = LocalLifecycleOwner.current
     val lifecycleState by lifecycle.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val current = mediaItems[pagerState.settledPage.coerceIn(mediaItems.indices)]
-    // Read once per lifecycle change rather than every recomposition; returning from system
-    // settings resumes the screen, so a changed animation scale is still picked up.
-    val motionEnabled =
-        remember(context, lifecycleState) {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) > 0f
-        }
+    val motionEnabled = rememberSystemMotionEnabled()
     LaunchedEffect(
         pagerState.settledPage,
         mediaItems.size,

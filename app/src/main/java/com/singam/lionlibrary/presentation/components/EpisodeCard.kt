@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -41,6 +40,12 @@ import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionTheme
 import com.singam.lionlibrary.ui.theme.OrangeAccent
 import com.singam.lionlibrary.ui.theme.cardEdge
+
+@Composable
+internal fun Episode.numberLabel(): String =
+    if (episodeEndNumber != null)
+        stringResource(R.string.episode_range, seasonNumber, episodeNumber, episodeEndNumber)
+    else stringResource(R.string.episode_number, seasonNumber, episodeNumber)
 
 @Composable
 fun EpisodeCard(
@@ -65,7 +70,6 @@ fun EpisodeCard(
             modifier
                 .fillMaxWidth()
                 .combinedClickable(onClick = onClick, onLongClick = openOptions)
-                .background(Color.Transparent)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -122,21 +126,7 @@ fun EpisodeCard(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     val subtitleParts = mutableListOf<String>()
-                    subtitleParts.add(
-                        if (episode.episodeEndNumber != null)
-                            stringResource(
-                                R.string.episode_range,
-                                episode.seasonNumber,
-                                episode.episodeNumber,
-                                episode.episodeEndNumber,
-                            )
-                        else
-                            stringResource(
-                                R.string.episode_number,
-                                episode.seasonNumber,
-                                episode.episodeNumber,
-                            )
-                    )
+                    subtitleParts.add(episode.numberLabel())
                     if (!episode.airDate.isNullOrBlank()) {
                         subtitleParts.add(episode.airDate)
                     }
@@ -165,8 +155,7 @@ fun EpisodeCard(
                             else HapticFeedbackType.ToggleOn
                         )
                         onMarkWatched(episode.id)
-                    },
-                    modifier = Modifier,
+                    }
                 ) {
                     Icon(
                         imageVector =

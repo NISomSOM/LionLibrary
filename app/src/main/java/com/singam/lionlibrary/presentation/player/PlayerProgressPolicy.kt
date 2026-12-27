@@ -4,7 +4,6 @@ import com.singam.lionlibrary.domain.model.PlaybackSnapshot
 import com.singam.lionlibrary.domain.model.PlaybackTarget
 import com.singam.lionlibrary.domain.model.SkipSegment
 import com.singam.lionlibrary.domain.model.SkipSegmentPolicy
-import com.singam.lionlibrary.domain.model.SkipSegmentType
 
 /** Pure decisions the player ViewModel makes about saving progress and the skip button. */
 internal object PlayerProgressPolicy {
@@ -40,17 +39,6 @@ internal object PlayerProgressPolicy {
     /**
      * Skip button for the segment under [positionMs]; none while unseekable, ended or switching.
      */
-    fun skipButton(
-        segments: List<SkipSegment>,
-        positionMs: Long,
-        durationMs: Long,
-        seekable: Boolean,
-        ended: Boolean,
-        transitioning: Boolean,
-    ): SkipSegmentType? =
-        skipSegment(segments, positionMs, durationMs, seekable, ended, transitioning)?.type
-
-    /** The segment behind [skipButton]. */
     fun skipSegment(
         segments: List<SkipSegment>,
         positionMs: Long,

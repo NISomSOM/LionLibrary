@@ -83,33 +83,26 @@ fun SettingsRoot(
                     }
             }
     }
+    fun pickFolder(uri: Uri?, selected: (String) -> SettingsAction) {
+        if (uri == null) return
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        } catch (_: SecurityException) {
+            viewModel.onAction(SettingsAction.PlatformFailure(DataError.PERMISSION))
+            return
+        }
+        viewModel.onAction(selected(uri.toString()))
+    }
     val movies =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            uri?.let {
-                try {
-                    context.contentResolver.takePersistableUriPermission(
-                        it,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                    viewModel.onAction(SettingsAction.OnMoviesFolderSelected(it.toString()))
-                } catch (_: SecurityException) {
-                    viewModel.onAction(SettingsAction.PlatformFailure(DataError.PERMISSION))
-                }
-            }
+            pickFolder(uri) { SettingsAction.OnMoviesFolderSelected(it) }
         }
     val shows =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            uri?.let {
-                try {
-                    context.contentResolver.takePersistableUriPermission(
-                        it,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                    viewModel.onAction(SettingsAction.OnShowsFolderSelected(it.toString()))
-                } catch (_: SecurityException) {
-                    viewModel.onAction(SettingsAction.PlatformFailure(DataError.PERMISSION))
-                }
-            }
+            pickFolder(uri) { SettingsAction.OnShowsFolderSelected(it) }
         }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -727,6 +720,7 @@ private fun PlaybackSetting(
 
 @Preview(name = "Settings")
 @Preview(name = "Large text", fontScale = 2f)
+@Preview(name = "Tablet: poster animation unavailable", widthDp = 840, heightDp = 1200)
 @Composable
 private fun SettingsPreview() {
     LionLibraryTheme { SettingsScreen(SettingsState(), {}, {}, {}) }
@@ -739,12 +733,6 @@ private fun SettingsBundledKeyPreview() {
     LionLibraryTheme {
         SettingsScreen(SettingsState(hasBundledTmdbApiKey = true), {}, {}, {})
     }
-}
-
-@Preview(name = "Tablet: poster animation unavailable", widthDp = 840, heightDp = 1200)
-@Composable
-private fun SettingsTabletPreview() {
-    LionLibraryTheme { SettingsScreen(SettingsState(), {}, {}, {}) }
 }
 
 @Preview(name = "Scanning", widthDp = 840)

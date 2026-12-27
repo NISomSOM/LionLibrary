@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 
 object PreferencesKeys {
     val KEY_VERIFIED = booleanPreferencesKey("key_verified")
-    val SETUP_DISMISSED = booleanPreferencesKey("setup_dismissed")
     val SCAN_SUMMARY = stringPreferencesKey("scan_summary")
 
     val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")

@@ -14,7 +14,6 @@ import com.singam.lionlibrary.domain.model.SkipSegmentType
 import com.singam.lionlibrary.domain.model.map
 import com.singam.lionlibrary.domain.repository.SettingsRepository
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
@@ -106,8 +105,6 @@ class TmdbImdbIdDataSource(
                 if (key.isMovie) api.getMovieExternalIds(key.tmdbId, apiKey)
                 else api.getTvExternalIds(key.tmdbId, apiKey)
             OperationResult.Success(ids.imdbId?.trim()?.takeIf { ImdbPattern.matches(it) })
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (http: HttpException) {
             when (http.code()) {
                 401 -> OperationResult.Failure(DataError.UNAUTHORIZED)

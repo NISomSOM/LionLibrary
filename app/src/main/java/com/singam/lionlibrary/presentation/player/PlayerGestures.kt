@@ -82,7 +82,7 @@ private sealed interface Start {
 /**
  * One handler for every touch on the video, replacing separate per-third detectors:
  * - tap toggles controls; double tap seeks on the left/right thirds and pauses/resumes in the
- *   centre (the second touch must itself be a tap: a swipe right after a tap still seeks);
+ *   centre (the second touch must be a tap in the same third. A swipe still seeks);
  * - holding still plays at 2x until release (never while moving or locked);
  * - a drag starting on a subtitle moves it vertically or steps one dialogue horizontally;
  * - a horizontal drag seeks; elsewhere, vertical drags change brightness (left) or volume (right);
@@ -135,8 +135,11 @@ internal fun Modifier.playerGestures(
             // tap is its own gesture, so seeking never pauses or jumps 10 s instead.
             val secondSubtitle = SubtitleTouch(second.position, handler)
             val secondStart = start(second, gestures.holdForDoubleSpeed)
-            if (secondStart == Start.Tap) handler.onDoubleTap(zone)
-            else
+            if (secondStart == Start.Tap) {
+                if (PlayerGestureMath.zoneOf(second.position.x, size.width.toFloat()) == zone)
+                    handler.onDoubleTap(zone)
+                else handler.onTap()
+            } else
                 follow(
                     second,
                     secondStart,

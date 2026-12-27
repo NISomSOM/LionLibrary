@@ -58,13 +58,10 @@ enum class AspectMode {
     ZOOM,
 }
 
-// Video engine interface.
 interface LionPlayerEngine {
 
-    // Playback state.
     val state: StateFlow<EngineState>
 
-    // Engine type.
     val engineType: EngineType
 
     /**
@@ -90,22 +87,16 @@ interface LionPlayerEngine {
 
     fun seekTo(positionMs: Long)
 
-    // Audio tracks.
     fun getAudioTracks(): List<EngineTrackInfo>
 
-    // Select audio track.
     fun selectAudioTrack(id: String)
 
-    // Subtitle tracks.
     fun getSubtitleTracks(): List<EngineTrackInfo>
 
-    // Reset tracks.
     fun resetToDefaultTrackSelection()
 
-    // Select subtitle track.
     fun selectSubtitleTrack(id: String?)
 
-    // Attach to view.
     fun attachToView(container: ViewGroup)
 
     /**
@@ -114,14 +105,9 @@ interface LionPlayerEngine {
      */
     fun setHostVisible(visible: Boolean) {}
 
-    // Current position.
     val currentPositionMs: Long
 
-    // Duration.
     val durationMs: Long
-
-    // Stop playback.
-    fun stop()
 
     // Speed and picture, kept across media changes by each engine.
     fun setPlaybackSpeed(speed: Float) {}
@@ -172,6 +158,5 @@ interface LionPlayerEngine {
     // Details of the playing video stream, when the engine exposes them.
     fun getVideoInfo(): EngineVideoInfo? = null
 
-    // Release resources.
     fun release()
 }

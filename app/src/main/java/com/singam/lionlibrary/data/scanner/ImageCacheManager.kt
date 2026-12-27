@@ -99,7 +99,7 @@ class ImageCacheManager(private val context: Context, private val client: OkHttp
                 try {
                     client.newCall(Request.Builder().url(url).build()).execute().use { response ->
                         if (!response.isSuccessful) return@withLock null
-                        val body = response.body ?: return@withLock null
+                        val body = response.body
                         val staging = File.createTempFile("art_", ".tmp", directory)
                         temporary = staging
                         body.byteStream().use { input ->
@@ -125,8 +125,6 @@ class ImageCacheManager(private val context: Context, private val client: OkHttp
                             destination.absolutePath
                         } else null
                     }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
                 } catch (_: IOException) {
                     null
                 } catch (_: SecurityException) {

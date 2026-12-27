@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
-import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
-import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -17,7 +15,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.presentation.components.JumpBackInCard
@@ -36,7 +33,7 @@ import org.junit.Test
  * disabled playback override becoming interactive. These are device UI tests, separate from the
  * in-memory unit suites.
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 class PolishUiTest {
     @get:Rule val compose = createComposeRule()
 
@@ -56,7 +53,6 @@ class PolishUiTest {
                 ) {
                     com.singam.lionlibrary.presentation.details.DetailsScreen(
                         state,
-                        WindowSizeClass.calculateFromSize(DpSize(360.dp, 800.dp)),
                         {},
                     )
                 }
@@ -79,13 +75,13 @@ class PolishUiTest {
         }
         compose.mainClock.advanceTimeBy(32)
         val initial = brightness()
-        snapshot("details-fade-start")
+        compose.snapshot("polish-details-fade-start")
         compose.mainClock.advanceTimeBy(64)
         val midway = brightness()
-        snapshot("details-fade-midway")
+        compose.snapshot("polish-details-fade-midway")
         compose.mainClock.advanceTimeBy(240)
         val finished = brightness()
-        snapshot("details-fade-finished")
+        compose.snapshot("polish-details-fade-finished")
         assertTrue("Loaded content does not fade in", midway > initial + .01f)
         assertTrue("Fade completed immediately", finished > midway + .001f)
         compose.runOnIdle { state = state.copy(moviePositionMs = 1000) }
@@ -130,7 +126,7 @@ class PolishUiTest {
             assertFalse(layout.layoutInput.text.text.contains("Science Fiction"))
             node.assertIsDisplayed()
         }
-        snapshot("hero-one-line-metadata")
+        compose.snapshot("polish-hero-one-line-metadata")
     }
 
     private val film =
@@ -150,21 +146,6 @@ class PolishUiTest {
             isUnidentified = false,
             lastUpdated = 1,
         )
-
-    private fun snapshot(name: String) {
-        compose.waitForIdle()
-        val instrumentation =
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
-        val folder =
-            java.io
-                .File(instrumentation.targetContext.getExternalFilesDir(null), "reviewshots")
-                .apply { mkdirs() }
-        java.io.File(folder, "polish-$name.png").outputStream().use {
-            instrumentation.uiAutomation
-                .takeScreenshot()
-                .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-        }
-    }
 
     @Test
     fun heroLargeTextStaysAboveActionAndSwipeOpensSettledTitle() {
@@ -189,7 +170,7 @@ class PolishUiTest {
             "Hero title overlaps its action",
             title.boundsInRoot.bottom <= action.boundsInRoot.top,
         )
-        snapshot("hero-large-text")
+        compose.snapshot("polish-hero-large-text")
         compose.onNode(hasScrollAction()).performTouchInput { swipeLeft() }
         compose.waitForIdle()
         compose.onNodeWithText("Second film").assertIsDisplayed()
@@ -230,7 +211,7 @@ class PolishUiTest {
         }
         compose.onNodeWithText("Frieren").assertIsDisplayed()
         compose.onNodeWithText("S2 E1").assertIsDisplayed()
-        snapshot("resume-large-text")
+        compose.snapshot("polish-resume-large-text")
         compose.onNodeWithContentDescription("More actions").assertDoesNotExist()
         compose.onNodeWithContentDescription("Play").assertDoesNotExist()
         compose.onNodeWithText("A new journey").assertIsDisplayed()
@@ -246,14 +227,21 @@ class PolishUiTest {
     @Test
     fun unicodeSearchCanBeClearedWithoutChangingCategory() {
         var action: LibraryAction? = null
+        var query by
+            androidx.compose.runtime.mutableStateOf(
+                LibraryQuery(text = "葬送のフリーレン 🌙", type = MediaFilter.ANIME)
+            )
         compose.setContent {
             LionLibraryTheme {
                 LibraryScreen(
                     LibraryState(
-                        query = LibraryQuery(text = "葬送のフリーレン 🌙", type = MediaFilter.ANIME),
+                        query = query,
                         isLoading = false,
                     ),
-                    { action = it },
+                    {
+                        action = it
+                        if (it is LibraryAction.QueryChanged) query = query.copy(text = it.value)
+                    },
                     { _, _ -> },
                     {},
                 )
@@ -262,6 +250,8 @@ class PolishUiTest {
         compose.onNodeWithText("Anime").assertIsSelected()
         compose.onNodeWithContentDescription("Clear").performClick()
         compose.runOnIdle { assertEquals(LibraryAction.QueryChanged(""), action) }
+        compose.onNodeWithText("葬送のフリーレン 🌙").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Clear").assertDoesNotExist()
         compose.onNodeWithText("Anime").assertIsSelected()
     }
 
@@ -341,13 +331,13 @@ class PolishUiTest {
     @Test
     fun navigationLabelsRemainCompleteAndSelectableAtLargeText() {
         checkNavigationLabels(360, 2f)
-        snapshot("navigation-large-text")
+        compose.snapshot("polish-navigation-large-text")
     }
 
     @Test
     fun navigationLabelsFitNarrowPhones() {
         checkNavigationLabels(320, 1f)
-        snapshot("navigation-phone")
+        compose.snapshot("polish-navigation-phone")
     }
 
     private fun checkNavigationLabels(widthDp: Int, fontScale: Float) {
@@ -409,7 +399,6 @@ class PolishUiTest {
                         nextEpisodeToWatch = episode,
                         isLoading = false,
                     ),
-                    WindowSizeClass.calculateFromSize(DpSize(360.dp, 800.dp)),
                     {},
                 )
             }

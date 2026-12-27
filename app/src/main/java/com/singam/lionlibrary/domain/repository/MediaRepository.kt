@@ -2,7 +2,6 @@ package com.singam.lionlibrary.domain.repository
 
 import com.singam.lionlibrary.domain.model.Episode
 import com.singam.lionlibrary.domain.model.LibraryQuery
-import com.singam.lionlibrary.domain.model.MediaFilter
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.Season
@@ -14,8 +13,6 @@ interface MediaRepository {
     suspend fun toggleWatchlist(id: Long)
 
     fun getByType(type: MediaType): Flow<List<MediaItem>>
-
-    fun search(query: String, filter: MediaFilter): Flow<List<MediaItem>>
 
     fun getRecentlyAdded(): Flow<List<MediaItem>>
 

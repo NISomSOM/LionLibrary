@@ -5,8 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
-import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
-import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
@@ -25,7 +23,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.singam.lionlibrary.domain.model.CastMember
 import com.singam.lionlibrary.domain.model.MediaType
@@ -49,7 +46,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 class MetadataLinksRobolectricTest {
     @get:Rule val compose = createComposeRule()
 
@@ -109,7 +106,7 @@ class MetadataLinksRobolectricTest {
     @Test
     @Config(qualifiers = "w412dp-h1000dp-port")
     fun detailsCastStartsHiddenAndCanBeShownAndHiddenAgain() {
-        showDetailsWithCast(DpSize(412.dp, 1000.dp))
+        showDetailsWithCast()
         compose.onNodeWithTag("details-list").performScrollToIndex(1)
         assertCastDisclosure()
     }
@@ -117,11 +114,11 @@ class MetadataLinksRobolectricTest {
     @Test
     @Config(qualifiers = "sw600dp-w1000dp-h700dp-land")
     fun twoPaneDetailsAlsoLetsUsersShowAndHideCast() {
-        showDetailsWithCast(DpSize(1000.dp, 700.dp))
+        showDetailsWithCast()
         assertCastDisclosure()
     }
 
-    private fun showDetailsWithCast(size: DpSize) {
+    private fun showDetailsWithCast() {
         compose.setContent {
             LionLibraryTheme {
                 DetailsScreen(
@@ -135,7 +132,6 @@ class MetadataLinksRobolectricTest {
                                 ),
                             isLoading = false,
                         ),
-                    windowSizeClass = WindowSizeClass.calculateFromSize(size),
                     onAction = {},
                 )
             }
@@ -222,7 +218,6 @@ class MetadataLinksRobolectricTest {
             LionLibraryTheme {
                 DetailsScreen(
                     state = DetailsState(media = movie, isLoading = false),
-                    windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(360.dp, 800.dp)),
                     onAction = {},
                     onPersonClick = { people += it },
                     onRatingClick = { media, site -> ratings += media.id to site },
@@ -263,7 +258,6 @@ class MetadataLinksRobolectricTest {
             LionLibraryTheme {
                 DetailsScreen(
                     state = DetailsState(media = show, isLoading = false),
-                    windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(360.dp, 800.dp)),
                     onAction = {},
                 )
             }

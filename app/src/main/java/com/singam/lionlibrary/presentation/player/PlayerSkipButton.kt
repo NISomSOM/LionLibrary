@@ -107,6 +107,7 @@ internal fun PlayerSkipButton(
 }
 
 @Preview(name = "Skip intro")
+@Preview(name = "Skip intro, large font", fontScale = 2f)
 @Composable
 private fun PlayerSkipIntroPreview() {
     LionLibraryTheme { PlayerSkipButton(SkipSegmentType.INTRO, null, onSkipClick = {}) }
@@ -128,10 +129,4 @@ private fun PlayerSkipRecapCountdownPreview() {
 @Composable
 private fun PlayerSkipCreditsPreview() {
     LionLibraryTheme { PlayerSkipButton(SkipSegmentType.CREDITS, null, onSkipClick = {}) }
-}
-
-@Preview(name = "Skip intro, large font", fontScale = 2f)
-@Composable
-private fun PlayerSkipLargeFontPreview() {
-    LionLibraryTheme { PlayerSkipButton(SkipSegmentType.INTRO, null, onSkipClick = {}) }
 }

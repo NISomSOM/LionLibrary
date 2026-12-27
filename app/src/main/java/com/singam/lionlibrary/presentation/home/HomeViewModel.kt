@@ -19,6 +19,7 @@ import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.domain.usecase.MarkMediaWatchedUseCase
 import com.singam.lionlibrary.presentation.common.DeletionPresenter
 import com.singam.lionlibrary.presentation.common.DeletionUiState
+import com.singam.lionlibrary.presentation.common.StorageActions
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.player.ExternalPlaybackRouter
 import kotlin.random.Random
@@ -105,6 +106,8 @@ class HomeViewModel(
 
     private val _events = Channel<HomeEvent>()
     val events = _events.receiveAsFlow()
+    private val storage =
+        StorageActions(viewModelScope) { message -> _events.send(HomeEvent.ShowError(message)) }
     private val deletion =
         DeletionPresenter(
             deletionRepository,
@@ -186,29 +189,15 @@ class HomeViewModel(
                 local.update { it.copy(selectedMediaForOptions = action.item) }
             is HomeAction.MarkWatched -> {
                 local.update { it.copy(selectedMediaForOptions = null) }
-                viewModelScope.launch {
-                    try {
-                        markMediaWatched(action.item)
-                        _events.send(
-                            HomeEvent.ShowMessage(UiText.Resource(R.string.marked_as_watched))
-                        )
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        _events.send(HomeEvent.ShowError(UiText.Resource(R.string.error_storage)))
-                    }
+                storage.launch {
+                    markMediaWatched(action.item)
+                    _events.send(HomeEvent.ShowMessage(UiText.Resource(R.string.marked_as_watched)))
                 }
             }
             is HomeAction.ToggleWatchlist -> {
                 local.update { it.copy(selectedMediaForOptions = null) }
-                viewModelScope.launch {
-                    try {
-                        mediaRepository.toggleWatchlist(action.mediaId)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        _events.send(HomeEvent.ShowError(UiText.Resource(R.string.error_storage)))
-                    }
+                storage.launch {
+                    mediaRepository.toggleWatchlist(action.mediaId)
                 }
             }
             is HomeAction.RequestDelete -> {
@@ -261,7 +250,7 @@ class HomeViewModel(
                     if (action.item.mediaType == MediaType.MOVIE) action.item.mediaId
                     else (action.item.episodeId ?: 0L)
                 if (targetId > 0L) {
-                    viewModelScope.launch {
+                    storage.launch {
                         watchProgressRepository.markAsUnwatched(
                             action.item.mediaId,
                             if (action.item.mediaType == MediaType.MOVIE) 0L else targetId,
@@ -271,7 +260,7 @@ class HomeViewModel(
                 }
             }
             is HomeAction.OnRemoveWatchProgress -> {
-                viewModelScope.launch {
+                storage.launch {
                     val targetId =
                         if (action.item.mediaType == MediaType.MOVIE) 0L
                         else (action.item.episodeId ?: 0L)

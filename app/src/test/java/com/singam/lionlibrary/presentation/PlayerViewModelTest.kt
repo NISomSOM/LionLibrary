@@ -58,7 +58,6 @@ class PlayerViewModelTest {
 
     @After
     fun tearDown() {
-        if (::vm.isInitialized) vm.viewModelScope.cancel()
         Dispatchers.resetMain()
     }
 
@@ -82,6 +81,17 @@ class PlayerViewModelTest {
         subtitles: OnlineSubtitleRepository? = null,
         navigator: DialogueNavigator? = null,
     ): EngineFake {
+        createPlayer(type, settings, onlineSegments, subtitles, navigator)
+        return factory.engines.last()
+    }
+
+    private fun TestScope.createPlayer(
+        type: MediaType,
+        settings: FakeSettingsRepository,
+        onlineSegments: List<SkipSegment>,
+        subtitles: OnlineSubtitleRepository?,
+        navigator: DialogueNavigator?,
+    ) {
         vm =
             PlayerViewModel(
                 SavedStateHandle(mapOf("mediaType" to type.name, "mediaId" to 11L)),
@@ -110,7 +120,42 @@ class PlayerViewModelTest {
                 dialogueNavigator = navigator,
             )
         runCurrent()
-        return factory.engines.last()
+    }
+
+    @Test
+    fun retryLooksUpTheOriginalRouteAfterAnInitialMiss() = playerTest {
+        repository.missing = true
+        createPlayer(MediaType.TV_SHOW, FakeSettingsRepository(), emptyList(), null, null)
+        assertNotNull(vm.state.value.failure)
+        assertNull(vm.state.value.videoPath)
+        assertTrue(factory.engines.isEmpty())
+
+        repository.missing = false
+        vm.onAction(PlayerAction.Retry)
+        runCurrent()
+
+        assertNull(vm.state.value.failure)
+        assertEquals(11L, vm.state.value.episodeId)
+        assertTrue(factory.engines.single().state.value.isPlaying)
+    }
+
+    @Test
+    fun retryResolvesTheSelectedEpisodeAfterItsFileBecomesAvailable() = playerTest {
+        start()
+        repository.unavailableEpisode = 14L
+        vm.onAction(PlayerAction.OnEpisodeSelect(14))
+        runCurrent()
+        assertNotNull(vm.state.value.failure)
+        assertNull(vm.state.value.videoPath)
+
+        repository.unavailableEpisode = null
+        vm.onAction(PlayerAction.Retry)
+        runCurrent()
+
+        assertNull(vm.state.value.failure)
+        assertEquals(14L, vm.state.value.episodeId)
+        assertEquals("content://fixture/14", vm.state.value.videoPath)
+        assertTrue(vm.state.value.isPlaying)
     }
 
     @Test
@@ -558,6 +603,14 @@ class PlayerViewModelTest {
 
         assertEquals(EngineType.LIBVLC, engine.engineType)
         assertEquals(SubtitleStyle.ANIME, factory.subtitleStyle)
+        assertFalse(vm.state.value.isEpisode)
+        assertNull(vm.state.value.season)
+        assertEquals(0L, vm.state.value.episodeId)
+        engine.finish()
+        runCurrent()
+        assertEquals(PlayerEvent.NavigateBack, vm.events.first())
+        assertEquals(11L, repository.saved.first().mediaId)
+        assertEquals(0L, repository.saved.first().episodeId)
     }
 
     // Approximate intros used to have no countdown; credits can start below the old
@@ -639,12 +692,18 @@ class PlayerViewModelTest {
     fun completionIsSavedBeforeTheNextEpisodeOpens() = playerTest {
         val engine = start()
         engine.position = 1_000
+        val saved = CompletableDeferred<OperationResult<Unit, DataError>>()
+        repository.pendingSave = saved
 
         engine.finish()
         runCurrent()
 
         assertTrue(repository.saved.first().ended)
         assertEquals(11L, repository.saved.first().episodeId)
+        assertEquals(1, factory.engines.size)
+        assertFalse(engine.released)
+        saved.complete(OperationResult.Success(Unit))
+        runCurrent()
         assertEquals(2L, vm.state.value.session)
         assertTrue(engine.released)
     }
@@ -719,6 +778,9 @@ private class PlaybackFake : PlaybackRepository {
     var type = MediaType.TV_SHOW
     var animeFilm = false
     var hasNext = true
+    var missing = false
+    var unavailableEpisode: Long? = null
+    var pendingSave: Deferred<OperationResult<Unit, DataError>>? = null
     var preferredEngine = EngineType.EXOPLAYER
     var exoSupported = false
     val saved = mutableListOf<PlaybackSnapshot>()
@@ -738,9 +800,18 @@ private class PlaybackFake : PlaybackRepository {
             tmdbId = 1,
         )
 
-    override suspend fun target(type: MediaType, id: Long) =
-        if (id == 11L) first()
-        else first().copy(episodeId = id, filePath = "content://fixture/$id", episode = id.toInt())
+    override suspend fun target(type: MediaType, id: Long): PlaybackTarget? {
+        if (missing) return null
+        if (type == MediaType.MOVIE)
+            return first().copy(mediaId = id, episodeId = 0, season = null, episode = null)
+        if (id == 11L) return first()
+        return first()
+            .copy(
+                episodeId = id,
+                filePath = if (id == unavailableEpisode) null else "content://fixture/$id",
+                episode = id.toInt(),
+            )
+    }
 
     override suspend fun adjacent(target: PlaybackTarget, next: Boolean) =
         if (next && hasNext && target.episodeId == 11L)
@@ -758,7 +829,7 @@ private class PlaybackFake : PlaybackRepository {
 
     override fun save(snapshot: PlaybackSnapshot): Deferred<OperationResult<Unit, DataError>> {
         saved += snapshot
-        return CompletableDeferred(OperationResult.Success(Unit))
+        return pendingSave ?: CompletableDeferred(OperationResult.Success(Unit))
     }
 }
 
@@ -823,10 +894,6 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
     override fun play() = emit { it.copy(isPlaying = true) }
 
     override fun pause() = emit { it.copy(isPlaying = false) }
-
-    override fun stop() {
-        mutable.value = EngineState()
-    }
 
     override fun release() {
         released = true

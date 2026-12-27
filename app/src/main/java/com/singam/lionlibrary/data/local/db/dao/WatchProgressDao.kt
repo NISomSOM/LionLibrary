@@ -41,6 +41,12 @@ interface WatchProgressDao {
             WHERE latest.mediaId=w.mediaId AND latest.isHidden=0
             ORDER BY latest.lastWatched DESC, latest.episodeId DESC LIMIT 1
         )
+        AND (w.completed = 0 OR (m.mediaType != 'MOVIE' AND EXISTS (
+            SELECT 1 FROM episodes n WHERE n.showId = w.mediaId AND
+            (n.seasonNumber > COALESCE(e.seasonNumber, 0) OR
+              (n.seasonNumber = COALESCE(e.seasonNumber, 0) AND
+               n.episodeNumber > COALESCE(e.episodeEndNumber, e.episodeNumber, 0)))
+        )))
         ORDER BY lastWatched DESC, m.id ASC
         LIMIT 20
         """
@@ -54,9 +60,9 @@ interface WatchProgressDao {
     suspend fun getProgress(mediaId: Long, episodeId: Long): WatchProgressEntity?
 
     @Query(
-        "SELECT * FROM watch_progress WHERE mediaId IN (:mediaIds) AND episodeId IN (:episodeIds) AND isHidden = 0"
+        "SELECT * FROM watch_progress WHERE mediaId IN (:mediaIds) AND episodeId IN (:episodeIds)"
     )
-    suspend fun getVisibleEpisodeProgress(
+    suspend fun getEpisodeProgress(
         mediaIds: List<Long>,
         episodeIds: List<Long>,
     ): List<WatchProgressEntity>
@@ -75,23 +81,31 @@ interface WatchProgressDao {
 
     @Query("DELETE FROM watch_progress") suspend fun clearAll()
 
+    @Query("SELECT id FROM episodes WHERE showId = :mediaId AND id IN (:ids)")
+    suspend fun ownedEpisodes(mediaId: Long, ids: List<Long>): List<Long>
+
     /** One transaction, one invalidation; timestamps still advance per episode as before. */
     @Transaction
     suspend fun markAllWatched(mediaId: Long, episodeIds: List<Long>) {
-        for (episodeId in episodeIds) {
-            val existing = getProgress(mediaId, episodeId)
-            upsert(
-                WatchProgressEntity(
-                    mediaId = mediaId,
-                    episodeId = episodeId,
-                    progress = 1.0f,
-                    lastPositionMs = existing?.lastPositionMs ?: 0L,
-                    durationMs = existing?.durationMs ?: 0L,
-                    lastWatched = System.currentTimeMillis(),
-                    completed = true,
-                    isHidden = false,
+        for (ids in episodeIds.chunked(900)) {
+            val owned = ownedEpisodes(mediaId, ids).toSet()
+            val history = getEpisodeProgress(listOf(mediaId), ids).associateBy { it.episodeId }
+            for (episodeId in ids) {
+                if (episodeId != 0L && episodeId !in owned) continue
+                val existing = history[episodeId]
+                upsert(
+                    WatchProgressEntity(
+                        mediaId = mediaId,
+                        episodeId = episodeId,
+                        progress = 1.0f,
+                        lastPositionMs = existing?.lastPositionMs ?: 0L,
+                        durationMs = existing?.durationMs ?: 0L,
+                        lastWatched = System.currentTimeMillis(),
+                        completed = true,
+                        isHidden = false,
+                    )
                 )
-            )
+            }
         }
     }
 }

@@ -1,13 +1,11 @@
 package com.singam.lionlibrary.data.repository
 
 import com.singam.lionlibrary.data.local.db.dao.MediaDao
-import com.singam.lionlibrary.data.mapper.toMediaItem
 import com.singam.lionlibrary.data.remote.await
-import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.repository.LetterboxdRepository
+import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -20,19 +18,19 @@ class WebLetterboxdRepository(okHttpClient: OkHttpClient, private val mediaDao: 
     private val client = okHttpClient.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
     @Volatile private var retryAfter = 0L
 
-    override suspend fun refreshRating(mediaId: Long): MediaItem? =
+    override suspend fun refreshRating(mediaId: Long) =
         withContext(Dispatchers.IO) {
             try {
-                val entity = mediaDao.getById(mediaId) ?: return@withContext null
-                val tmdbId = entity.tmdbId ?: return@withContext null
+                val entity = mediaDao.getById(mediaId) ?: return@withContext
+                val tmdbId = entity.tmdbId ?: return@withContext
                 if (entity.isUnidentified || entity.mediaType != MediaType.MOVIE.name)
-                    return@withContext null
+                    return@withContext
 
                 if (
                     entity.letterboxdUpdatedAt.isFreshTitleMetadata() ||
                         System.currentTimeMillis() < retryAfter
                 ) {
-                    return@withContext entity.toMediaItem()
+                    return@withContext
                 }
 
                 val request =
@@ -51,26 +49,16 @@ class WebLetterboxdRepository(okHttpClient: OkHttpClient, private val mediaDao: 
                                 retryAfter =
                                     System.currentTimeMillis() +
                                         TimeUnit.SECONDS.toMillis(seconds?.coerceIn(10, 900) ?: 120)
-                                return@withContext entity.toMediaItem()
+                                return@withContext
                             }
                             // Blocked or server error: keep old values, retry next time.
-                            else -> return@withContext entity.toMediaItem()
+                            else -> return@withContext
                         }
                     }
 
                 mediaDao.updateLetterboxdRating(tmdbId, rating, System.currentTimeMillis())
-                entity.toMediaItem().copy(letterboxdRating = rating)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                // Offline or unexpected markup: fall back to whatever is cached.
-                try {
-                    mediaDao.getById(mediaId)?.toMediaItem()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                }
+            } catch (_: IOException) {
+                // A failed fetch leaves the stored rating and retry timestamp untouched.
             }
         }
 

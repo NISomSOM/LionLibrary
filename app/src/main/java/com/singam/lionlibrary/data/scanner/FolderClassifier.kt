@@ -24,7 +24,6 @@ fun interface FolderLister<U> {
     fun children(parent: FolderEntry<U>): List<FolderEntry<U>>
 }
 
-/** Classifier output; [FolderScanner] converts it to [MediaCandidate]. */
 sealed interface ScannedCandidate<out U> {
     data class Movie<U>(val sourceUri: U, val title: String, val year: Int?, val subtitleUri: U?) :
         ScannedCandidate<U>
@@ -51,7 +50,7 @@ data class ScannedEpisode<U>(
 /**
  * Movie and show folder rules, free of Android types so ScannerParityTest can run this exact code
  * against the frozen pre-rewrite scanner. Candidate order, addresses and subtitle pairing must stay
- * identical to that reference; see AGENT.md section 8 before changing a rule.
+ * identical to that reference.
  */
 class FolderClassifier<U>(private val parser: FileNameParser, private val lister: FolderLister<U>) {
 

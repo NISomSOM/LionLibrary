@@ -19,9 +19,6 @@ class ScanIndexTest {
             id = 42,
             filePath = path,
             isUnidentified = false,
-            addedAt = 1,
-            isWatchlisted = false,
-            preferredEngine = "EXOPLAYER",
             externalSubtitlePath = subtitle,
         )
 

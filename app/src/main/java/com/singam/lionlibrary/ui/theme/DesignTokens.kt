@@ -45,13 +45,11 @@ internal object LionLayout {
         get() = if (isTablet) LibraryCellMinTablet else LibraryCellMin
 
     // Spacing scale.
-    val SpaceXxs = 2.dp
     val SpaceXs = 4.dp
     val SpaceS = 8.dp
     val SpaceM = 12.dp
     val SpaceL = 16.dp
     val SpaceXl = 24.dp
-    val SpaceXxl = 32.dp
 
     // Named rhythm (kept from the first token pass).
     val Gutter = 16.dp
@@ -70,10 +68,8 @@ internal object LionLayout {
 
     // Shape.
     val RadiusXs = 4.dp
-    val RadiusS = 8.dp
     val CardRadius = 12.dp
     val RadiusL = 18.dp
-    val RadiusSheet = 28.dp
 
     /** Width of every hairline border and card edge. */
     val Hairline = 1.dp
@@ -107,11 +103,8 @@ internal const val TABLET_HERO_TEXT_SCALE = 1.4f
 internal object LionAlpha {
     const val Faint = .06f
     const val Subtle = .14f
-    const val Disabled = .35f
     const val Scrim = .4f
     const val ScrimStrong = .5f
-    const val Overlay = .7f
-    const val OverlayStrong = .85f
 }
 
 internal object LionMotion {
@@ -123,9 +116,6 @@ internal object LionMotion {
 
     /** Larger movements (sheets, toolbar slide). */
     const val Medium = 300
-
-    /** Emphasised entrances (shared element, preview lift). */
-    const val Emphasized = 400
 
     /** Slow ambient changes (backdrop crossfade, shimmer half-cycle). */
     const val Slow = 700
@@ -146,20 +136,14 @@ internal object LionMotion {
  */
 @Immutable
 data class LionColors(
-    val textPrimary: Color = TextPrimary,
     /** Between primary and muted: metadata, episode synopses, unselected tabs. */
     val textSecondary: Color = TextSecondary,
-    val textMuted: Color = TextTertiary,
     /** Text and icons drawn directly on artwork or video. */
     val onMedia: Color = Color.White,
-    /** Hairline borders; lighter than surfaceVariant so card edges read on dark surfaces. */
-    val hairline: Color = Hairline,
     /** Episode list dividers. */
     val divider: Color = Color(0xFF333333),
     /** Bottom sheets (episode options). */
     val sheet: Color = Color(0xFF1E1E1E),
-    /** Fixed pane behind the two-pane Details layout and its season tabs. */
-    val pane: Color = Color(0xFF141414),
     val snackbar: Color = Color(0xFF2D2D2D),
     val ratingStar: Color = Color(0xFFE5B13A),
     /** Base for scrims over artwork and video. */

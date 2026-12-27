@@ -14,11 +14,7 @@ class DataStoreSettingsRepository(private val preferencesManager: PreferencesMan
     SettingsRepository {
 
     override val keyVerified = preferencesManager.keyVerified
-    override val setupDismissed = preferencesManager.setupDismissed
     override val scanSummary = preferencesManager.scanSummary
-
-    override suspend fun setSetupDismissed(dismissed: Boolean) =
-        preferencesManager.setSetupDismissed(dismissed)
 
     override suspend fun setScanSummary(summary: ScanSummary) =
         preferencesManager.setScanSummary(summary)

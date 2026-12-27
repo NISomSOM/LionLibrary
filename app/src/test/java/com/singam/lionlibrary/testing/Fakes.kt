@@ -8,7 +8,6 @@ import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
 import com.singam.lionlibrary.domain.model.Episode
 import com.singam.lionlibrary.domain.model.JumpBackInItem
 import com.singam.lionlibrary.domain.model.LibraryQuery
-import com.singam.lionlibrary.domain.model.MediaFilter
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.OperationResult
@@ -31,12 +30,10 @@ import com.singam.lionlibrary.domain.repository.TitleMetadataRefresh
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.domain.usecase.LaunchPlayerUseCase
 import com.singam.lionlibrary.domain.usecase.ScanCoordinator
-import com.singam.lionlibrary.domain.usecase.ScanEvent
 import com.singam.lionlibrary.domain.usecase.ScanRunState
 import com.singam.lionlibrary.domain.usecase.ScanTrigger
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -151,9 +148,6 @@ class FakeMediaRepository : MediaRepository {
             }
         )
 
-    override fun search(query: String, filter: MediaFilter) =
-        browse(LibraryQuery(text = query, type = filter))
-
     var recentlyAdded: List<MediaItem> = emptyList()
 
     override fun getRecentlyAdded(): Flow<List<MediaItem>> =
@@ -234,18 +228,11 @@ class FakeWatchProgressRepository : WatchProgressRepository {
         progress.update { it - (mediaId to episodeId) }
     }
 
-    override suspend fun deleteProgressForMedia(mediaId: Long) {
-        calls += "deleteAll:$mediaId"
-    }
-
     override suspend fun hideMediaFromJumpBackIn(mediaId: Long) {
         calls += "hide:$mediaId"
     }
 
-    var clearFailure: Throwable? = null
-
     override suspend fun clearAll() {
-        clearFailure?.let { throw it }
         calls += "clear"
         progress.value = emptyMap()
     }
@@ -253,7 +240,6 @@ class FakeWatchProgressRepository : WatchProgressRepository {
 
 class FakeSettingsRepository : SettingsRepository {
     override val keyVerified = MutableStateFlow(false)
-    override val setupDismissed = MutableStateFlow(false)
     override val scanSummary = MutableStateFlow(ScanSummary())
     override val tmdbApiKey = MutableStateFlow("")
     override val moviesFolderUri = MutableStateFlow("")
@@ -275,8 +261,6 @@ class FakeSettingsRepository : SettingsRepository {
         writeFailure?.let { throw it }
         target.value = value
     }
-
-    override suspend fun setSetupDismissed(dismissed: Boolean) = write(setupDismissed, dismissed)
 
     override suspend fun setScanSummary(summary: ScanSummary) = write(scanSummary, summary)
 
@@ -354,9 +338,7 @@ class FakeMetadataRepository : MetadataRepository {
 
 class FakeScanCoordinator : ScanCoordinator {
     override val state = MutableStateFlow(ScanRunState())
-    override val events = MutableSharedFlow<ScanEvent>()
     val started = mutableListOf<ScanTrigger>()
-    var cancels = 0
 
     override fun startScan(trigger: ScanTrigger): Boolean {
         started += trigger
@@ -365,19 +347,11 @@ class FakeScanCoordinator : ScanCoordinator {
 
     override fun autoScanOnLaunch() {}
 
-    override fun cancelScan() {
-        cancels++
-    }
+    override fun cancelScan() {}
 }
 
 class FakeLetterboxdRepository : LetterboxdRepository {
-    val refreshed = mutableListOf<Long>()
-    var answer: (Long) -> MediaItem? = { null }
-
-    override suspend fun refreshRating(mediaId: Long): MediaItem? {
-        refreshed += mediaId
-        return answer(mediaId)
-    }
+    override suspend fun refreshRating(mediaId: Long) {}
 
     override fun filmUrl(tmdbId: Int) = "https://letterboxd.example/tmdb/$tmdbId/"
 }

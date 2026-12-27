@@ -25,8 +25,6 @@ interface WatchProgressRepository {
 
     suspend fun deleteProgress(mediaId: Long, episodeId: Long)
 
-    suspend fun deleteProgressForMedia(mediaId: Long)
-
     suspend fun hideMediaFromJumpBackIn(mediaId: Long)
 
     suspend fun clearAll()

@@ -2,7 +2,6 @@ package com.singam.lionlibrary.util
 
 import java.util.Locale
 
-// Match scoring.
 // Jaro-Winkler with year bonus.
 object ConfidenceScorer {
 

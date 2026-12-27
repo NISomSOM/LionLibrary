@@ -10,7 +10,6 @@ import com.singam.lionlibrary.domain.model.selectConfidentMatch
 import com.singam.lionlibrary.util.ConfidenceScorer
 import com.singam.lionlibrary.util.Constants
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
 
 /** Movie-folder files always use the movie endpoint, including anime films. */
@@ -101,8 +100,6 @@ class TmdbMatcher(private val api: TmdbApiService) {
     private suspend fun <T> optional(block: suspend () -> T): T? =
         try {
             block()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: HttpException) {
             if (e.code() == 401 || e.code() == 429 || e.code() >= 500) throw e else null
         } catch (_: IOException) {

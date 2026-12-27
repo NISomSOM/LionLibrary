@@ -22,11 +22,41 @@ import com.singam.lionlibrary.presentation.player.chapterMarkFractions
 import com.singam.lionlibrary.presentation.player.engine.EngineState
 import com.singam.lionlibrary.presentation.player.engine.EngineTrackInfo
 import com.singam.lionlibrary.presentation.player.engine.LionPlayerEngine
+import com.singam.lionlibrary.presentation.player.engine.TrackLanguageMatcher
 import com.singam.lionlibrary.presentation.player.formatSeekOffset
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.jupiter.api.Test
 
 class PlayerCollaboratorsTest {
+    @Test
+    fun animeAudioUsesLanguageTagsBeforeSharedHanCharacters() {
+        val zh = EngineTrackInfo("1", "中文", true, "zh-CN")
+        val ja = EngineTrackInfo("2", "日本語", false, "ja")
+        val matcher = TrackLanguageMatcher
+        for (tracks in listOf(listOf(zh, ja), listOf(ja, zh))) {
+            assertThat(matcher.findBestAudioTrack(tracks, MediaType.ANIME)).isEqualTo(ja)
+            assertThat(matcher.keepsSelectedAudio(tracks, MediaType.ANIME)).isEqualTo(false)
+        }
+        val selectedJapanese = ja.copy(label = "Track 2", language = " JPN ", isSelected = true)
+        val wrongLabel = zh.copy(label = "日本語", isSelected = false)
+        val tracks = listOf(wrongLabel, selectedJapanese)
+        assertThat(matcher.findBestAudioTrack(tracks, MediaType.ANIME)).isEqualTo(selectedJapanese)
+        assertThat(matcher.keepsSelectedAudio(tracks, MediaType.ANIME)).isEqualTo(true)
+    }
+
+    @Test
+    fun untaggedJapaneseUsesKanaOrTheLanguageNameInsteadOfAnyHanCharacter() {
+        val chinese = EngineTrackInfo("1", "中文", true)
+        for (label in listOf("日本語", "にほんご", "Japanese")) {
+            val japanese = EngineTrackInfo("2", label, false, "und")
+            val tracks = listOf(chinese, japanese)
+            assertThat(TrackLanguageMatcher.findBestAudioTrack(tracks, MediaType.ANIME))
+                .isEqualTo(japanese)
+            assertThat(TrackLanguageMatcher.keepsSelectedAudio(tracks, MediaType.ANIME))
+                .isEqualTo(false)
+        }
+    }
+
     // Break vectors: chapter lookup before the first chapter / exactly on a start / unsorted input;
     // marks at 0, at or past the end, duplicates, unknown duration; seek offset sign and zero;
     // snapshots for an untouched file, a completed file at 0, engine vs last values, no target;
@@ -105,7 +135,8 @@ class PlayerCollaboratorsTest {
     fun `skip button only while seekable, not ended and not switching`() {
         val intro = listOf(SkipSegment(SkipSegmentType.INTRO, 10_000, 70_000, SkipSource.CHAPTER))
         fun button(seekable: Boolean = true, ended: Boolean = false, switching: Boolean = false) =
-            PlayerProgressPolicy.skipButton(intro, 20_000, 1_400_000, seekable, ended, switching)
+            PlayerProgressPolicy.skipSegment(intro, 20_000, 1_400_000, seekable, ended, switching)
+                ?.type
 
         assertThat(button()).isEqualTo(SkipSegmentType.INTRO)
         assertThat(button(seekable = false)).isNull()
@@ -219,8 +250,6 @@ class PlayerCollaboratorsTest {
         override fun resetToDefaultTrackSelection() {}
 
         override fun attachToView(container: ViewGroup) {}
-
-        override fun stop() {}
 
         override fun release() {}
     }

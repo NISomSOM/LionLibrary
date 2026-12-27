@@ -13,7 +13,7 @@ for path in root.rglob('*.kt'):
             failures.append(f'{relative}: domain must remain independent of platform/data/presentation')
     if relative.parts[0] == 'data':
         # Fully qualified references count too, not only import lines.
-        if re.search(r'com\.singam\.lionlibrary\.presentation\.', source):
+        if re.search(r'\bcom\.singam\.lionlibrary\.presentation\.', source):
             failures.append(f'{relative}: data must not depend on presentation')
     if path.name.endswith('ViewModel.kt') and re.search(r'^import com\.singam\.lionlibrary\.data\.', source, re.M):
         failures.append(f'{relative}: ViewModels must use domain contracts')

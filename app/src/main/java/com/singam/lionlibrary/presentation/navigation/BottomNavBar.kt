@@ -14,7 +14,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -95,7 +94,6 @@ fun BottomNavBar(
     val selectedIndex = bottomNavItems.indexOfFirst { item ->
         item.route?.let { entry?.destination?.hasRoute(it::class) } == true
     }
-    // The same bar, larger on tablets (both orientations).
     TabletScale(TABLET_NAV_SCALE) {
         BottomNavBarContent(
             selectedIndex,

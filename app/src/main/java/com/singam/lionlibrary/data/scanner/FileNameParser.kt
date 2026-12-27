@@ -32,8 +32,6 @@ class FileNameParser {
         )
     private val properRepackPattern =
         Regex("""\b(PROPER|REPACK|INTERNAL|LIMITED)\b""", RegexOption.IGNORE_CASE)
-    private val partPattern =
-        Regex("""\bPart\s?\d\b|\bCD\d\b|\bDisc\s?\d\b""", RegexOption.IGNORE_CASE)
     private val trailingGroupPattern = Regex("""-[A-Za-z0-9]+$""")
     private val siteSuffixPattern =
         Regex("""[- ]?\b[A-Za-z0-9]+\s?Com\b""", RegexOption.IGNORE_CASE)
@@ -65,22 +63,19 @@ class FileNameParser {
     private val emptyParenthesesPattern = Regex("""\(\s*\)""")
     private val trailingDashesPattern = Regex("""-+$""")
     private val whitespaceRunPattern = Regex("""\s+""")
-    private val yearPattern = Regex("""(?:^|\s)\(?((?:19|20)\d{2})\)?(?:\s|$)""")
+    private val yearPattern = Regex("""(?:^|\s)\(?((?:19|20)\d{2})\)?(?=\s|$)""")
     private val parenthesizedPattern = Regex("""\(.*?\)""")
     private val versionSuffixPattern = Regex("""v\d+\b""", RegexOption.IGNORE_CASE)
 
     fun stripNoise(raw: String): String {
         var clean = raw
 
-        // Remove bracketed content.
         clean = clean.replace(squareBracketPattern, " ")
 
         clean = sitePrefixPattern.replace(clean, "")
 
-        // Remove part markers.
         clean = clean.replace(parenthesizedPartPattern, " ")
 
-        // Standardize separators.
         clean = clean.replace('.', ' ').replace('_', ' ')
 
         clean = resPattern.replace(clean, "")
@@ -93,17 +88,14 @@ class FileNameParser {
         clean = siteSuffixPattern.replace(clean, "")
         clean = langPattern.replace(clean, "")
 
-        // Remove noise words.
         clean = clean.replace(extraReleaseNoisePattern, "")
 
-        // Clean up punctuation.
         clean = clean.replace(emptyParenthesesPattern, "")
         clean = clean.replace(trailingDashesPattern, "")
 
         clean = clean.trim()
         clean = clean.replace(trailingGroupPattern, "")
 
-        // Final cleanup.
         clean = clean.replace('-', ' ')
 
         return clean.replace(whitespaceRunPattern, " ").trim()
@@ -193,10 +185,10 @@ class FileNameParser {
     }
 
     fun parseSeasonAndEpisodeNumbers(filename: String): Pair<Int?, List<Int>> {
-        // Remove version markers.
         val sanitized = filename.replace(versionSuffixPattern, "")
 
-        standardEpisodePattern.find(sanitized)?.let { match ->
+        (standardEpisodePattern.find(sanitized) ?: sceneEpisodePattern.find(sanitized))?.let { match
+            ->
             val seasonStr = match.groupValues[1]
             val start = match.groupValues[2].toInt()
             val endStr = match.groupValues[3]
@@ -208,19 +200,6 @@ class FileNameParser {
             return Pair(season, eps)
         }
 
-        sceneEpisodePattern.find(sanitized)?.let { match ->
-            val seasonStr = match.groupValues[1]
-            val start = match.groupValues[2].toInt()
-            val endStr = match.groupValues[3]
-
-            val season = seasonStr.toIntOrNull()
-            val eps =
-                if (endStr.isNotBlank()) (start..(endStr.toIntOrNull() ?: start)).take(1_000)
-                else listOf(start)
-            return Pair(season, eps)
-        }
-
-        // Remove brackets.
         val strippedBracket = filename.replace(squareBracketPattern, "").trim()
         absoluteDashPattern.find(strippedBracket)?.let { match ->
             return Pair(null, listOf(match.groupValues[1].toInt()))

@@ -23,7 +23,6 @@ data class DoubleTapSeekDuration(val ticks: Int) {
     companion object {
         val SECONDS_5 = DoubleTapSeekDuration(500)
         val SECONDS_10 = DoubleTapSeekDuration(1000)
-        val SECONDS_20 = DoubleTapSeekDuration(2000)
         val SECONDS_30 = DoubleTapSeekDuration(3000)
         val SECONDS_60 = DoubleTapSeekDuration(6000)
         val SECONDS_120 = DoubleTapSeekDuration(12000)

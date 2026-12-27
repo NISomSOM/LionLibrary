@@ -9,7 +9,6 @@ import com.singam.lionlibrary.domain.repository.SettingsRepository
 import com.singam.lionlibrary.domain.usecase.*
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
 
 /** App-lifetime owner: cancellation flushes completed scanner writes before releasing the run. */
@@ -27,12 +26,6 @@ class AndroidScanCoordinator(
     private var job: Job? = null
     private val mutableState = MutableStateFlow(ScanRunState())
     override val state = mutableState.asStateFlow()
-    private val mutableEvents =
-        MutableSharedFlow<ScanEvent>(
-            extraBufferCapacity = 256,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST,
-        )
-    override val events = mutableEvents.asSharedFlow()
 
     init {
         scope.launch {
@@ -71,12 +64,8 @@ class AndroidScanCoordinator(
                             mutableState.update {
                                 it.copy(progress = progress.copy(status = ScanStatus.SCANNING))
                             }
-                            when (val recovery = metadataRepository.refreshArtwork()) {
-                                is OperationResult.Success -> Unit
-                                is OperationResult.Failure -> {
-                                    summary = summary.copy(failed = summary.failed + 1)
-                                    mutableEvents.tryEmit(ScanEvent.Failed(trigger, null))
-                                }
+                            if (metadataRepository.refreshArtwork() is OperationResult.Failure) {
+                                summary = summary.copy(failed = summary.failed + 1)
                             }
                         }
                         summary =
@@ -88,20 +77,17 @@ class AndroidScanCoordinator(
                                 ScanStatus.ERROR -> summary.copy(failed = summary.failed + 1)
                                 else -> summary
                             }
-                        ScanOutcome.of(progress.status)?.let {
+                        val outcome = ScanOutcome.of(progress.status)
+                        outcome?.let {
                             summary = summary.copy(outcome = it)
                         }
                         mutableState.update { it.copy(progress = progress, summary = summary) }
-                        mutableEvents.tryEmit(ScanEvent.Progress(trigger, progress))
                         val finished =
                             summary.matched +
                                 summary.unidentified +
                                 summary.skipped +
                                 summary.failed
-                        if (
-                            (finished > 0 && finished % 20 == 0) ||
-                                progress.status in terminalStatuses
-                        )
+                        if ((finished > 0 && finished % 20 == 0) || outcome != null)
                             settingsRepository.setScanSummary(summary)
                     }
                 } catch (cancelled: CancellationException) {
@@ -109,7 +95,6 @@ class AndroidScanCoordinator(
                     throw cancelled
                 } catch (_: Exception) {
                     summary = summary.copy(failed = summary.failed + 1, outcome = ScanOutcome.ERROR)
-                    mutableEvents.tryEmit(ScanEvent.Failed(trigger, null))
                 } finally {
                     withContext(NonCancellable) {
                         ready.await()
@@ -126,7 +111,6 @@ class AndroidScanCoordinator(
                                     failed = summary.failed + 1,
                                     outcome = ScanOutcome.ERROR,
                                 )
-                            mutableEvents.tryEmit(ScanEvent.Failed(trigger, null))
                         } finally {
                             synchronized(this@AndroidScanCoordinator) {
                                 running.set(false)
@@ -139,7 +123,6 @@ class AndroidScanCoordinator(
                     }
                 }
             }
-        job?.start()
         return true
     }
 
@@ -169,19 +152,8 @@ class AndroidScanCoordinator(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                mutableEvents.tryEmit(ScanEvent.Failed(ScanTrigger.AUTO, null))
+                android.util.Log.w("ScanCoordinator", "Could not start the automatic library scan")
             }
         }
-    }
-
-    private companion object {
-        val terminalStatuses =
-            setOf(
-                ScanStatus.COMPLETE,
-                ScanStatus.INVALID_API_KEY,
-                ScanStatus.API_KEY_MISSING,
-                ScanStatus.NO_INTERNET,
-                ScanStatus.PERMISSION_REVOKED,
-            )
     }
 }

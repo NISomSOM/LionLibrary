@@ -15,9 +15,11 @@ import com.singam.lionlibrary.data.mapper.toMediaEntity
 import com.singam.lionlibrary.data.remote.TmdbRetryPolicy
 import com.singam.lionlibrary.data.remote.api.TmdbApiService
 import com.singam.lionlibrary.data.remote.dto.SeasonDetailsDto
+import com.singam.lionlibrary.data.remote.optionalTmdbDetails
 import com.singam.lionlibrary.data.remote.retryTmdb
 import com.singam.lionlibrary.data.storage.LibraryMutationGate
 import com.singam.lionlibrary.data.storage.LibraryReconciler
+import com.singam.lionlibrary.data.storage.mergeDuplicateProgress
 import com.singam.lionlibrary.domain.model.EngineType
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.ScanProgress
@@ -49,7 +51,6 @@ private class ScanAbortedException : RuntimeException()
 class AndroidMediaScanner(
     private val context: Context,
     private val folderScanner: FolderScanner,
-    private val fileNameParser: FileNameParser,
     private val tmdbApiService: TmdbApiService,
     private val imageCacheManager: ImageCacheManager,
     private val mediaDao: MediaDao,
@@ -131,7 +132,7 @@ class AndroidMediaScanner(
         .flowOn(Dispatchers.IO)
 
     private sealed interface Discovery {
-        data class Found(val candidates: List<MediaCandidate>) : Discovery
+        data class Found(val candidates: List<ScannedCandidate<Uri>>) : Discovery
 
         data class Failed(val status: ScanStatus) : Discovery
     }
@@ -140,7 +141,7 @@ class AndroidMediaScanner(
     private suspend fun discoverCandidates(): Discovery {
         val moviesFolderUri = settingsRepository.moviesFolderUri.first()
         val showsFolderUri = settingsRepository.showsFolderUri.first()
-        val candidates = mutableListOf<MediaCandidate>()
+        val candidates = mutableListOf<ScannedCandidate<Uri>>()
         try {
             if (moviesFolderUri.isNotBlank()) {
                 candidates +=
@@ -162,11 +163,11 @@ class AndroidMediaScanner(
         return Discovery.Found(candidates)
     }
 
-    private fun countFiles(candidates: List<MediaCandidate>): Int = candidates.sumOf {
+    private fun countFiles(candidates: List<ScannedCandidate<Uri>>): Int = candidates.sumOf {
         when (it) {
-            is MediaCandidate.Movie -> 1
-            is MediaCandidate.Show -> it.seasons.values.sumOf { eps -> eps.size }
-            is MediaCandidate.Unknown -> 1
+            is ScannedCandidate.Movie -> 1
+            is ScannedCandidate.Show -> it.seasons.values.sumOf { eps -> eps.size }
+            is ScannedCandidate.Unknown -> 1
         }
     }
 
@@ -181,7 +182,7 @@ class AndroidMediaScanner(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun FlowCollector<ScanProgress>.processCandidates(
-        candidates: List<MediaCandidate>,
+        candidates: List<ScannedCandidate<Uri>>,
         apiKey: String,
         index: ScanIndex,
         total: Int,
@@ -262,51 +263,27 @@ class AndroidMediaScanner(
 
         private suspend fun flushMedia() {
             if (mediaBatch.isEmpty()) return
-            mediaDao.insertAll(mediaBatch.toList())
+            database.storeScannedMovies(mediaBatch)
             mediaBatch.clear()
         }
 
-        /**
-         * Inserts the episodes and folds any raw "local file" row for the same file into them,
-         * moving its history. The raw rows are read inside the transaction (one query per batch):
-         * they may have been written earlier in this scan, so the start-of-scan index is not used.
-         */
         private suspend fun flushEpisodes() {
-            if (episodeBatch.isEmpty()) return
-            database.withTransaction {
-                val pendingByPath =
-                    mediaDao
-                        .getUnidentifiedByFilePaths(episodeBatch.map { it.filePath })
-                        .associateBy {
-                            it.filePath
-                        }
-                for (episode in episodeBatch) {
-                    val id = episodeDao.insert(episode)
-                    val pending = pendingByPath[episode.filePath] ?: continue
-                    database.watchProgressDao().getProgress(pending.id, 0L)?.let { progress ->
-                        database
-                            .watchProgressDao()
-                            .upsert(progress.copy(mediaId = episode.showId, episodeId = id))
-                    }
-                    database.watchProgressDao().deleteProgressForMedia(pending.id)
-                    mediaDao.deleteById(pending.id)
-                }
-            }
+            database.storeScannedEpisodes(episodeBatch)
             episodeBatch.clear()
         }
     }
 
     /** One candidate's results, with the documented failure mapping for each error type. */
     private fun candidateResults(
-        candidate: MediaCandidate,
+        candidate: ScannedCandidate<Uri>,
         apiKey: String,
         index: ScanIndex,
     ): Flow<FileResult> = flow {
         try {
             when (candidate) {
-                is MediaCandidate.Movie -> emit(movieResult(candidate, apiKey, index))
-                is MediaCandidate.Show -> emitAll(showResults(candidate, apiKey, index))
-                is MediaCandidate.Unknown -> {
+                is ScannedCandidate.Movie -> emit(movieResult(candidate, apiKey, index))
+                is ScannedCandidate.Show -> emitAll(showResults(candidate, apiKey, index))
+                is ScannedCandidate.Unknown -> {
                     handleUnidentified(
                         candidate.rawName,
                         candidate.sourceUri.toString(),
@@ -335,7 +312,7 @@ class AndroidMediaScanner(
 
     /** Identified movies are skipped (only a missing sidecar is filled in); others are matched. */
     private suspend fun movieResult(
-        candidate: MediaCandidate.Movie,
+        candidate: ScannedCandidate.Movie<Uri>,
         apiKey: String,
         index: ScanIndex,
     ): FileResult {
@@ -349,16 +326,7 @@ class AndroidMediaScanner(
         }
         val entity =
             processMovie(candidate, fileUriString, apiKey)?.let { matched ->
-                if (existingMedia == null) matched
-                else
-                    matched.copy(
-                        id = existingMedia.id,
-                        addedAt = existingMedia.addedAt,
-                        isWatchlisted = existingMedia.isWatchlisted,
-                        preferredEngine = existingMedia.preferredEngine,
-                        externalSubtitlePath =
-                            matched.externalSubtitlePath ?: existingMedia.externalSubtitlePath,
-                    )
+                if (existingMedia == null) matched else matched.copy(id = existingMedia.id)
             }
         return if (entity != null) FileResult.Media(entity)
         else FileResult.Error(candidate.title, ScanStatus.UNIDENTIFIED)
@@ -369,7 +337,7 @@ class AndroidMediaScanner(
      * TMDB lookup (this matters for the auto-scan on every launch).
      */
     private suspend fun showResults(
-        candidate: MediaCandidate.Show,
+        candidate: ScannedCandidate.Show<Uri>,
         apiKey: String,
         index: ScanIndex,
     ): Flow<FileResult> {
@@ -390,17 +358,17 @@ class AndroidMediaScanner(
         else processShow(candidate, apiKey, index)
     }
 
-    private fun getCandidateName(candidate: MediaCandidate): String {
+    private fun getCandidateName(candidate: ScannedCandidate<Uri>): String {
         return when (candidate) {
-            is MediaCandidate.Movie -> candidate.title
-            is MediaCandidate.Show -> candidate.title
-            is MediaCandidate.Unknown -> candidate.rawName
+            is ScannedCandidate.Movie -> candidate.title
+            is ScannedCandidate.Show -> candidate.title
+            is ScannedCandidate.Unknown -> candidate.rawName
         }
     }
 
-    private suspend fun handleCandidateError(candidate: MediaCandidate) {
+    private suspend fun handleCandidateError(candidate: ScannedCandidate<Uri>) {
         when (candidate) {
-            is MediaCandidate.Movie ->
+            is ScannedCandidate.Movie ->
                 handleUnidentified(
                     candidate.title,
                     candidate.sourceUri.toString(),
@@ -408,13 +376,13 @@ class AndroidMediaScanner(
                     candidate.subtitleUri?.toString(),
                     parsedYear = candidate.year,
                 )
-            is MediaCandidate.Unknown ->
+            is ScannedCandidate.Unknown ->
                 handleUnidentified(
                     candidate.rawName,
                     candidate.sourceUri.toString(),
                     candidate.expectedType,
                 )
-            is MediaCandidate.Show -> {
+            is ScannedCandidate.Show -> {
                 for ((season, eps) in candidate.seasons) {
                     for (ep in eps) {
                         handleUnidentified(
@@ -434,7 +402,7 @@ class AndroidMediaScanner(
     }
 
     private suspend fun processMovie(
-        parsed: MediaCandidate.Movie,
+        parsed: ScannedCandidate.Movie<Uri>,
         fileUri: String,
         apiKey: String,
     ): MediaEntity? {
@@ -464,18 +432,7 @@ class AndroidMediaScanner(
                     imageCacheManager.cacheBackdrop(path, "movie_${details.id}_backdrop.jpg")
                 }
 
-            val images =
-                try {
-                    withRetry { tmdbApiService.getMovieImages(details.id, apiKey) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: HttpException) {
-                    if (e.code() == 404) null else throw e
-                } catch (e: IOException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
+            val images = optionalTmdbDetails { tmdbApiService.getMovieImages(details.id, apiKey) }
 
             val logoInfo =
                 images?.logos?.firstOrNull { it.iso6391 == "en" } ?: images?.logos?.firstOrNull()
@@ -501,7 +458,7 @@ class AndroidMediaScanner(
     }
 
     private fun processShow(
-        parsed: MediaCandidate.Show,
+        parsed: ScannedCandidate.Show<Uri>,
         apiKey: String,
         index: ScanIndex,
     ): Flow<FileResult> = flow {
@@ -510,7 +467,6 @@ class AndroidMediaScanner(
         val confidence = matched?.confidence ?: 0f
 
         if (firstResult == null || confidence < Constants.MATCH_CONFIDENCE_THRESHOLD) {
-            // Unidentified show, skipping episodes
             for ((season, eps) in parsed.seasons) {
                 for (ep in eps) {
                     handleUnidentified(
@@ -534,11 +490,10 @@ class AndroidMediaScanner(
             return@flow
         }
 
-        val showId = getOrCreateShow(firstResult.id, apiKey, confidence, parsed.title)
+        val showId = getOrCreateShow(firstResult.id, apiKey, confidence)
 
         for ((seasonNum, episodes) in parsed.seasons) {
-            val (seasonId, seasonDetails) =
-                getOrCreateSeason(showId, firstResult.id, seasonNum, apiKey)
+            val seasonDetails = getOrCreateSeason(showId, firstResult.id, seasonNum, apiKey)
 
             for (ep in episodes) {
                 val fileUriString = ep.uri.toString()
@@ -584,7 +539,6 @@ class AndroidMediaScanner(
         tmdbId: Int,
         apiKey: String,
         confidence: Float,
-        parsedTitle: String,
     ): Long {
         return showLocks.withLock(tmdbId) {
             val existingByTmdb = mediaDao.getTvByTmdbId(tmdbId)
@@ -602,18 +556,7 @@ class AndroidMediaScanner(
                     imageCacheManager.cacheBackdrop(path, "tv_${details.id}_backdrop.jpg")
                 }
 
-            val images =
-                try {
-                    withRetry { tmdbApiService.getTvImages(tmdbId, apiKey) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: HttpException) {
-                    if (e.code() == 404) null else throw e
-                } catch (e: IOException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
+            val images = optionalTmdbDetails { tmdbApiService.getTvImages(tmdbId, apiKey) }
 
             val logoInfo =
                 images?.logos?.firstOrNull { it.iso6391 == "en" } ?: images?.logos?.firstOrNull()
@@ -640,24 +583,15 @@ class AndroidMediaScanner(
         tmdbId: Int,
         seasonNumber: Int,
         apiKey: String,
-    ): Pair<Long, SeasonDetailsDto?> {
+    ): SeasonDetailsDto? {
         return seasonLocks.withLock(Pair(showId, seasonNumber)) {
             val existing = seasonDao.getByShowAndSeason(showId, seasonNumber)
 
-            val seasonDetails =
-                try {
-                    withRetry { tmdbApiService.getSeasonDetails(tmdbId, seasonNumber, apiKey) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: HttpException) {
-                    if (e.code() == 404) null else throw e
-                } catch (e: IOException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
+            val seasonDetails = optionalTmdbDetails {
+                tmdbApiService.getSeasonDetails(tmdbId, seasonNumber, apiKey)
+            }
 
-            if (existing != null) return@withLock Pair(existing.id, seasonDetails)
+            if (existing != null) return@withLock seasonDetails
 
             val seasonEntity =
                 SeasonEntity(
@@ -674,8 +608,8 @@ class AndroidMediaScanner(
                             )
                         },
                 )
-            val seasonId = seasonDao.insert(seasonEntity)
-            Pair(seasonId, seasonDetails)
+            seasonDao.insert(seasonEntity)
+            seasonDetails
         }
     }
 
@@ -740,7 +674,6 @@ class AndroidMediaScanner(
         )
     }
 
-    // Probe codecs to pick engine.
     private suspend fun determineEngine(uri: Uri): String {
         return if (CodecCapabilityChecker.supportsExoPlayback(context, uri)) {
             EngineType.EXOPLAYER.name
@@ -748,4 +681,66 @@ class AndroidMediaScanner(
             EngineType.LIBVLC.name
         }
     }
+}
+
+/**
+ * Inserts the episodes and folds any raw "local file" row for the same file into them, moving its
+ * history. The raw rows are read inside the transaction (one query per batch): they may have been
+ * written earlier in this scan, so the start-of-scan index is not used.
+ */
+internal suspend fun MediaDatabase.storeScannedEpisodes(episodeBatch: List<EpisodeEntity>) {
+    if (episodeBatch.isEmpty()) return
+    withTransaction {
+        val mediaDao = mediaDao()
+        episodeDao().insertAll(episodeBatch)
+        // Room returns -1 for an upsert update. Resolve actual episode IDs by unique path.
+        val matches = mediaDao.rawEpisodeMatches(episodeBatch.map { it.filePath })
+        if (matches.isEmpty()) return@withTransaction
+        val history = watchProgressDao()
+        val progress =
+            history
+                .getEpisodeProgress(
+                    matches.flatMap { listOf(it.rawId, it.showId) }.distinct(),
+                    matches.map { it.episodeId } + 0L,
+                )
+                .associateBy { it.mediaId to it.episodeId }
+        for (match in matches) {
+            progress[match.rawId to 0L]?.let { raw ->
+                history.upsert(
+                    mergeDuplicateProgress(
+                        progress[match.showId to match.episodeId],
+                        raw,
+                        match.showId,
+                        match.episodeId,
+                    )
+                )
+            }
+            history.deleteProgressForMedia(match.rawId)
+            if (match.isWatchlisted) mediaDao.addToWatchlist(match.showId)
+            mediaDao.deleteById(match.rawId)
+        }
+    }
+}
+
+// A match may take seconds. Read user choices at commit time, skipping rows deleted in flight.
+internal suspend fun MediaDatabase.storeScannedMovies(movies: List<MediaEntity>) = withTransaction {
+    val dao = mediaDao()
+    val paths = movies.filter { it.id != 0L }.mapNotNull { it.filePath }
+    val raw =
+        if (paths.isEmpty()) emptyMap()
+        else dao.getUnidentifiedByFilePaths(paths).associateBy { it.id }
+    dao.insertAll(
+        movies.mapNotNull { matched ->
+            if (matched.id == 0L) return@mapNotNull matched
+            val current =
+                raw[matched.id]?.takeIf { it.filePath == matched.filePath }
+                    ?: return@mapNotNull null
+            matched.copy(
+                addedAt = current.addedAt,
+                isWatchlisted = current.isWatchlisted,
+                preferredEngine = current.preferredEngine,
+                externalSubtitlePath = matched.externalSubtitlePath ?: current.externalSubtitlePath,
+            )
+        }
+    )
 }

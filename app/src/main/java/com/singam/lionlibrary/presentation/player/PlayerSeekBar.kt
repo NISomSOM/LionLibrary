@@ -46,7 +46,6 @@ internal fun scrubPosition(fraction: Float, durationMs: Long): Long {
     return ((fraction.toDouble() * durationMs / 10).roundToLong() * 10).coerceIn(0L, durationMs)
 }
 
-/** Chapter containing [positionMs]: the last one starting at or before it; null without a title. */
 internal fun chapterAt(chapters: List<PlaybackChapter>, positionMs: Long): PlaybackChapter? =
     chapters.filter { it.startMs <= positionMs }.maxByOrNull { it.startMs }
 
@@ -234,6 +233,7 @@ private val PreviewChapters =
     )
 
 @Preview(name = "Seek bar with chapters", widthDp = 640)
+@Preview(name = "Seek bar, large font", widthDp = 640, fontScale = 2f)
 @Composable
 private fun SeekBarChaptersPreview() {
     SeekBarPreviewFrame { PlayerSeekBar({ 300_000 }, 1_400_000, PreviewChapters, {}, {}) }
@@ -249,10 +249,4 @@ private fun SeekBarPlainPreview() {
 @Composable
 private fun SeekBarUnknownPreview() {
     SeekBarPreviewFrame { PlayerSeekBar({ 0 }, 0, emptyList(), {}, {}) }
-}
-
-@Preview(name = "Seek bar, large font", widthDp = 640, fontScale = 2f)
-@Composable
-private fun SeekBarLargeFontPreview() {
-    SeekBarPreviewFrame { PlayerSeekBar({ 300_000 }, 1_400_000, PreviewChapters, {}, {}) }
 }

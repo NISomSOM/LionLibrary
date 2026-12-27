@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalView
@@ -116,6 +117,11 @@ val LocalLongPressOrigin = staticCompositionLocalOf<LongPressOrigin?> { null }
 class LongPressSource internal constructor(private val origin: LongPressOrigin?) {
     private val coordinates = Ref<LayoutCoordinates>()
     val modifier: Modifier = Modifier.onPlaced { coordinates.value = it }
+
+    internal fun boundsInRoot(): Rect? =
+        coordinates.value
+            ?.takeIf { it.isAttached }
+            ?.let { Rect(it.positionInRoot(), it.size.toSize()) }
 
     fun capture() {
         origin?.capture(coordinates.value)

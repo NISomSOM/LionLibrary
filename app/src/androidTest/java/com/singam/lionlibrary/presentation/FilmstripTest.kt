@@ -172,7 +172,7 @@ class FilmstripTest {
         compose.runOnIdle { back.onBackPressed() }
         compose.runOnIdle { assertEquals(listOf(PlayerAction.Pause), actions) }
         button.performTouchInput { click() }
-        compose.runOnIdle { assertEquals(PlayerAction.OnSeek(30_000L), actions.last()) }
+        compose.runOnIdle { assertEquals(PlayerAction.OnSeekBy(90_000L), actions.last()) }
     }
 
     @Test

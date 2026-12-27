@@ -39,13 +39,7 @@ class LibraryViewModelTest {
             val repository = FakeMediaRepository()
             val handle =
                 SavedStateHandle(mapOf("type" to "ANIME", "query" to "😀 %_", "watchlist" to true))
-            val vm =
-                LibraryViewModel(
-                    repository,
-                    handle,
-                    MarkMediaWatchedUseCase(repository, FakeWatchProgressRepository()),
-                    FakeDeletionRepository(),
-                )
+            val vm = viewModel(handle, repo = repository)
             backgroundScope.launch { vm.state.collect {} }
 
             vm.setInitialFilter(MediaFilter.MOVIES, listOf("Drama"))
@@ -54,6 +48,10 @@ class LibraryViewModelTest {
 
             assertThat(repository.queries.last())
                 .isEqualTo(LibraryQuery(text = "😀 %_", type = MediaFilter.ANIME))
+            vm.onAction(LibraryAction.QueryChanged(""))
+            advanceTimeBy(201)
+            runCurrent()
+            assertThat(repository.queries.last()).isEqualTo(LibraryQuery(type = MediaFilter.ANIME))
             vm.viewModelScope.cancel()
         }
 
@@ -61,13 +59,7 @@ class LibraryViewModelTest {
     fun `rapid searches cancel the previous database collection`() =
         runTest(dispatcher) {
             val repo = FakeMediaRepository()
-            val vm =
-                LibraryViewModel(
-                    repo,
-                    SavedStateHandle(),
-                    MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
-                    FakeDeletionRepository(),
-                )
+            val vm = viewModel(repo = repo)
             backgroundScope.launch { vm.state.collect {} }
 
             vm.onAction(LibraryAction.QueryChanged("slow"))
@@ -86,13 +78,7 @@ class LibraryViewModelTest {
     fun `nothing is observed until the screen collects and it stops after the grace period`() =
         runTest(dispatcher) {
             val repo = FakeMediaRepository()
-            val vm =
-                LibraryViewModel(
-                    repo,
-                    SavedStateHandle(),
-                    MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
-                    FakeDeletionRepository(),
-                )
+            val vm = viewModel(repo = repo)
             advanceTimeBy(1_000)
             assertThat(repo.subscriptions.active.value).isEqualTo(0)
 
@@ -119,14 +105,7 @@ class LibraryViewModelTest {
                             else emptyList()
                         }
                     }
-                val vm =
-                    LibraryViewModel(
-                        repo,
-                        SavedStateHandle(),
-                        MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
-                        FakeDeletionRepository(),
-                        watchlistOnly = watchlist,
-                    )
+                val vm = viewModel(repo = repo, watchlistOnly = watchlist)
                 backgroundScope.launch { vm.state.collect {} }
                 advanceTimeBy(201)
                 assertThat(repo.subscriptions.active.value).isEqualTo(1)
@@ -154,13 +133,7 @@ class LibraryViewModelTest {
     fun `collecting again after playback shows cached results without a loading state`() =
         runTest(dispatcher) {
             val repo = FakeMediaRepository().apply { browseAnswer = { listOf(media(1)) } }
-            val vm =
-                LibraryViewModel(
-                    repo,
-                    SavedStateHandle(),
-                    MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
-                    FakeDeletionRepository(),
-                )
+            val vm = viewModel(repo = repo)
             val first = backgroundScope.launch { vm.state.collect {} }
             advanceTimeBy(201)
             assertThat(vm.state.value.items.map { it.id }).containsExactly(1L)
@@ -181,13 +154,7 @@ class LibraryViewModelTest {
     fun `failed query clears the spinner and a new query clears the error`() =
         runTest(dispatcher) {
             val repo = FakeMediaRepository().apply { browseFailure = IllegalStateException("db") }
-            val vm =
-                LibraryViewModel(
-                    repo,
-                    SavedStateHandle(),
-                    MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
-                    FakeDeletionRepository(),
-                )
+            val vm = viewModel(repo = repo)
             backgroundScope.launch { vm.state.collect {} }
             advanceTimeBy(201)
 
@@ -222,25 +189,12 @@ class LibraryViewModelTest {
                         files.filter { !query.watchlistOnly || it.isWatchlisted }
                     }
                 }
-            val vm =
-                LibraryViewModel(
-                    repo,
-                    SavedStateHandle(),
-                    MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
-                    FakeDeletionRepository(),
-                )
+            val vm = viewModel(repo = repo)
             backgroundScope.launch { vm.state.collect {} }
             advanceTimeBy(201)
             assertThat(vm.state.value.items.single().title).isEqualTo("Cowboy Bebop")
             assertThat(vm.state.value.localEpisodes.values.single()).hasSize(2)
-            val watchlist =
-                LibraryViewModel(
-                    repo,
-                    SavedStateHandle(),
-                    MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
-                    FakeDeletionRepository(),
-                    watchlistOnly = true,
-                )
+            val watchlist = viewModel(repo = repo, watchlistOnly = true)
             backgroundScope.launch { watchlist.state.collect {} }
             watchlist.onAction(LibraryAction.QueryChanged("Bebop"))
             watchlist.onAction(LibraryAction.Reset)
@@ -254,13 +208,17 @@ class LibraryViewModelTest {
             vm.viewModelScope.cancel()
         }
 
-    private fun viewModel(handle: SavedStateHandle = SavedStateHandle()): LibraryViewModel {
-        val repo = FakeMediaRepository()
+    private fun viewModel(
+        handle: SavedStateHandle = SavedStateHandle(),
+        repo: FakeMediaRepository = FakeMediaRepository(),
+        watchlistOnly: Boolean = false,
+    ): LibraryViewModel {
         return LibraryViewModel(
             repo,
             handle,
             MarkMediaWatchedUseCase(repo, FakeWatchProgressRepository()),
             FakeDeletionRepository(),
+            watchlistOnly = watchlistOnly,
         )
     }
 

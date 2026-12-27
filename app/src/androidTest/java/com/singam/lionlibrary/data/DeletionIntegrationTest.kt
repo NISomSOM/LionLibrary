@@ -8,6 +8,7 @@ import com.singam.lionlibrary.data.repository.*
 import com.singam.lionlibrary.data.storage.*
 import com.singam.lionlibrary.domain.model.*
 import com.singam.lionlibrary.domain.repository.*
+import com.singam.lionlibrary.presentation.SettingsFake
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.junit.Assert.*
@@ -42,7 +43,6 @@ class DeletionIntegrationTest {
                 com.singam.lionlibrary.data.scanner.SafFolderLister(context),
                 parser,
             ),
-            parser,
             api,
             com.singam.lionlibrary.data.scanner.ImageCacheManager(
                 context,
@@ -433,7 +433,7 @@ private class MemoryDocuments : LibraryDocuments {
     }
 }
 
-private class DeletionSettings : SettingsRepository {
+private class DeletionSettings : SettingsRepository by SettingsFake() {
     val movies = MutableStateFlow("fixture|M|M")
     val shows = MutableStateFlow("fixture|S|S")
     override val moviesFolderUri = movies
@@ -441,13 +441,6 @@ private class DeletionSettings : SettingsRepository {
     val key = MutableStateFlow("")
     var lastScanWrites = 0
     override val tmdbApiKey = key
-    override val lastScanTime = flowOf(0L)
-    override val forceLibVlc = flowOf(false)
-    override val forceExternalPlayer = flowOf(false)
-    override val onlineSkipTimes = flowOf(false)
-    override val keyVerified = flowOf(false)
-    override val setupDismissed = flowOf(false)
-    override val scanSummary = flowOf(ScanSummary())
 
     override suspend fun setMoviesFolderUri(uri: String) {
         movies.value = uri
@@ -457,19 +450,7 @@ private class DeletionSettings : SettingsRepository {
         shows.value = uri
     }
 
-    override suspend fun setTmdbApiKey(key: String, verified: Boolean) {}
-
     override suspend fun setLastScanTime(time: Long) {
         lastScanWrites++
     }
-
-    override suspend fun setForceLibVlc(enabled: Boolean) {}
-
-    override suspend fun setForceExternalPlayer(enabled: Boolean) {}
-
-    override suspend fun setOnlineSkipTimes(enabled: Boolean) {}
-
-    override suspend fun setSetupDismissed(dismissed: Boolean) {}
-
-    override suspend fun setScanSummary(summary: ScanSummary) {}
 }

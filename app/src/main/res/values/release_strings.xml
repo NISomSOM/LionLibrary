@@ -31,7 +31,6 @@
     <string name="unwatched">Unwatched</string>
     <string name="watch_in_progress">In progress</string>
     <string name="watched">Watched</string>
-    <string name="genre">Genre</string>
     <string name="year">Year</string>
     <string name="clear_filters">Reset filters</string>
     <string name="library_empty">Your library is empty</string>
@@ -86,10 +85,8 @@
     <string name="ui_aspect_fit">Fit</string>
     <string name="ui_aspect_fill">Stretch</string>
     <string name="ui_aspect_zoom">Zoom</string>
-    <string name="ui_languages">Languages</string>
     <string name="ui_all">All</string>
     <string name="ui_unknown_language">Unknown</string>
-    <string name="ui_tracks">Tracks</string>
     <string name="ui_built_in">Built-in</string>
     <string name="ui_external">External</string>
     <string name="ui_style">Style</string>
@@ -127,7 +124,6 @@
     <string name="more_actions">More actions</string>
     <string name="episode_range">S%1$d E%2$d–E%3$d</string>
     <string name="episode_number">S%1$d E%2$d</string>
-    <string name="tmdb_rating">IMDB</string>
     <string name="show_key">Show key</string>
     <string name="history_cleared">Watch history cleared</string>
     <string name="clear_history">Clear watch history</string>
@@ -168,6 +164,5 @@
     <string name="license_anime_subtitle_font">Arimo — Open Font License</string>
     <string name="license_roboto_subtitle_font">Roboto — Open Font License</string>
     <string name="rating_value">%1$.1f</string>
-    <string name="star_rating_value">★ %1$.1f</string>
     <string name="tmdb_logo_description">The Movie Database</string>
 </resources>

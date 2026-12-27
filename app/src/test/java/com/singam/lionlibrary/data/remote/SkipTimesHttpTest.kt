@@ -9,11 +9,9 @@ import com.singam.lionlibrary.data.remote.api.TmdbApiService
 import com.singam.lionlibrary.di.skipTimesClient
 import com.singam.lionlibrary.di.skipTimesRetrofit
 import com.singam.lionlibrary.domain.model.*
-import com.singam.lionlibrary.domain.repository.SettingsRepository
+import com.singam.lionlibrary.testing.FakeSettingsRepository
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -242,7 +240,10 @@ class SkipTimesHttpTest {
         TmdbImdbIdDataSource(
             skipTimesRetrofit(server.url("/3/").toString(), OkHttpClient(), json)
                 .create(TmdbApiService::class.java),
-            SettingsWithKey(key),
+            FakeSettingsRepository().apply {
+                tmdbApiKey.value = key
+                keyVerified.value = true
+            },
         )
 
     @Test
@@ -267,36 +268,5 @@ class SkipTimesHttpTest {
     fun `without a TMDB key no request is made`() = runBlocking {
         assertThat(imdbSource("  ").imdbId(episode)).isEqualTo(OperationResult.Success(null))
         assertThat(server.requestCount).isEqualTo(0)
-    }
-
-    private class SettingsWithKey(key: String) : SettingsRepository {
-        override val keyVerified: Flow<Boolean> = flowOf(true)
-        override val setupDismissed: Flow<Boolean> = flowOf(true)
-        override val scanSummary: Flow<ScanSummary> = flowOf(ScanSummary())
-        override val tmdbApiKey: Flow<String> = flowOf(key)
-        override val moviesFolderUri: Flow<String> = flowOf("")
-        override val showsFolderUri: Flow<String> = flowOf("")
-        override val lastScanTime: Flow<Long> = flowOf(0)
-        override val forceLibVlc: Flow<Boolean> = flowOf(false)
-        override val forceExternalPlayer: Flow<Boolean> = flowOf(false)
-        override val onlineSkipTimes: Flow<Boolean> = flowOf(true)
-
-        override suspend fun setSetupDismissed(dismissed: Boolean) {}
-
-        override suspend fun setScanSummary(summary: ScanSummary) {}
-
-        override suspend fun setTmdbApiKey(key: String, verified: Boolean) {}
-
-        override suspend fun setMoviesFolderUri(uri: String) {}
-
-        override suspend fun setShowsFolderUri(uri: String) {}
-
-        override suspend fun setLastScanTime(time: Long) {}
-
-        override suspend fun setForceLibVlc(enabled: Boolean) {}
-
-        override suspend fun setForceExternalPlayer(enabled: Boolean) {}
-
-        override suspend fun setOnlineSkipTimes(enabled: Boolean) {}
     }
 }

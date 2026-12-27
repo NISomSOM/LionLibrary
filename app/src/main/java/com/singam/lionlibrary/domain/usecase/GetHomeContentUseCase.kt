@@ -3,6 +3,7 @@ package com.singam.lionlibrary.domain.usecase
 import com.singam.lionlibrary.domain.model.HomeContent
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
+import com.singam.lionlibrary.domain.model.genreList
 import com.singam.lionlibrary.domain.repository.MediaRepository
 import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -64,12 +65,9 @@ internal fun List<MediaItem>.sortedByTitle(): List<MediaItem> =
 internal fun genreShelves(items: List<MediaItem>): Map<String, List<MediaItem>> {
     val shelves = sortedMapOf<String, MutableList<MediaItem>>()
     items.forEach { item ->
-        item.genres
-            ?.split(",")
-            ?.map { it.trim() }
-            ?.filter { it.isNotEmpty() && !it.equals(ANIME_GENRE, ignoreCase = true) }
-            ?.distinct()
-            ?.forEach { genre -> shelves.getOrPut(genre) { mutableListOf() }.add(item) }
+        item.genreList
+            .filterNot { it.equals(ANIME_GENRE, ignoreCase = true) }
+            .forEach { genre -> shelves.getOrPut(genre) { mutableListOf() }.add(item) }
     }
     return shelves.mapValuesTo(sortedMapOf()) { (_, titles) -> titles.sortedByTitle() }
 }

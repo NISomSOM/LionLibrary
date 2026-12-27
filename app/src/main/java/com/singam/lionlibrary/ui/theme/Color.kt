@@ -3,7 +3,6 @@ package com.singam.lionlibrary.ui.theme
 import androidx.compose.ui.graphics.Color
 
 val OrangeAccent = Color(0xFFFF5722)
-val DarkOrangeAccent = Color(0xFFF44336)
 
 val DarkBackground = Color(0xFF0B0D10)
 val DarkSurface = Color(0xFF171A20)
@@ -18,4 +17,3 @@ val TextTertiary = Color(0xFFA1A8B2)
 val Hairline = Color(0xFF343B46)
 
 val ErrorRed = Color(0xFFCF6679)
-val SuccessGreen = Color(0xFF4CAF50)

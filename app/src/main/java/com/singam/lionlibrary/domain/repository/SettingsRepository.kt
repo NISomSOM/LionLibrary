@@ -10,10 +10,7 @@ import kotlinx.coroutines.flow.flowOf
 
 interface SettingsRepository {
     val keyVerified: Flow<Boolean>
-    val setupDismissed: Flow<Boolean>
     val scanSummary: Flow<ScanSummary>
-
-    suspend fun setSetupDismissed(dismissed: Boolean)
 
     suspend fun setScanSummary(summary: ScanSummary)
 
@@ -71,15 +68,15 @@ interface SettingsRepository {
 
     suspend fun setDetailsBlur(enabled: Boolean) {}
 
-    /**
-     * Whether the player draws chapter marks and the chapter name on the seek bar. Display only:
-     * chapter-based skip buttons work either way.
-     */
     val maxPlayerBrightness: Flow<Boolean>
         get() = flowOf(false)
 
     suspend fun setMaxPlayerBrightness(enabled: Boolean) {}
 
+    /**
+     * Whether the player draws chapter marks and the chapter name on the seek bar. Display only:
+     * chapter-based skip buttons work either way.
+     */
     val showChapters: Flow<Boolean>
         get() = flowOf(true)
 

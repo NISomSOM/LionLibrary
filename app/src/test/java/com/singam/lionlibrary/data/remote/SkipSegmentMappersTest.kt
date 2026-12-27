@@ -70,8 +70,23 @@ class SkipSegmentMappersTest {
             )
         assertThat(TheIntroDbMediaDto(hour + 120_001.0, segments).toSkipSegments(hour)).isEmpty()
         assertThat(TheIntroDbMediaDto(null, segments).toSkipSegments(hour)).isEmpty()
-        val noConfidence = listOf(TheIntroDbSegmentDto(null, 23_000.0, null, 5))
-        assertThat(TheIntroDbMediaDto(hour.toDouble(), noConfidence).toSkipSegments(hour)).isEmpty()
+        assertThat(TheIntroDbMediaDto(0.0, segments).toSkipSegments(0)).isEmpty()
+    }
+
+    @Test
+    fun `TheIntroDB confidence and release boundaries apply to live mapping`() {
+        val candidates =
+            listOf(0.4999, Double.NaN, Double.POSITIVE_INFINITY, null, 0.5).map {
+                TheIntroDbSegmentDto(null, 23_000.0, it)
+            }
+        val expected = SkipSegment(INTRO, 0, 23_000, SkipSource.THEINTRODB, 0.5)
+        assertThat(TheIntroDbMediaDto(hour + 2_000.0, candidates).toSkipSegments(hour))
+            .containsExactly(expected)
+        val approximate =
+            TheIntroDbMediaDto(hour - 2_001.0, candidates).toSkipSegments(hour).single()
+        assertThat(approximate).isEqualTo(expected.copy(referenceDurationMs = hour - 2_001))
+        assertThat(SkipSegmentPolicy.resolveOnline(approximate, emptyList(), hour))
+            .isEqualTo(expected.copy(isApproximate = true))
     }
 
     @Test

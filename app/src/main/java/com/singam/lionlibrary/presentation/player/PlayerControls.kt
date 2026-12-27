@@ -58,7 +58,7 @@ internal fun PlayerTopActions(
     isExternalLoading: Boolean,
     onInfoClick: () -> Unit,
     onLockClick: () -> Unit,
-    onExternalClick: () -> Unit,
+    onExternalClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onMinimizeClick: (() -> Unit)? = null,
 ) {
@@ -75,18 +75,20 @@ internal fun PlayerTopActions(
             PlayerTonalIconButton(onClick = onInfoClick) {
                 Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.ui_info))
             }
-            PlayerTonalIconButton(onClick = onExternalClick, enabled = !isExternalLoading) {
-                if (isExternalLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                } else {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = stringResource(R.string.ui_open_external),
-                    )
+            if (onExternalClick != null) {
+                PlayerTonalIconButton(onClick = onExternalClick, enabled = !isExternalLoading) {
+                    if (isExternalLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    } else {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = stringResource(R.string.ui_open_external),
+                        )
+                    }
                 }
             }
         }

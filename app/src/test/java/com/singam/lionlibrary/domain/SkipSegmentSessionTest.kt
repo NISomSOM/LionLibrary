@@ -11,9 +11,11 @@ import com.singam.lionlibrary.domain.repository.SkipSegmentRepository
 import com.singam.lionlibrary.domain.usecase.SkipSegmentSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
 
 /**
@@ -34,9 +36,11 @@ class SkipSegmentSessionTest {
         val answer: CompletableDeferred<OperationResult<List<SkipSegment>, DataError>>,
     )
 
-    private class FakeRepository : SkipSegmentRepository {
+    private class FakeRepository(val finishAfterCancellation: Boolean = false) :
+        SkipSegmentRepository {
         val requests = mutableListOf<Request>()
         var cancelled = 0
+        var lateReturns = 0
 
         override suspend fun onlineSegments(
             key: SkipLookupKey,
@@ -50,7 +54,8 @@ class SkipSegmentSessionTest {
                 return request.answer.await()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 cancelled++
-                throw e
+                if (!finishAfterCancellation) throw e
+                return withContext(NonCancellable) { request.answer.await() }.also { lateReturns++ }
             }
         }
     }
@@ -182,16 +187,23 @@ class SkipSegmentSessionTest {
     @Test
     fun `a late answer for the previous file is discarded`() =
         runTest(UnconfinedTestDispatcher()) {
-            val repository = FakeRepository()
+            val repository = FakeRepository(finishAfterCancellation = true)
             val session = session(repository)
             session.start(key)
             session.onPlayback(hour, emptyList())
             val stale = repository.requests.single().answer
             session.start(key.copy(episode = 2))
-            // Completing a cancelled request must not leak its answer into the new file.
+            session.onPlayback(hour, emptyList())
+            repository.requests
+                .last()
+                .answer
+                .complete(OperationResult.Success(listOf(onlineCredits)))
+
             stale.complete(OperationResult.Success(listOf(onlineIntro)))
-            assertThat(session.segments.value).isEmpty()
+
             assertThat(repository.cancelled).isEqualTo(1)
+            assertThat(repository.lateReturns).isEqualTo(1)
+            assertThat(session.segments.value).containsExactly(onlineCredits)
         }
 
     @Test

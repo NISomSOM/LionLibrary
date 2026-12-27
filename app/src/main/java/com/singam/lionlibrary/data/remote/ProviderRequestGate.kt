@@ -5,7 +5,6 @@ import com.singam.lionlibrary.domain.model.OperationResult
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,10 +47,11 @@ class ProviderRequestGate(
     }
 
     /** Waits for this provider's request spacing, then runs [block]. */
-    suspend fun <T> spaced(block: suspend () -> T): T {
+    internal suspend fun <T : Any> spaced(block: suspend () -> T): T? {
         spacing.withLock {
             val wait = nextAllowedAt - clock()
             if (wait > 0) delay(wait)
+            if (cooldownRemainingMs() > 0) return null
             nextAllowedAt = clock() + minIntervalMs
         }
         return block()
@@ -70,7 +70,7 @@ internal suspend fun <T : Any> ProviderRequestGate.call(
         if (cooldownRemainingMs() > 0) return OperationResult.Failure(DataError.SERVER)
         val retryable: DataError =
             try {
-                val response = spaced { request() }
+                val response = spaced(request) ?: return OperationResult.Failure(DataError.SERVER)
                 when (response.code()) {
                     in 200..299 -> return OperationResult.Success(response.body())
                     404 -> return OperationResult.Success(null)
@@ -83,8 +83,6 @@ internal suspend fun <T : Any> ProviderRequestGate.call(
                     in 500..599 -> DataError.SERVER
                     else -> return OperationResult.Failure(DataError.UNKNOWN)
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (_: SerializationException) {
                 return OperationResult.Failure(DataError.UNKNOWN)
             } catch (_: InterruptedIOException) {

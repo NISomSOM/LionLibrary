@@ -5,11 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.singam.lionlibrary.R
 import com.singam.lionlibrary.domain.model.*
-import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
-import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
-import com.singam.lionlibrary.domain.model.PlayerGesture
-import com.singam.lionlibrary.domain.model.PlayerGesturePreferences
-import com.singam.lionlibrary.domain.model.ScanProgress
 import com.singam.lionlibrary.domain.repository.FolderAccessRepository
 import com.singam.lionlibrary.domain.repository.MetadataRepository
 import com.singam.lionlibrary.domain.repository.OnlineSubtitleRepository

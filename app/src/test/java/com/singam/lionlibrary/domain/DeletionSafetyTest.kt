@@ -43,10 +43,12 @@ class DeletionSafetyTest {
 
     @Test
     fun `a second indexed show or movie blocks shared folder deletion`() {
-        val foreign = node("foreign", show.id, false, true)
+        val foreign = node("foreign", show.id, false, false)
+        val shared = tree(root, show, season, episode, foreign)
+        assertThat(DeletionSafety.showFolder(shared, setOf(episode.id), emptySet())).isEqualTo(show)
         assertThat(
                 DeletionSafety.showFolder(
-                    tree(root, show, season, episode, foreign),
+                    shared,
                     setOf(episode.id),
                     setOf(foreign.id),
                 )
@@ -123,8 +125,11 @@ class DeletionSafetyTest {
     @Test
     fun `subtitle and poster contents are included but never sibling folder contents`() {
         val subtitle = node("sub", season.id, false)
-        val storage = tree(root, show, season, episode, subtitle)
+        val poster = node("poster", show.id, false)
+        val sibling = node("sibling", root.id)
+        val unrelated = node("other", sibling.id, false)
+        val storage = tree(root, show, season, episode, subtitle, poster, sibling, unrelated)
         assertThat(storage.subtree(show.id))
-            .containsExactlyInAnyOrder(show.id, season.id, episode.id, subtitle.id)
+            .containsExactlyInAnyOrder(show.id, season.id, episode.id, subtitle.id, poster.id)
     }
 }

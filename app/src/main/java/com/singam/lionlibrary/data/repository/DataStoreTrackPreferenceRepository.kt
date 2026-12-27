@@ -10,7 +10,6 @@ import com.singam.lionlibrary.domain.model.TrackPreference
 import com.singam.lionlibrary.domain.repository.TrackPreferenceRepository
 import java.io.IOException
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 private val Context.trackPreferenceStore: DataStore<Preferences> by
@@ -30,8 +29,6 @@ class DataStoreTrackPreferenceRepository(context: Context) : TrackPreferenceRepo
             } ?: return null
         return try {
             json.decodeFromString<TrackPreference>(encoded)
-        } catch (_: SerializationException) {
-            null
         } catch (_: IllegalArgumentException) {
             null
         }

@@ -52,12 +52,13 @@ class RelatedMediaTest {
                 listOf(
                     media(2, title = "Alpha", genres = "Drama", type = MediaType.TV_SHOW),
                     media(3, title = "Zulu", genres = "Drama"),
+                    media(6, title = "Delta", genres = "Drama"),
                     media(4, title = "Beta", genres = "Drama,Crime,Mystery"),
                     media(5, title = "alpha", genres = "Crime,Drama", type = MediaType.ANIME),
                 ),
             )
         // 4 shares three, 5 shares two; 3 (same type as the movie) beats 2 despite its title.
-        assertThat(result.map { it.id }).containsExactly(4L, 5L, 3L, 2L)
+        assertThat(result.map { it.id }).containsExactly(4L, 5L, 6L, 3L, 2L)
     }
 
     @Test

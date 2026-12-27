@@ -23,7 +23,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
-// Hardware decoding check.
 @OptIn(UnstableApi::class)
 object CodecCapabilityChecker {
 
@@ -32,7 +31,6 @@ object CodecCapabilityChecker {
     // 5s timeout for probing.
     private const val PROBE_TIMEOUT_MS = 5_000L
 
-    // Cache video capabilities.
     private val videoCapabilityCache = ConcurrentHashMap<VideoCapabilityKey, Boolean>()
 
     // These formats can depend on optional platform decoders or the bundled FFmpeg extension.
@@ -108,7 +106,6 @@ object CodecCapabilityChecker {
 
                 var allTracksSupported = true
 
-                // Check video tracks
                 for (group in videoGroups) {
                     for (i in 0 until group.length) {
                         val format = group.getFormat(i)
@@ -129,7 +126,6 @@ object CodecCapabilityChecker {
                     }
                 }
 
-                // Check audio tracks
                 for (group in audioGroups) {
                     for (i in 0 until group.length) {
                         val format = group.getFormat(i)
@@ -199,7 +195,6 @@ object CodecCapabilityChecker {
                 )
                 .any { it.isFormatSupported(context, format) }
 
-    // Await ListenableFuture.
     private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { cancel(true) }
         addListener(

@@ -52,8 +52,6 @@ jobs:
         if: steps.scope.outputs.android != 'false'
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - run: chmod +x gradlew
-        if: steps.scope.outputs.android != 'false'
       # testDebugUnitTest includes the Robolectric Compose UI tests (JVM, no emulator).
       - name: Check formatting, unit tests and debug lint
         if: steps.scope.outputs.android != 'false'

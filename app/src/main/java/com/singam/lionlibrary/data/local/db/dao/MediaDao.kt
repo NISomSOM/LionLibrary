@@ -9,14 +9,17 @@ import kotlinx.coroutines.flow.Flow
 
 data class MediaFileLocation(val id: Long, val filePath: String)
 
-/** Fields needed to skip known files and preserve local choices when a raw file is matched. */
+data class RawEpisodeMatch(
+    val rawId: Long,
+    val isWatchlisted: Boolean,
+    val showId: Long,
+    val episodeId: Long,
+)
+
 data class ScanMediaFile(
     val id: Long,
     val filePath: String,
     val isUnidentified: Boolean,
-    val addedAt: Long,
-    val isWatchlisted: Boolean,
-    val preferredEngine: String,
     val externalSubtitlePath: String?,
 )
 
@@ -27,7 +30,7 @@ interface MediaDao {
 
     @Query(
         """
-        SELECT id, filePath, isUnidentified, addedAt, isWatchlisted, preferredEngine, externalSubtitlePath
+        SELECT id, filePath, isUnidentified, externalSubtitlePath
         FROM media WHERE filePath IS NOT NULL
         """
     )
@@ -63,6 +66,15 @@ interface MediaDao {
     /** Raw "local file" rows for these files (one query per scanner write batch). */
     @Query("SELECT * FROM media WHERE isUnidentified = 1 AND filePath IN (:paths)")
     suspend fun getUnidentifiedByFilePaths(paths: List<String>): List<MediaEntity>
+
+    @Query(
+        """
+        SELECT m.id AS rawId, m.isWatchlisted, e.showId, e.id AS episodeId
+        FROM media m JOIN episodes e ON m.filePath = e.filePath
+        WHERE m.isUnidentified = 1 AND m.filePath IN (:paths)
+        """
+    )
+    suspend fun rawEpisodeMatches(paths: List<String>): List<RawEpisodeMatch>
 
     /** Unidentified rows whose file is also an episode row: duplicates from older scans. */
     @Query(

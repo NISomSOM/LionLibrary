@@ -1,5 +1,4 @@
 <resources>
-    <string name="browse_category">Browse %1$s</string>
     <string name="show_more">Show more</string>
     <string name="show_less">Show less</string>
     <string name="choose_folder">Choose folder</string>

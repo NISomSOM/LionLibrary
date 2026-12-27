@@ -30,15 +30,7 @@ object ImageFocus {
         }
         val total = energy.sum()
         if (total <= 1e-6) return .5f
-        // Small smoothing so a single sharp column cannot dominate.
-        var weighted = 0.0
-        for (x in 0 until width) {
-            val smooth =
-                (energy[x] * 2 +
-                    energy.getOrElse(x - 1) { 0.0 } +
-                    energy.getOrElse(x + 1) { 0.0 }) / 4
-            weighted += smooth * (x + .5)
-        }
+        val weighted = energy.indices.sumOf { x -> energy[x] * (x + .5) }
         val centroid = (weighted / total / width).toFloat()
         val pulled = .5f + (centroid - .5f) * CONFIDENCE
         return pulled.coerceIn(MIN_FOCUS, MAX_FOCUS)

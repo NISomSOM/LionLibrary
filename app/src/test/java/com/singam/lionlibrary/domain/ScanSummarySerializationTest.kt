@@ -8,19 +8,34 @@ import com.singam.lionlibrary.domain.model.ScanSummary
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.provider.ValueSource
 
 class ScanSummarySerializationTest {
     // Break vectors: summaries stored before the enum (plain strings and "" while running), an
     // unknown/damaged name, lower-case look-alikes, and every constant round-tripping by name.
 
     @ParameterizedTest
-    @EnumSource(ScanOutcome::class)
-    fun `every outcome is stored under its exact legacy name`(outcome: ScanOutcome) {
+    @ValueSource(
+        strings =
+            [
+                "COMPLETE",
+                "API_KEY_MISSING",
+                "INVALID_API_KEY",
+                "NO_INTERNET",
+                "PERMISSION_REVOKED",
+                "CANCELLED",
+                "ERROR",
+                "INTERRUPTED",
+            ]
+    )
+    fun `every outcome is stored under its exact legacy name`(stored: String) {
+        val outcome = ScanOutcome.valueOf(stored)
         val encoded = Json.encodeToString(ScanSummary.serializer(), ScanSummary(outcome = outcome))
 
-        assertThat(encoded.contains("\"outcome\":\"${outcome.name}\"")).isEqualTo(true)
-        assertThat(Json.decodeFromString(ScanSummary.serializer(), encoded).outcome)
+        assertThat(encoded.contains("\"outcome\":\"$stored\"")).isEqualTo(true)
+        assertThat(
+                Json.decodeFromString(ScanSummary.serializer(), """{"outcome":"$stored"}""").outcome
+            )
             .isEqualTo(outcome)
     }
 

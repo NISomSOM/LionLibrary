@@ -63,8 +63,7 @@ fun TheIntroDbMediaDto.toSkipSegments(fileDurationMs: Long): List<SkipSegment> {
     val groupDuration = groupDurationMs?.toProviderMs()
     fun List<TheIntroDbSegmentDto>?.valid(type: SkipSegmentType) =
         orEmpty().mapNotNull { dto ->
-            if (dto.confidence == null || dto.confidence < SkipSegmentPolicy.MIN_CONFIDENCE)
-                return@mapNotNull null
+            if (!SkipSegmentPolicy.hasEnoughConfidence(dto.confidence)) return@mapNotNull null
             referenced(
                 type,
                 dto.startMs,

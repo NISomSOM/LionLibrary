@@ -10,12 +10,15 @@ import com.singam.lionlibrary.domain.model.CastMember
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.Season
 import com.singam.lionlibrary.domain.model.TitleCredits
+import com.singam.lionlibrary.domain.repository.MediaRepository
+import com.singam.lionlibrary.domain.repository.WatchProgressRepository
 import com.singam.lionlibrary.presentation.common.UiText
 import com.singam.lionlibrary.presentation.details.DetailsAction
 import com.singam.lionlibrary.presentation.details.DetailsEvent
 import com.singam.lionlibrary.presentation.details.DetailsViewModel
 import com.singam.lionlibrary.presentation.player.ExternalPlaybackRouter
 import com.singam.lionlibrary.testing.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -45,14 +48,14 @@ class DetailsViewModelTest {
 
     @AfterEach fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(id: Long, season: Int? = null) =
+    private fun viewModel(
+        id: Long,
+        handle: SavedStateHandle = SavedStateHandle(mapOf("mediaId" to id)),
+        media: MediaRepository = this.media,
+        history: WatchProgressRepository = this.history,
+    ) =
         DetailsViewModel(
-            SavedStateHandle(
-                buildMap {
-                    put("mediaId", id)
-                    if (season != null) put("season", season)
-                }
-            ),
+            handle,
             media,
             history,
             UnusedLaunchPlayer(),
@@ -164,6 +167,51 @@ class DetailsViewModelTest {
         }
 
     @Test
+    fun `failed watchlist writes show an error and leave the observed row unchanged`() =
+        runTest(dispatcher) {
+            media.put(media(7))
+            val broken =
+                object : MediaRepository by media {
+                    override suspend fun toggleWatchlist(id: Long) = error("disk full")
+                }
+            val vm = viewModel(7, media = broken)
+            backgroundScope.launch { vm.state.collect {} }
+            vm.events.test {
+                vm.onAction(DetailsAction.ToggleWatchlist)
+                assertThat(awaitItem())
+                    .isEqualTo(DetailsEvent.ShowError(UiText.Resource(R.string.error_storage)))
+            }
+            assertThat(vm.state.value.media?.isWatchlisted).isEqualTo(false)
+            vm.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `failed start writes still play the selected episode while cancellation stops navigation`() =
+        runTest(dispatcher) {
+            show()
+            val broken =
+                object : WatchProgressRepository by history {
+                    override suspend fun markAsStarted(mediaId: Long, episodeId: Long) {
+                        if (episodeId == 31L) throw CancellationException()
+                        error("disk full")
+                    }
+                }
+            val vm = viewModel(3, history = broken)
+            backgroundScope.launch { vm.state.collect {} }
+            vm.events.test {
+                vm.onAction(DetailsAction.OnPlayEpisode(31))
+                runCurrent()
+                expectNoEvents()
+                vm.onAction(DetailsAction.OnPlayEpisode(33))
+                assertThat(awaitItem())
+                    .isEqualTo(DetailsEvent.ShowError(UiText.Resource(R.string.error_storage)))
+                assertThat(awaitItem())
+                    .isEqualTo(DetailsEvent.NavigateToPlayer(MediaType.TV_SHOW, 33))
+            }
+            vm.viewModelScope.cancel()
+        }
+
+    @Test
     fun `history written elsewhere updates watched state live`() =
         runTest(dispatcher) {
             media.put(media(7))
@@ -207,7 +255,8 @@ class DetailsViewModelTest {
     fun `restored season that no longer exists falls back to the first season`() =
         runTest(dispatcher) {
             show()
-            val vm = viewModel(3, season = 9)
+            val vm =
+                viewModel(3, SavedStateHandle(mapOf<String, Any>("mediaId" to 3L, "season" to 9)))
             backgroundScope.launch { vm.state.collect {} }
 
             assertThat(vm.state.value.selectedSeasonNumber).isEqualTo(1)
@@ -219,7 +268,8 @@ class DetailsViewModelTest {
     fun `season choice is saved and switches the episode list`() =
         runTest(dispatcher) {
             show()
-            val handleVm = viewModel(3)
+            val handle = SavedStateHandle(mapOf("mediaId" to 3L))
+            val handleVm = viewModel(3, handle)
             backgroundScope.launch { handleVm.state.collect {} }
 
             handleVm.onAction(DetailsAction.OnSeasonSelected(2))
@@ -227,6 +277,12 @@ class DetailsViewModelTest {
             assertThat(handleVm.state.value.selectedSeasonNumber).isEqualTo(2)
             assertThat(handleVm.state.value.episodes.map { it.id }).containsExactly(41L)
             handleVm.viewModelScope.cancel()
+
+            val restored = viewModel(3, handle)
+            backgroundScope.launch { restored.state.collect {} }
+            assertThat(restored.state.value.selectedSeasonNumber).isEqualTo(2)
+            assertThat(restored.state.value.episodes.map { it.id }).containsExactly(41L)
+            restored.viewModelScope.cancel()
         }
 
     @Test

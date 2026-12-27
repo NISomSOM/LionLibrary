@@ -8,7 +8,6 @@ import com.singam.lionlibrary.data.mapper.toMediaItem
 import com.singam.lionlibrary.data.mapper.toSeason
 import com.singam.lionlibrary.domain.model.Episode
 import com.singam.lionlibrary.domain.model.LibraryQuery
-import com.singam.lionlibrary.domain.model.MediaFilter
 import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.domain.model.MediaType
 import com.singam.lionlibrary.domain.model.Season
@@ -69,9 +68,6 @@ class RoomMediaRepository(
     override fun getByType(type: MediaType): Flow<List<MediaItem>> {
         return mediaDao.getByType(type.name).map { entities -> entities.map { it.toMediaItem() } }
     }
-
-    override fun search(query: String, filter: MediaFilter): Flow<List<MediaItem>> =
-        browse(LibraryQuery(text = query, type = filter))
 
     override fun getRecentlyAdded(): Flow<List<MediaItem>> {
         return mediaDao.getRecentlyAdded().map { entities -> entities.map { it.toMediaItem() } }

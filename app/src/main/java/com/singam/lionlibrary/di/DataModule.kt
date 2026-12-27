@@ -32,7 +32,6 @@ import com.singam.lionlibrary.data.scanner.FolderScanner
 import com.singam.lionlibrary.data.scanner.ImageCacheManager
 import com.singam.lionlibrary.data.scanner.SafFolderLister
 import com.singam.lionlibrary.data.storage.*
-import com.singam.lionlibrary.data.storage.SafFolderAccessRepository
 import com.singam.lionlibrary.domain.repository.ArtworkRepository
 import com.singam.lionlibrary.domain.repository.FolderAccessRepository
 import com.singam.lionlibrary.domain.repository.LetterboxdRepository
@@ -115,7 +114,6 @@ val dataModule = module {
             get(),
             get(),
             get(),
-            get(),
         )
     } bind ScanLibraryUseCase::class
 
@@ -124,7 +122,7 @@ val dataModule = module {
         AndroidScanCoordinator(androidContext(), get(), get(), get(), scheduler::afterScan)
     } bind ScanCoordinator::class
 
-    single { AndroidLaunchPlayerUseCase(androidContext()) } bind LaunchPlayerUseCase::class
+    single { AndroidLaunchPlayerUseCase() } bind LaunchPlayerUseCase::class
 
     single { WebLetterboxdRepository(get(), get()) } bind LetterboxdRepository::class
     singleOf(::WebTitleRatingLinks) bind TitleRatingLinks::class

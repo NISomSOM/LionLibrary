@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test
  * Old-vs-new parity for the folder traversal rewrite. Both scanners get the same tree and must
  * produce identical candidate lists, in the same order, down to every URI and subtitle match.
  *
- * [candidate] is the production [FolderClassifier]; the reference is the frozen pre-rewrite copy.
+ * [classifier] is the production [FolderClassifier]; the reference is the frozen pre-rewrite copy.
  * The real-layout test also writes the reference output to build/scanner-parity for review.
  *
  * Break vectors: subtitle ties (.srt vs .ass with one basename), uppercase extensions, files with
@@ -28,12 +28,6 @@ class ScannerParityTest {
     private val parser = FileNameParser()
     private val legacy = LegacyFolderScanner(parser)
 
-    private interface Scanner {
-        fun movies(root: ScanNode, excludeKey: String?): List<ParityCandidate>
-
-        fun shows(root: ScanNode): List<ParityCandidate>
-    }
-
     // The production classifier, fed the same in-memory tree through its lister interface.
     private val classifier =
         FolderClassifier<String>(parser) { parent ->
@@ -45,15 +39,6 @@ class ScannerParityTest {
         nodes[node.uri] = node
         return FolderEntry(node.name, node.isDirectory, node.isFile, node.uri, node.documentKey)
     }
-
-    private val candidate: Scanner =
-        object : Scanner {
-            override fun movies(root: ScanNode, excludeKey: String?) =
-                classifier.scanMovies(entry(root), excludeKey).map { it.toParity() }
-
-            override fun shows(root: ScanNode) =
-                classifier.scanShows(entry(root)).map { it.toParity() }
-        }
 
     private fun ScannedCandidate<String>.toParity(): ParityCandidate =
         when (this) {
@@ -79,13 +64,19 @@ class ScannerParityTest {
 
     private fun assertMoviesMatch(tree: ScanTreeBuilder, excludeKey: String? = null): String {
         val before = legacy.scanMoviesFolder(tree.root, excludeKey).render()
-        assertThat(candidate.movies(tree.root, excludeKey).render()).isEqualTo(before)
+        assertThat(
+                classifier.scanMovies(entry(tree.root), excludeKey).map { it.toParity() }.render()
+            )
+            .isEqualTo(before)
         return before
     }
 
+    private fun shows(root: ScanNode) =
+        classifier.scanShows(entry(root)).map { it.toParity() }.render()
+
     private fun assertShowsMatch(tree: ScanTreeBuilder): String {
         val before = legacy.scanShowsFolder(tree.root).render()
-        assertThat(candidate.shows(tree.root).render()).isEqualTo(before)
+        assertThat(shows(tree.root)).isEqualTo(before)
         return before
     }
 
@@ -174,7 +165,7 @@ class ScannerParityTest {
         val showsFolder = binge.dir("Shows")
         val bingeMovies = assertMoviesMatch(binge, excludeKey = showsFolder.documentKey)
         val bingeShows = legacy.scanShowsFolder(showsFolder).render()
-        assertThat(candidate.shows(showsFolder).render()).isEqualTo(bingeShows)
+        assertThat(shows(showsFolder)).isEqualTo(bingeShows)
         File(out, "legacy-friend-movies.txt").writeText(bingeMovies, Charsets.UTF_8)
         File(out, "legacy-friend-shows.txt").writeText(bingeShows, Charsets.UTF_8)
     }

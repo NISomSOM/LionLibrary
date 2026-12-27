@@ -37,7 +37,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-// ExoPlayer implementation.
 @OptIn(UnstableApi::class)
 class ExoPlayerEngine(
     context: Context,
@@ -234,91 +233,45 @@ class ExoPlayerEngine(
         exoPlayer.seekTo(positionMs)
     }
 
-    override fun getAudioTracks(): List<EngineTrackInfo> {
-        val tracks = exoPlayer.currentTracks
-        val result = mutableListOf<EngineTrackInfo>()
-        tracks.groups
-            .filter { it.type == C.TRACK_TYPE_AUDIO }
-            .forEach { group ->
-                for (i in 0 until group.length) {
-                    val format = group.getTrackFormat(i)
-                    val isSelected = group.isTrackSelected(i)
-                    result.add(
-                        EngineTrackInfo(
-                            id = "${group.mediaTrackGroup.id}_$i",
-                            label =
-                                trackLabel(
-                                    format,
-                                    appContext.getString(
-                                        R.string.player_audio_track_fallback,
-                                        result.size + 1,
-                                    ),
-                                ),
-                            isSelected = isSelected,
-                            language = format.language?.takeIf { it.isNotBlank() && it != "und" },
-                            codec = PlayerCodecNames.fromMime(format.sampleMimeType),
-                            channels = format.channelCount.takeIf { it > 0 },
-                            sampleRateHz = format.sampleRate.takeIf { it > 0 },
-                        )
-                    )
-                }
+    override fun getAudioTracks() = tracksOfType(C.TRACK_TYPE_AUDIO)
+
+    override fun getSubtitleTracks() = tracksOfType(C.TRACK_TYPE_TEXT)
+
+    private inline fun forEachTrack(type: Int, visit: (Tracks.Group, Int, String) -> Unit) {
+        for (group in exoPlayer.currentTracks.groups) {
+            if (group.type != type) continue
+            for (index in 0 until group.length) {
+                visit(group, index, "${group.mediaTrackGroup.id}_$index")
             }
-        return result
+        }
     }
 
-    override fun selectAudioTrack(id: String) {
-        val tracks = exoPlayer.currentTracks
-        tracks.groups
-            .filter { it.type == C.TRACK_TYPE_AUDIO }
-            .forEach { group ->
-                for (i in 0 until group.length) {
-                    val trackId = "${group.mediaTrackGroup.id}_$i"
-                    if (trackId == id) {
-                        exoPlayer.trackSelectionParameters =
-                            exoPlayer.trackSelectionParameters
-                                .buildUpon()
-                                .setOverrideForType(
-                                    TrackSelectionOverride(group.mediaTrackGroup, i)
-                                )
-                                .build()
-                        return
-                    }
-                }
+    private fun tracksOfType(type: Int): List<EngineTrackInfo> {
+        val text = type == C.TRACK_TYPE_TEXT
+        val disabled = text && type in exoPlayer.trackSelectionParameters.disabledTrackTypes
+        val fallback =
+            if (text) R.string.player_subtitle_track_fallback
+            else R.string.player_audio_track_fallback
+        return buildList {
+            forEachTrack(type) { group, index, id ->
+                val format = group.getTrackFormat(index)
+                add(
+                    EngineTrackInfo(
+                        id = id,
+                        label = trackLabel(format, appContext.getString(fallback, size + 1)),
+                        isSelected = group.isTrackSelected(index) && !disabled,
+                        language = format.language?.takeIf { it.isNotBlank() && it != "und" },
+                        codec = PlayerCodecNames.fromMime(format.sampleMimeType),
+                        channels = format.channelCount.takeIf { !text && it > 0 },
+                        sampleRateHz = format.sampleRate.takeIf { !text && it > 0 },
+                        isExternal = text && format.id?.endsWith(SIDECAR_SUBTITLE_ID) == true,
+                    )
+                )
             }
+        }
     }
 
-    override fun getSubtitleTracks(): List<EngineTrackInfo> {
-        val tracks = exoPlayer.currentTracks
-        val isDisabled =
-            exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
-        val result = mutableListOf<EngineTrackInfo>()
-        tracks.groups
-            .filter { it.type == C.TRACK_TYPE_TEXT }
-            .forEach { group ->
-                for (i in 0 until group.length) {
-                    val format = group.getTrackFormat(i)
-                    val isSelected = group.isTrackSelected(i) && !isDisabled
-                    result.add(
-                        EngineTrackInfo(
-                            id = "${group.mediaTrackGroup.id}_$i",
-                            label =
-                                trackLabel(
-                                    format,
-                                    appContext.getString(
-                                        R.string.player_subtitle_track_fallback,
-                                        result.size + 1,
-                                    ),
-                                ),
-                            isSelected = isSelected,
-                            language = format.language?.takeIf { it.isNotBlank() && it != "und" },
-                            codec = PlayerCodecNames.fromMime(format.sampleMimeType),
-                            isExternal = format.id?.endsWith(SIDECAR_SUBTITLE_ID) == true,
-                        )
-                    )
-                }
-            }
-        return result
-    }
+    override fun selectAudioTrack(id: String) = selectTrack(C.TRACK_TYPE_AUDIO, id)
 
     override fun resetToDefaultTrackSelection() {
         exoPlayer.trackSelectionParameters =
@@ -337,25 +290,20 @@ class ExoPlayerEngine(
                     .build()
             return
         }
-        val tracks = exoPlayer.currentTracks
-        tracks.groups
-            .filter { it.type == C.TRACK_TYPE_TEXT }
-            .forEach { group ->
-                for (i in 0 until group.length) {
-                    val trackId = "${group.mediaTrackGroup.id}_$i"
-                    if (trackId == id) {
-                        exoPlayer.trackSelectionParameters =
-                            exoPlayer.trackSelectionParameters
-                                .buildUpon()
-                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                .setOverrideForType(
-                                    TrackSelectionOverride(group.mediaTrackGroup, i)
-                                )
-                                .build()
-                        return
-                    }
-                }
-            }
+        selectTrack(C.TRACK_TYPE_TEXT, id)
+    }
+
+    private fun selectTrack(type: Int, id: String) {
+        forEachTrack(type) { group, index, trackId ->
+            if (trackId != id) return@forEachTrack
+            val selection = exoPlayer.trackSelectionParameters.buildUpon()
+            if (type == C.TRACK_TYPE_TEXT) selection.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            exoPlayer.trackSelectionParameters =
+                selection
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index))
+                    .build()
+            return
+        }
     }
 
     override fun attachToView(container: ViewGroup) {
@@ -577,16 +525,11 @@ class ExoPlayerEngine(
         exoPlayer.release()
     }
 
-    // Current position.
     override val currentPositionMs: Long
         get() = exoPlayer.currentPosition
 
-    // Duration.
     override val durationMs: Long
         get() = exoPlayer.duration.coerceAtLeast(0L)
-
-    // Stop playback.
-    override fun stop() = exoPlayer.stop()
 
     /**
      * Media3 attaches MKV chapters and MP4 Nero/QuickTime chapters to the track formats' metadata;

@@ -63,7 +63,7 @@ class ScanFileQueriesTest {
             assertEquals(2, files.size)
             val index = ScanIndex(files, db.episodeDao().filesForScan())
             assertEquals(
-                ScanMediaFile(1, rawPath, true, 123L, true, "LIBVLC", "a.srt"),
+                ScanMediaFile(1, rawPath, true, "a.srt"),
                 index.media(rawPath),
             )
             assertFalse(requireNotNull(index.media(moviePath)).isUnidentified)
@@ -76,6 +76,23 @@ class ScanFileQueriesTest {
                 EpisodeBackfill(8, null),
                 index.episodeBackfill(subtitled.filePath, 8, "new.srt"),
             )
+            db.mediaDao().toggleWatchlist(raw.id)
+            val match =
+                raw.toMediaEntity()
+                    .copy(
+                        isUnidentified = false,
+                        addedAt = 1000L,
+                        preferredEngine = "EXOPLAYER",
+                        externalSubtitlePath = null,
+                    )
+            db.storeScannedMovies(listOf(match))
+            assertEquals(
+                raw.toMediaEntity().copy(isWatchlisted = false, isUnidentified = false),
+                db.mediaDao().getById(raw.id),
+            )
+            db.mediaDao().deleteById(raw.id)
+            db.storeScannedMovies(listOf(match))
+            assertEquals(null, db.mediaDao().getById(raw.id))
         } finally {
             db.close()
         }

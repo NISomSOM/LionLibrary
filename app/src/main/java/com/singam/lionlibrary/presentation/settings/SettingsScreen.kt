@@ -4,11 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -464,8 +467,20 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CreatorButton("Jayacharan", "JayacharanR", onOpenLink, Modifier.weight(1f))
-                    CreatorButton("Nisith", "NISomSOM", onOpenLink, Modifier.weight(1f))
+                    CreatorButton(
+                        name = "Jayacharan",
+                        handle = "JayacharanR",
+                        avatar = R.drawable.github_jayacharanr,
+                        onOpenLink = onOpenLink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CreatorButton(
+                        name = "Nisith",
+                        handle = "NISomSOM",
+                        avatar = R.drawable.github_nisomsom,
+                        onOpenLink = onOpenLink,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -552,11 +567,18 @@ fun SettingsScreen(
 private fun CreatorButton(
     name: String,
     handle: String,
+    @DrawableRes avatar: Int,
     onOpenLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     OutlinedButton(onClick = { onOpenLink("https://github.com/$handle") }, modifier = modifier) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(
+            painter = painterResource(avatar),
+            contentDescription = null,
+            modifier = Modifier.size(40.dp).clip(CircleShape),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column {
             Text(stringResource(R.string.follow_creator, name))
             Text(
                 "@$handle",

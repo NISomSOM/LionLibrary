@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +58,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun SettingsRoot(
     snackbarHostState: SnackbarHostState,
+    onOpenLink: (String) -> Unit,
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -117,6 +119,7 @@ fun SettingsRoot(
         onMovies = { movies.launch(null) },
         onShows = { shows.launch(null) },
         notices = notices,
+        onOpenLink = onOpenLink,
     )
 }
 
@@ -130,6 +133,7 @@ fun SettingsScreen(
     onShows: () -> Unit,
     modifier: Modifier = Modifier,
     notices: List<LicenseNotice> = emptyList(),
+    onOpenLink: (String) -> Unit = {},
 ) {
     var selectedNotice by remember { mutableStateOf<LicenseNotice?>(null) }
     var showCredits by remember { mutableStateOf(false) }
@@ -446,6 +450,24 @@ fun SettingsScreen(
             TextButton(onClick = { showCredits = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.about))
             }
+            SettingsSection(stringResource(R.string.creators)) {
+                FilledTonalButton(
+                    onClick = { onOpenLink("https://github.com/NISomSOM/LionLibrary") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Outlined.StarOutline, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.star_lionlibrary))
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CreatorButton("Jayacharan", "JayacharanR", onOpenLink, Modifier.weight(1f))
+                    CreatorButton("Nisith", "NISomSOM", onOpenLink, Modifier.weight(1f))
+                }
+            }
         }
     }
     if (state.showClearHistoryDialog)
@@ -523,6 +545,25 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun CreatorButton(
+    name: String,
+    handle: String,
+    onOpenLink: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(onClick = { onOpenLink("https://github.com/$handle") }, modifier = modifier) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.follow_creator, name))
+            Text(
+                "@$handle",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

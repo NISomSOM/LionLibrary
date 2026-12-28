@@ -210,6 +210,30 @@ class ReleaseUiTest {
     }
 
     @Test
+    fun settingsLinkToTheRepositoryAndBothCreators() {
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            LionLibraryTheme {
+                SettingsScreen(SettingsState(), {}, {}, {}, onOpenLink = { opened.add(it) })
+            }
+        }
+        compose.onNodeWithText("Creators").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Star LionLibrary on GitHub").performScrollTo().performClick()
+        compose.onNodeWithText("Follow Jayacharan").performScrollTo().performClick()
+        compose.onNodeWithText("Follow Nisith").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(
+                listOf(
+                    "https://github.com/NISomSOM/LionLibrary",
+                    "https://github.com/JayacharanR",
+                    "https://github.com/NISomSOM",
+                ),
+                opened,
+            )
+        }
+    }
+
+    @Test
     fun movieRatingsKeepTheLetterboxdScoreReadableAndLinkReachableAtLargeText() {
         val letterboxdRating = 4.1f
         val item =

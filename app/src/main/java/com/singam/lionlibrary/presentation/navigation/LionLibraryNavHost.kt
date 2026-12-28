@@ -195,7 +195,9 @@ fun LionLibraryNavHost(
                     )
                 }
             }
-            composable<SettingsRoute> { SettingsRoot(snackbarHostState) }
+            composable<SettingsRoute> {
+                SettingsRoot(snackbarHostState, onOpenLink = openExternalLink)
+            }
             composable<DetailsRoute>(
                 // A page opened from a poster shares that poster with the card: the poster
                 // flies in the shared transition overlay while the page itself only fades,

@@ -5,6 +5,7 @@ import com.singam.lionlibrary.data.intro.IntroMatchCache
 import com.singam.lionlibrary.data.intro.IntroMatchScheduler
 import com.singam.lionlibrary.data.local.preferences.PreferencesManager
 import com.singam.lionlibrary.data.player.AndroidLaunchPlayerUseCase
+import com.singam.lionlibrary.data.remote.GitHubAvatarCache
 import com.singam.lionlibrary.data.remote.ImdbIdDataSource
 import com.singam.lionlibrary.data.remote.ProviderRequestGate
 import com.singam.lionlibrary.data.remote.RetrofitSkipDbDataSource
@@ -71,6 +72,7 @@ val dataModule = module {
     single { SafFolderLister(androidContext()) }
     single { FolderScanner(get(), get()) }
 
+    single { GitHubAvatarCache(androidContext().noBackupFilesDir, get()) }
     single { ImageCacheManager(androidContext(), get()) } bind ArtworkRepository::class
 
     single {

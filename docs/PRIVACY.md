@@ -20,6 +20,12 @@ Tapping a rating opens the corresponding title on IMDb or Letterboxd. An IMDb ta
 look up the title's IMDb ID using its TMDB ID. If a direct link is unavailable, the app
 opens a search for the title and year.
 
+Opening or returning to Settings checks for new creator pictures on GitHub
+(`avatars.githubusercontent.com`) when the saved pictures are at least five minutes old
+or missing. Requests contain the creators' public GitHub IDs and the requested image size.
+The last successfully downloaded pictures stay in private storage for offline use and
+are excluded from backups.
+
 Library searches stay on the device unless you tap **Search in LionDownloader** after
 a search finds no matches. LionLibrary then sends the search text and media category
 to LionDownloader, which searches its configured providers. You choose whether to

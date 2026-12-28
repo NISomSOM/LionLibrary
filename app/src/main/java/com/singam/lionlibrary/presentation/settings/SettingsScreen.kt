@@ -25,6 +25,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -36,8 +39,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.singam.lionlibrary.R
+import com.singam.lionlibrary.data.remote.GitHubAvatarCache
 import com.singam.lionlibrary.domain.model.DataError
 import com.singam.lionlibrary.domain.model.DoubleTapSeekDirection
 import com.singam.lionlibrary.domain.model.DoubleTapSeekDuration
@@ -57,6 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 @Composable
 fun SettingsRoot(
@@ -122,8 +128,23 @@ fun SettingsRoot(
         onMovies = { movies.launch(null) },
         onShows = { shows.launch(null) },
         notices = notices,
+        jayacharanAvatar = creatorAvatar(154444571L, R.drawable.github_jayacharanr),
+        nisithAvatar = creatorAvatar(163893487L, R.drawable.github_nisomsom),
         onOpenLink = onOpenLink,
     )
+}
+
+@Composable
+private fun creatorAvatar(userId: Long, @DrawableRes fallback: Int): Painter {
+    val cache = koinInject<GitHubAvatarCache>()
+    val avatar by
+        remember(cache, userId) { cache.load(userId) }
+            .collectAsStateWithLifecycle(
+                initialValue = null,
+                minActiveState = Lifecycle.State.RESUMED,
+            )
+    return avatar?.let { remember(it) { BitmapPainter(it.asImageBitmap()) } }
+        ?: painterResource(fallback)
 }
 
 data class LicenseNotice(val title: String, val text: String)
@@ -137,6 +158,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     notices: List<LicenseNotice> = emptyList(),
     onOpenLink: (String) -> Unit = {},
+    jayacharanAvatar: Painter = painterResource(R.drawable.github_jayacharanr),
+    nisithAvatar: Painter = painterResource(R.drawable.github_nisomsom),
 ) {
     var selectedNotice by remember { mutableStateOf<LicenseNotice?>(null) }
     var showCredits by remember { mutableStateOf(false) }
@@ -470,14 +493,14 @@ fun SettingsScreen(
                     CreatorButton(
                         name = "Jayacharan",
                         handle = "JayacharanR",
-                        avatar = R.drawable.github_jayacharanr,
+                        avatar = jayacharanAvatar,
                         onOpenLink = onOpenLink,
                         modifier = Modifier.weight(1f),
                     )
                     CreatorButton(
                         name = "Nisith",
                         handle = "NISomSOM",
-                        avatar = R.drawable.github_nisomsom,
+                        avatar = nisithAvatar,
                         onOpenLink = onOpenLink,
                         modifier = Modifier.weight(1f),
                     )
@@ -567,13 +590,13 @@ fun SettingsScreen(
 private fun CreatorButton(
     name: String,
     handle: String,
-    @DrawableRes avatar: Int,
+    avatar: Painter,
     onOpenLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     OutlinedButton(onClick = { onOpenLink("https://github.com/$handle") }, modifier = modifier) {
         Image(
-            painter = painterResource(avatar),
+            painter = avatar,
             contentDescription = null,
             modifier = Modifier.size(40.dp).clip(CircleShape),
         )

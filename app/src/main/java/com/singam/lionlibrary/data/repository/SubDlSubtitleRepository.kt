@@ -71,7 +71,7 @@ internal class SubDlSubtitleRepository(
         sidecars.grantWriteAccess(target, chosenTree)
 
     override suspend fun download(target: PlaybackTarget, result: OnlineSubtitle) =
-        sidecars.save(target, result, client.download(result))
+        sidecars.save(target, result, client.download(result, apiKey()))
 
     private suspend fun apiKey(): String = keyAccess {
         try {

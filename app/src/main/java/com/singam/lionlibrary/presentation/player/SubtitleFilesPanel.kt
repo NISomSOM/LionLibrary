@@ -63,25 +63,34 @@ internal fun SubtitleFilesPanel(
             )
         }
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            state.error?.let { error ->
-                item(key = "error") {
-                    val message =
-                        when (error) {
-                            SubtitleError.API_KEY -> R.string.subtitle_error_key
-                            SubtitleError.RATE_LIMIT -> R.string.subtitle_error_rate
-                            SubtitleError.NETWORK -> R.string.subtitle_error_network
-                            SubtitleError.DOWNLOAD -> R.string.subtitle_error_download
-                            SubtitleError.STORAGE -> R.string.subtitle_error_storage
-                            SubtitleError.FOLDER_SELECTION -> R.string.subtitle_error_wrong_folder
-                        }
-                    Text(
-                        stringResource(message),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+        state.error?.let { error ->
+            val message =
+                when (error) {
+                    SubtitleError.API_KEY -> R.string.subtitle_error_key
+                    SubtitleError.RATE_LIMIT -> R.string.subtitle_error_rate
+                    SubtitleError.NETWORK -> R.string.subtitle_error_network
+                    SubtitleError.DOWNLOAD -> R.string.subtitle_error_download
+                    SubtitleError.STORAGE -> R.string.subtitle_error_storage
+                    SubtitleError.FOLDER_SELECTION -> R.string.subtitle_error_wrong_folder
+                }
+            Text(
+                stringResource(message),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (error == SubtitleError.API_KEY && state.configured == true && !editKey) {
+                TextButton(
+                    onClick = {
+                        showSaved = false
+                        editKey = true
+                    },
+                    enabled = !state.working,
+                ) {
+                    Text(stringResource(R.string.subtitle_change_key))
                 }
             }
+        }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showSaved) {
                 if (state.saved.isEmpty() && !state.working)
                     item { Text(stringResource(R.string.subtitle_saved_empty)) }
@@ -129,21 +138,8 @@ internal fun SubtitleFilesPanel(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = search,
-                                    enabled = canSearch,
-                                ) {
-                                    Text(stringResource(R.string.subtitle_search))
-                                }
-                                if (state.error == SubtitleError.API_KEY) {
-                                    TextButton(
-                                        onClick = { editKey = true },
-                                        enabled = !state.working,
-                                    ) {
-                                        Text(stringResource(R.string.subtitle_change_key))
-                                    }
-                                }
+                            Button(onClick = search, enabled = canSearch) {
+                                Text(stringResource(R.string.subtitle_search))
                             }
                         }
                     }

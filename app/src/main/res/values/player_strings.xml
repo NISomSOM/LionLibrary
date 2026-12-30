@@ -50,7 +50,7 @@
     <string name="subtitle_online_tab">Search SubDL</string>
     <string name="subtitle_saved_tab">Saved in folder</string>
     <string name="subtitle_saved_empty">No subtitle files for this video. Choose an online result to download and use it.</string>
-    <string name="subtitle_provider_setup">A free SubDL API key is required to search.</string>
+    <string name="subtitle_provider_setup">A free SubDL API key is required to search and download subtitles.</string>
     <string name="subtitle_api_key">SubDL API key</string>
     <string name="subtitle_key_settings">Online subtitles</string>
     <string name="subtitle_key_saved">SubDL key saved on this device.</string>
@@ -64,7 +64,7 @@
     <string name="subtitle_search_empty">No matching releases. Try a different title or language.</string>
     <string name="subtitle_download">Download and use</string>
     <string name="subtitle_hearing_impaired">Hearing impaired</string>
-    <string name="subtitle_error_key">SubDL rejected the key. Check it using Change key.</string>
+    <string name="subtitle_error_key">SubDL denied access. Check your API key and try again.</string>
     <string name="subtitle_error_rate">SubDL request or download limit reached. Try again later.</string>
     <string name="subtitle_error_network">Could not search SubDL. Check your connection and try again.</string>
     <string name="subtitle_error_download">Could not download a playable subtitle from this release. Try another result.</string>

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test
 
 class SubDlClientTest {
     @Test
-    fun episodeSearchExposesIndividualMatchingFilesAndDownloadsWithoutTheKey() = runBlocking {
+    fun episodeDownloadUsesCurrentKeyInHeaderAndDiscardsEchoedCredentials() = runBlocking {
         MockWebServer().use { server ->
             server.start()
             server.enqueue(
@@ -52,12 +52,13 @@ class SubDlClientTest {
             assertEquals("2", request.queryParameter("season_number"))
             assertEquals("4", request.queryParameter("episode_number"))
             assertEquals("EN", request.queryParameter("languages"))
-            val download = client.download(results.last())
+            val download = client.download(results.last(), "updated-key")
             assertEquals("srt", download.extension)
             assertArrayEquals(cue.toByteArray(), download.bytes)
-            val url = server.takeRequest().url
-            assertEquals("/subtitle/pack/disc", url.encodedPath)
-            assertNull(url.queryParameter("api_key"))
+            val raw = server.takeRequest()
+            assertEquals("/subtitle/pack/disc", raw.url.encodedPath)
+            assertNull(raw.url.query)
+            assertEquals("updated-key", raw.headers["x-api-key"])
         }
     }
 
@@ -90,8 +91,10 @@ class SubDlClientTest {
             assertEquals("movie", query.queryParameter("type"))
             assertEquals("FR", result.language)
             assertEquals("/subtitle/one.zip", result.path)
-            assertArrayEquals(cue.toByteArray(), client.download(result).bytes)
-            assertNull(server.takeRequest().url.queryParameter("api_key"))
+            assertArrayEquals(cue.toByteArray(), client.download(result, "current-key").bytes)
+            val archive = server.takeRequest()
+            assertNull(archive.url.query)
+            assertEquals("current-key", archive.headers["x-api-key"])
         }
     }
 
@@ -111,13 +114,70 @@ class SubDlClientTest {
             server.enqueue(MockResponse(body = "<html>error page</html>"))
             val invalid = runCatching {
                 client.download(
-                    OnlineSubtitle("/subtitle/raw/test", "test", "EN", false, "test.srt")
+                    OnlineSubtitle("/subtitle/raw/test", "test", "EN", false, "test.srt"),
+                    "test-key",
                 )
             }
             assertEquals(
                 SubtitleError.DOWNLOAD,
                 (invalid.exceptionOrNull() as SubtitleException).error,
             )
+        }
+    }
+
+    @Test
+    fun downloadDistinguishesMissingAuthorizationFromQuotaAndBadFiles() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = client(server)
+            val result = OnlineSubtitle("/subtitle/one.zip", "Swades", "EN", false)
+            server.enqueue(
+                MockResponse(code = 403, body = """{"error":"download_token_required"}""")
+            )
+            server.enqueue(MockResponse(code = 401))
+            server.enqueue(MockResponse(code = 429))
+            server.enqueue(MockResponse(code = 404))
+            for (expected in
+                listOf(
+                    SubtitleError.API_KEY,
+                    SubtitleError.API_KEY,
+                    SubtitleError.RATE_LIMIT,
+                    SubtitleError.DOWNLOAD,
+                )) {
+                val failure = runCatching { client.download(result, "test-key") }.exceptionOrNull()
+                assertEquals(expected, (failure as SubtitleException).error)
+            }
+        }
+    }
+
+    @Test
+    fun rejectsMissingOrMalformedKeysUntrustedPathsAndRedirects() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = client(server)
+            val result = OnlineSubtitle("/subtitle/one.zip", "Swades", "EN", false)
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(302)
+                    .addHeader("Location", server.url("/unexpected").toString())
+                    .build()
+            )
+            server.enqueue(MockResponse(code = 404))
+            for (key in listOf("", " ", "test\nkey", "test\u0000key")) {
+                val failure = runCatching { client.download(result, key) }.exceptionOrNull()
+                assertEquals(SubtitleError.API_KEY, (failure as SubtitleException).error)
+            }
+            for (path in listOf("//other.test/subtitle/one.zip", "/subtitle/one.zip?api_key=bad")) {
+                val failure = runCatching { client.download(result.copy(path = path), "key") }
+                assertEquals(
+                    SubtitleError.DOWNLOAD,
+                    (failure.exceptionOrNull() as SubtitleException).error,
+                )
+            }
+            assertEquals(0, server.requestCount)
+            val failure = runCatching { client.download(result, "key") }.exceptionOrNull()
+            assertEquals(SubtitleError.DOWNLOAD, (failure as SubtitleException).error)
+            assertEquals(1, server.requestCount)
         }
     }
 

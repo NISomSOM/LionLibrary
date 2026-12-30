@@ -65,7 +65,6 @@ val networkModule = module {
         val client =
             OkHttpClient.Builder()
                 .callTimeout(20, TimeUnit.SECONDS)
-                .followRedirects(false)
                 .addInterceptor(
                     UserAgentInterceptor("LionLibrary/${BuildConfig.VERSION_NAME} Android")
                 )

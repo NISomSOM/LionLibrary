@@ -18,11 +18,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 internal class SubDlClient(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val json: Json,
     private val searchEndpoint: HttpUrl = "https://api.subdl.com/api/v1/subtitles".toHttpUrl(),
     private val downloadEndpoint: HttpUrl = "https://dl.subdl.com/".toHttpUrl(),
 ) {
+    // Both endpoints carry credentials. Never forward them to a redirect target.
+    private val client = client.newBuilder().followRedirects(false).build()
+
     suspend fun search(
         apiKey: String,
         target: PlaybackTarget,
@@ -48,7 +51,8 @@ internal class SubDlClient(
                 .build()
 
         suspend fun request(url: HttpUrl): List<OnlineSubtitle> {
-            val bytes = read(url, MAX_SEARCH_BYTES, SubtitleError.NETWORK)
+            val bytes =
+                read(Request.Builder().url(url).build(), MAX_SEARCH_BYTES, SubtitleError.NETWORK)
             val response =
                 try {
                     json.decodeFromString<SearchResponse>(bytes.decodeToString())
@@ -131,14 +135,17 @@ internal class SubDlClient(
         )
     }
 
-    suspend fun download(result: OnlineSubtitle): SubtitlePayload {
+    suspend fun download(result: OnlineSubtitle, apiKey: String): SubtitlePayload {
+        if (apiKey.isBlank() || apiKey.any { it !in '!'..'~' })
+            throw SubtitleException(SubtitleError.API_KEY)
         val isArchive = result.fileName == null
         val permitted = if (isArchive) archivePath else rawPath
         if (!permitted.matches(result.path)) throw SubtitleException(SubtitleError.DOWNLOAD)
-        val url = requireNotNull(downloadEndpoint.resolve(result.path))
+        // Authenticate only the validated path on our configured host, never an echoed URL.
+        val url = downloadEndpoint.newBuilder().encodedPath(result.path).build()
         val bytes =
             read(
-                url,
+                Request.Builder().url(url).header("x-api-key", apiKey).build(),
                 if (isArchive) MAX_ARCHIVE_BYTES else MAX_SUBTITLE_BYTES,
                 SubtitleError.DOWNLOAD,
             )
@@ -146,16 +153,13 @@ internal class SubDlClient(
         else payload(subtitleExtension(requireNotNull(result.fileName)), bytes)
     }
 
-    private suspend fun read(url: HttpUrl, limit: Long, error: SubtitleError): ByteArray =
+    private suspend fun read(request: Request, limit: Long, error: SubtitleError): ByteArray =
         try {
             withContext(Dispatchers.IO) {
-                client.newCall(Request.Builder().url(url).build()).await().use { response ->
+                client.newCall(request).await().use { response ->
                     when (response.code) {
                         401,
-                        403 ->
-                            throw SubtitleException(
-                                if (error == SubtitleError.NETWORK) SubtitleError.API_KEY else error
-                            )
+                        403 -> throw SubtitleException(SubtitleError.API_KEY)
                         429 -> throw SubtitleException(SubtitleError.RATE_LIMIT)
                     }
                     if (!response.isSuccessful) throw SubtitleException(error)

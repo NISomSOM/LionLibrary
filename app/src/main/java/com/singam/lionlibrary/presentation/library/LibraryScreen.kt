@@ -145,9 +145,10 @@ fun LibraryScreen(
     val skeletonDescription = stringResource(R.string.loading_content)
     // One grid scrolls the whole page: heading, search and filters move up with the posters.
     ShimmerHost(active = showSkeleton) {
+        // Keep recently seen rows for a reverse fling without increasing forward decode work.
         LazyVerticalGrid(
             cacheWindow =
-                remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) },
+                remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 2f) },
             // The grid's own bounds are where its cards can show: a poster flying to or from a
             // card half under the status bar is cut off there too.
             modifier =

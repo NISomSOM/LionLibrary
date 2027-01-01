@@ -37,13 +37,14 @@ internal class PlayerTrackDefaults {
 
     fun apply(engine: LionPlayerEngine, languageType: MediaType) {
         val saved = preference
-        val audioTracks = engine.getAudioTracks()
+        if (audioApplied && subtitleApplied) return
+        val audioTracks = if (audioApplied) emptyList() else engine.getAudioTracks()
         if (!audioApplied)
             saved
                 ?.audio
                 ?.let { SavedTrackMatcher.find(audioTracks, it) }
                 ?.let { select(engine, it, audio = true) }
-        val subtitleTracks = engine.getSubtitleTracks()
+        val subtitleTracks = if (subtitleApplied) emptyList() else engine.getSubtitleTracks()
         if (!subtitleApplied && requestExternal)
             subtitleTracks.firstOrNull { it.isExternal }?.let { select(engine, it, audio = false) }
         if (
@@ -66,15 +67,15 @@ internal class PlayerTrackDefaults {
         // preferred language before loading, so its own pick usually fits already; switching audio
         // after playback has started cuts the sound, so a fitting pick is kept.
         if (!audioApplied) {
-            val tracks = engine.getAudioTracks()
-            if (TrackLanguageMatcher.keepsSelectedAudio(tracks, languageType)) audioApplied = true
+            if (TrackLanguageMatcher.keepsSelectedAudio(audioTracks, languageType))
+                audioApplied = true
             else
-                TrackLanguageMatcher.findBestAudioTrack(tracks, languageType)?.let {
+                TrackLanguageMatcher.findBestAudioTrack(audioTracks, languageType)?.let {
                     select(engine, it, audio = true)
                 }
         }
         if (!subtitleApplied && !requestExternal)
-            TrackLanguageMatcher.findBestSubtitleTrack(engine.getSubtitleTracks())?.let {
+            TrackLanguageMatcher.findBestSubtitleTrack(subtitleTracks)?.let {
                 select(engine, it, audio = false)
             }
     }
@@ -110,7 +111,7 @@ internal class PlayerTrackDefaults {
             if (!track.isSelected) engine.selectAudioTrack(track.id)
             audioApplied = true
         } else {
-            engine.selectSubtitleTrack(track.id)
+            if (!track.isSelected) engine.selectSubtitleTrack(track.id)
             subtitleApplied = true
         }
     }

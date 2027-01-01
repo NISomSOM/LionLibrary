@@ -29,6 +29,10 @@ val preview = providers.gradleProperty("lionPreview").orNull == "true"
 val previewAbi = if (preview) providers.gradleProperty("lionPreviewAbi").orNull else null
 val releaseAbis = setOf("arm64-v8a", "x86_64")
 
+// Use the production optimizer for tablet performance tests under the separate Preview ID.
+// Leave this artifact unsigned so an existing Preview can be updated with its own local key.
+val optimizedPreview = providers.gradleProperty("lionOptimizedPreview").orNull == "true"
+
 android {
     namespace = "com.singam.lionlibrary"
     compileSdk {
@@ -39,8 +43,8 @@ android {
         applicationId = "com.singam.lionlibrary"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = 5
+        versionName = "2.1.2"
 
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -71,7 +75,11 @@ android {
             if (preview) applicationIdSuffix = ".preview"
         }
         release {
-            if (canSignRelease) signingConfig = signingConfigs.getByName("publicRelease")
+            if (optimizedPreview) {
+                applicationIdSuffix = ".preview"
+            } else if (canSignRelease) {
+                signingConfig = signingConfigs.getByName("publicRelease")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import android.view.SurfaceView
@@ -36,7 +37,7 @@ class LibVlcPlayerEngine(
     private val libVLC = LibVlcProvider.getSharedInstance(context, subtitleStyle)
     private val mediaPlayer = MediaPlayer(libVLC)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val commands = PendingPlayback()
+    private val commands = PendingPlayback(SystemClock::uptimeMillis)
     private var surfaceReady = false
     private var mediaLoaded = false
     private var chaptersRead = false
@@ -272,10 +273,9 @@ class LibVlcPlayerEngine(
     override fun seekTo(positionMs: Long) {
         if (released) return
         commands.seek(positionMs)
-        // Rapid taps are one discontinuity for the decoder and audio sink.
         mainHandler.removeCallbacks(dispatchSeek)
-        if (subtitleSlide?.awaitingCue == true) applyPendingSeek()
-        else mainHandler.postDelayed(dispatchSeek, 120)
+        val delayMs = if (subtitleSlide?.awaitingCue == true) 0L else commands.seekDelayMs()
+        if (delayMs == 0L) applyPendingSeek() else mainHandler.postDelayed(dispatchSeek, delayMs)
     }
 
     private fun applyPendingSeek() {

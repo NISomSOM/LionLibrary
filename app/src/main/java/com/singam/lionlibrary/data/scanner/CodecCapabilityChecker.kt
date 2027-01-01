@@ -14,8 +14,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.inspector.MetadataRetriever
 import com.google.common.util.concurrent.ListenableFuture
+import com.singam.lionlibrary.data.player.LocalMediaDataSource
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -181,9 +185,17 @@ object CodecCapabilityChecker {
         }
 
     private suspend fun readTrackGroups(context: Context, uri: Uri) =
-        MetadataRetriever.Builder(context, MediaItem.Builder().setUri(uri).build()).build().use {
-            it.retrieveTrackGroups().await()
-        }
+        MetadataRetriever.Builder(context, MediaItem.Builder().setUri(uri).build())
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    LocalMediaDataSource.factory(context),
+                    // Probing only needs track headers. Playback still builds the full index.
+                    DefaultExtractorsFactory()
+                        .setMatroskaExtractorFlags(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES),
+                )
+            )
+            .build()
+            .use { it.retrieveTrackGroups().await() }
 
     private fun isOptionalAudioSupported(context: Context, format: Format, mime: String): Boolean =
         FfmpegLibrary.supportsFormat(mime) ||

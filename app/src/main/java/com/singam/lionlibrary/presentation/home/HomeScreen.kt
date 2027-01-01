@@ -68,6 +68,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -111,6 +112,7 @@ import com.singam.lionlibrary.presentation.components.PreviewFilm
 import com.singam.lionlibrary.presentation.components.ShelfHeading
 import com.singam.lionlibrary.presentation.components.rememberBackdropAlignment
 import com.singam.lionlibrary.presentation.components.rememberHeroPullConnection
+import com.singam.lionlibrary.presentation.components.rememberShelfCacheWindow
 import com.singam.lionlibrary.presentation.components.stretchedHeight
 import com.singam.lionlibrary.presentation.navigation.LocalFloatingNavigationInset
 import com.singam.lionlibrary.ui.theme.LionLayout
@@ -552,11 +554,17 @@ internal fun HeroBannerCarousel(
                                 (pagerState.currentPage - page) +
                                     pagerState.currentPageOffsetFraction
                             alpha = (1f - abs(offset)).coerceIn(0f, 1f)
+                            // A single backdrop draw can fade directly. Avoid two full-screen
+                            // offscreen buffers during a swipe. Text and controls still fade as
+                            // groups.
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
                             translationX = -offset * size.width * pictureDrift
                             // Same parallax as the Details hero: the picture moves at half the
                             // scroll speed while the page slides over it.
                             translationY =
-                                if (motionEnabled) verticalScrollOffset() * HERO_PARALLAX else 0f
+                                if (motionEnabled && alpha > 0f)
+                                    verticalScrollOffset() * HERO_PARALLAX
+                                else 0f
                             scaleX = pictureScale
                             scaleY = pictureScale
                         }
@@ -688,6 +696,7 @@ internal fun HeroBannerCarousel(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun JumpBackInRow(
     title: String,
@@ -702,6 +711,7 @@ fun JumpBackInRow(
         )
 
         LazyRow(
+            cacheWindow = rememberShelfCacheWindow(),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

@@ -1,6 +1,7 @@
 package com.singam.lionlibrary.presentation.player.engine
 
 import android.content.Context
+import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.text.CueGroup
@@ -10,7 +11,10 @@ import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 
 /**
  * Media3 has no subtitle offset, so the text renderer is asked for the cues at (playback position −
@@ -37,6 +41,46 @@ internal class DelayableRenderersFactory(
     // Audio drives the playback clock. Reporting a later position advances video and
     // cues relative to the sound, so positive offsets make the sound arrive later.
     @Volatile var audioDelayUs = 0L
+
+    override fun buildVideoRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        eventHandler: Handler,
+        eventListener: VideoRendererEventListener,
+        allowedVideoJoiningTimeMs: Long,
+        out: ArrayList<Renderer>,
+    ) {
+        val first = out.size
+        super.buildVideoRenderers(
+            context,
+            extensionRendererMode,
+            mediaCodecSelector,
+            enableDecoderFallback,
+            eventHandler,
+            eventListener,
+            allowedVideoJoiningTimeMs,
+            out,
+        )
+        // Keep extension renderers, their ordering and the codec fallback policy.
+        for (index in first until out.size) {
+            if (out[index].javaClass == MediaCodecVideoRenderer::class.java) {
+                out[index] =
+                    MovieVideoRenderer(
+                        MediaCodecVideoRenderer.Builder(context)
+                            .setCodecAdapterFactory(codecAdapterFactory)
+                            .setMediaCodecSelector(mediaCodecSelector)
+                            .setEnableDecoderFallback(enableDecoderFallback)
+                            .setEventHandler(eventHandler)
+                            .setEventListener(eventListener)
+                            .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+                            .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
+                    )
+                break
+            }
+        }
+    }
 
     override fun buildAudioSink(
         context: Context,

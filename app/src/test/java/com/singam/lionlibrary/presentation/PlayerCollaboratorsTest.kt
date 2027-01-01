@@ -212,7 +212,17 @@ class PlayerCollaboratorsTest {
         assertThat(defaults.preferredAudioLanguage(MediaType.ANIME)).isEqualTo("de")
     }
 
+    @Test
+    fun matchingSubtitleDoesNotReconfigureTheRendererAtFirstFrame() {
+        val engine = TracksEngine().apply { subtitle = "full" }
+        val defaults = PlayerTrackDefaults().apply { reset(null) }
+        defaults.apply(engine, MediaType.MOVIE)
+        defaults.apply(engine, MediaType.MOVIE)
+        assertThat(engine.subtitleSelections).isEqualTo(0)
+    }
+
     private class TracksEngine : LionPlayerEngine {
+        var subtitleSelections = 0
         var audio: String? = null
         var audioSelections = 0
         var subtitle: String? = null
@@ -228,7 +238,7 @@ class PlayerCollaboratorsTest {
             )
 
         override fun getSubtitleTracks() =
-            listOf(EngineTrackInfo("full", "Full", false, language = "en"))
+            listOf(EngineTrackInfo("full", "Full", subtitle == "full", language = "en"))
 
         override fun selectAudioTrack(id: String) {
             audio = id
@@ -236,6 +246,7 @@ class PlayerCollaboratorsTest {
         }
 
         override fun selectSubtitleTrack(id: String?) {
+            subtitleSelections++
             subtitle = id ?: "<off>"
         }
 

@@ -24,12 +24,14 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.metadata.Chapter
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.singam.lionlibrary.R
+import com.singam.lionlibrary.data.player.LocalMediaDataSource
 import com.singam.lionlibrary.domain.model.EngineType
 import com.singam.lionlibrary.domain.model.PlaybackChapter
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,7 +89,10 @@ class ExoPlayerEngine(
                     setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 },
             )
-            .setMediaSourceFactory(DefaultMediaSourceFactory(context, dialogueIndex))
+            .setSeekParameters(SeekParameters.EXACT)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(LocalMediaDataSource.factory(context), dialogueIndex)
+            )
             // Movie audio attributes for the AudioTrack. Focus stays with PlaybackAudioFocus.
             .setAudioAttributes(
                 AudioAttributes.Builder()

@@ -20,16 +20,20 @@ fun Modifier.cardEdge(radius: Dp, colors: LionColors, width: Dp = LionLayout.Hai
         val stroke = width.toPx()
         val corner = CornerRadius(radius.toPx() - stroke / 2)
         val edge = Brush.verticalGradient(0f to colors.cardEdgeTop, .6f to Color.Transparent)
-        val sheen = Brush.verticalGradient(0f to colors.cardSheen, .35f to Color.Transparent)
+        // The lower 65% is fully transparent. Bound the fill instead of shading it
+        // on every visible card, keeping the fade at the same physical position.
+        val sheenSize = Size(size.width, size.height * .35f)
+        val sheen = Brush.verticalGradient(0f to colors.cardSheen, 1f to Color.Transparent)
+        val border = Stroke(stroke)
         onDrawWithContent {
             drawContent()
-            drawRect(sheen)
+            drawRect(sheen, size = sheenSize)
             drawRoundRect(
                 brush = edge,
                 topLeft = Offset(stroke / 2, stroke / 2),
                 size = Size(size.width - stroke, size.height - stroke),
                 cornerRadius = corner,
-                style = Stroke(stroke),
+                style = border,
             )
         }
     }

@@ -38,7 +38,10 @@ internal class MatroskaDialogueIndex : ForwardingExtractorsFactory(DefaultExtrac
                             object : ForwardingExtractorOutput(output) {
                                 override fun track(id: Int, type: Int): TrackOutput {
                                     if (type == C.TRACK_TYPE_TEXT) ids.add(id)
-                                    return super.track(id, type)
+                                    val track = super.track(id, type)
+                                    return if (type == C.TRACK_TYPE_VIDEO)
+                                        MatroskaVideoOutput(track)
+                                    else track
                                 }
 
                                 override fun seekMap(seekMap: SeekMap) {

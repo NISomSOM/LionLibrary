@@ -430,6 +430,32 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun navigationQueriesDoNotBlockPlayback() = playerTest {
+        val wait = CompletableDeferred<Unit>()
+        repository.adjacentGate = wait
+        val engine = start()
+        assertTrue(engine.state.value.isPlaying)
+        assertFalse(vm.state.value.hasNext)
+        wait.complete(Unit)
+        runCurrent()
+        assertTrue(vm.state.value.hasNext)
+    }
+
+    @Test
+    fun relativeSeekStartsFromLiveClockAndStacksWhileDecoderIsBusy() = playerTest {
+        val engine = start()
+        openingChapterAt(engine, 15_000L)
+        engine.position = 15_417L
+        engine.delaySeek = true
+        vm.onAction(PlayerAction.OnSeekBy(10_000L))
+        assertEquals(25_417L, vm.positionMs.value)
+        vm.onAction(PlayerAction.OnSeekBy(10_000L))
+        assertEquals(35_417L, vm.positionMs.value)
+        vm.onAction(PlayerAction.OnSeekBy(Long.MAX_VALUE))
+        assertEquals(1_400_000L, vm.positionMs.value)
+    }
+
+    @Test
     fun relativeSeeksClampAtTheStartAndEndOfTheVideo() = playerTest {
         val engine = start()
         openingChapterAt(engine, 15_000L)
@@ -835,10 +861,14 @@ private class PlaybackFake : PlaybackRepository {
             )
     }
 
-    override suspend fun adjacent(target: PlaybackTarget, next: Boolean) =
-        if (next && hasNext && target.episodeId == 11L)
+    var adjacentGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun adjacent(target: PlaybackTarget, next: Boolean): PlaybackTarget? {
+        adjacentGate?.await()
+        return if (next && hasNext && target.episodeId == 11L)
             first().copy(episodeId = 12, filePath = "content://fixture/two", episode = 2)
         else null
+    }
 
     override suspend fun progress(target: PlaybackTarget): WatchProgress? = null
 

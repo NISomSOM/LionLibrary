@@ -1,12 +1,15 @@
 package com.singam.lionlibrary.presentation.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -15,11 +18,20 @@ import com.singam.lionlibrary.domain.model.MediaItem
 import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 
+// Prepare neighboring cards in spare frame time. Retain the previous viewport for reversals
+// without keeping the entire shelf composed.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberShelfCacheWindow() = remember {
+    LazyLayoutCacheWindow(aheadFraction = .75f, behindFraction = 1f)
+}
+
 /**
  * A titled, horizontally scrolling row of posters, as on Home. With [onHeaderClick] the heading
  * shows an arrow and opens the filtered Library. [shelfKey] identifies the shelf for the
  * poster-to-Details transition; null keeps the plain fade.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaRow(
     title: String,
@@ -39,6 +51,7 @@ fun MediaRow(
         )
 
         LazyRow(
+            cacheWindow = rememberShelfCacheWindow(),
             contentPadding = PaddingValues(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(LionLayout.ItemGap),
         ) {

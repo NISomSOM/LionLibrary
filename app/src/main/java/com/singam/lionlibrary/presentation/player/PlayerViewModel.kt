@@ -303,6 +303,7 @@ class PlayerViewModel(
     private val manualOnly = mutableSetOf<SkipSegment>()
     private var engineSeekable = false
     private var episodesJob: Job? = null
+    private var adjacentJob: Job? = null
     private var dialogueJob: Job? = null
     private var subtitleJob: Job? = null
     private var infoJob: Job? = null
@@ -392,14 +393,23 @@ class PlayerViewModel(
             skipSession.start(next.skipLookupKey()) { repository.localIntro(next) }
             cancelCountdown()
             manualOnly.clear()
-            trackDefaults.reset(trackPreferences.get(next.mediaId))
-            observeEpisodes(next)
-            val preferred =
-                when {
-                    vlcResumeMs != null || settings.forceLibVlc.first() -> EngineType.LIBVLC
-                    next.preferredEngine == EngineType.LIBVLC.name &&
-                        !repository.supportsExoPlayback(next) -> EngineType.LIBVLC
-                    else -> EngineType.EXOPLAYER
+            adjacentJob?.cancel()
+            // These reads are independent. Resolve all of them before the single setMedia call.
+            val (preferred, progress) =
+                coroutineScope {
+                    val tracks = async { trackPreferences.get(next.mediaId) }
+                    val history = async {
+                        if (vlcResumeMs == null) repository.progress(next) else null
+                    }
+                    val preferred =
+                        when {
+                            vlcResumeMs != null || settings.forceLibVlc.first() -> EngineType.LIBVLC
+                            next.preferredEngine == EngineType.LIBVLC.name &&
+                                !repository.supportsExoPlayback(next) -> EngineType.LIBVLC
+                            else -> EngineType.EXOPLAYER
+                        }
+                    trackDefaults.reset(tracks.await())
+                    preferred to history.await()
                 }
             val languageType = next.languageType()
             val subtitleStyle =
@@ -447,11 +457,6 @@ class PlayerViewModel(
                             ?: PlayerShowEpisodes(),
                 )
             mutablePosition.value = 0L
-            if (next.episodeId != 0L) {
-                val hasNext = repository.adjacent(next, true) != null
-                val hasPrevious = repository.adjacent(next, false) != null
-                mutableState.update { it.copy(hasNext = hasNext, hasPrevious = hasPrevious) }
-            }
             val path = next.filePath
             if (path.isNullOrBlank()) {
                 mutableState.update {
@@ -459,7 +464,6 @@ class PlayerViewModel(
                 }
                 return
             }
-            val progress = repository.progress(next)
             // The engine opens the file at the resume point; no seek once playback has begun.
             val resumeMs =
                 vlcResumeMs
@@ -482,6 +486,24 @@ class PlayerViewModel(
                 }
             }
             if (!pausedByLifecycle) play()
+            // The episode sheet and navigation buttons must not hold up media preparation.
+            observeEpisodes(next)
+            if (next.episodeId != 0L) {
+                adjacentJob = viewModelScope.launch {
+                    try {
+                        val hasNext = repository.adjacent(next, true) != null
+                        val hasPrevious = repository.adjacent(next, false) != null
+                        ensureActive()
+                        mutableState.update {
+                            it.copy(hasNext = hasNext, hasPrevious = hasPrevious)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Navigation stays disabled if the library cannot supply neighbours.
+                    }
+                }
+            }
         } finally {
             transitioning = false
         }
@@ -754,6 +776,15 @@ class PlayerViewModel(
         return destination
     }
 
+    private fun seekBy(offsetMs: Long) {
+        // The UI clock can be 500 ms stale (a full second at 2x). Accumulate rapid taps on
+        // the pending target until the engine has actually caught up.
+        val base =
+            if (scrubbing || pendingSeekMs != null) mutablePosition.value
+            else engine?.let(::confirmedPosition) ?: mutablePosition.value
+        userSeek(base + offsetMs.coerceAtMost(Long.MAX_VALUE - base))
+    }
+
     private fun userSeek(position: Long) {
         // Give the viewer a fresh countdown once playback resumes at the new position.
         cancelCountdown()
@@ -872,7 +903,7 @@ class PlayerViewModel(
                 engine?.subtitleSlide?.drag(action.offsetPx)
             }
             is PlayerAction.OnDialogueSwipe -> stepDialogue(action)
-            is PlayerAction.OnSeekBy -> userSeek(mutablePosition.value + action.offsetMs)
+            is PlayerAction.OnSeekBy -> seekBy(action.offsetMs)
             is PlayerAction.OnTimelineDrag -> scrubbing = action.active
             is PlayerAction.OnScrub -> {
                 scrubbing = true

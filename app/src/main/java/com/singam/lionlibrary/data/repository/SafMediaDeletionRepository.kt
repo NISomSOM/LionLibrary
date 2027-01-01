@@ -188,6 +188,7 @@ class SafMediaDeletionRepository(
                 path.joinToString("/"),
                 target.directory,
                 nodes.count { !it.directory },
+                libraryTreeUri = root,
                 combinedEpisode =
                     episode?.let { (it.episodeEndNumber ?: it.episodeNumber) > it.episodeNumber } ==
                         true,

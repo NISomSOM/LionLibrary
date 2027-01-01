@@ -81,7 +81,10 @@ Rescanning removes library entries and associated progress for files proven miss
 from a successfully read selected folder. Unavailable or partially read folders retain
 their entries. Unrelated files and library records stay untouched.
 
-Delete from device is a separate, explicitly confirmed action. The long-press preview on
+Delete from device is a separate, explicitly confirmed action. If the selected library
+folder has read access only, LionLibrary asks you to select that same folder in Android's
+picker and remembers write access for it. Granting access does not delete anything.
+You can cancel before confirming the displayed file or folder. The long-press preview on
 Home and Library posters and the Jump Back In options offer deletion of a movie's
 dedicated folder or a safely identified show's folder. Deleting a folder removes all
 its contents. Movies in a library root or shared folder can be deleted as individual

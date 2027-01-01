@@ -18,7 +18,7 @@ LionLibrary is an offline-first Android media manager and player. It organizes y
 * **Offline-First:** Once you scan your library, all metadata and images are cached locally. You don't need an internet connection to browse or play your media.
 * **Watch Progress and Watchlist:** Tracks what you've watched. The "Jump Back In" section lets you resume episodes right where you left off, and a separate watchlist keeps titles for later.
 * **Navigation bar:** In Settings > Appearance > Navigation bar items, tick the shortcuts you want and tap Save. Settings always stays visible. The bar stays centered as you hide shortcuts. With three items, it uses 80% of its full width in both expanded and compact modes.
-* **Quick Actions:** Long-press a poster on Home or in Library to preview it, mark it as watched, add it to your watchlist or delete it from the device (always confirmed first).
+* **Quick Actions:** Long-press a poster on Home or in Library to preview it, mark it as watched, add it to your watchlist or delete it from the device. If Android requests write access, choose the same Movies or Shows folder you added in Settings. Review the exact path and confirm separately.
 * **Smart Scanning:** Parses your folder names to group seasons and identify content using TMDB. When show names tie, the scanner checks which series has enough episodes in each local season. It chooses a series only when exactly one fits. Launch auto-scans and Scan Library retry unmatched files and recover missing artwork.
 * **Local-file Fallback:** Files without a confident metadata match remain visible and playable in Library, which includes search, filters and sorting.
 * **Phones and Tablets:** Compact and two-pane layouts, with an optional poster animation into Details.

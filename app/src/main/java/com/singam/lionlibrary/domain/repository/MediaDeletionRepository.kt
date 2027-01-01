@@ -13,6 +13,8 @@ data class DeletionPreview(
     val isFolder: Boolean,
     val fileCount: Int,
     val combinedEpisode: Boolean = false,
+    /** Exact configured SAF tree that owns the validated target. */
+    val libraryTreeUri: String? = null,
 )
 
 enum class DeletionError : AppError {

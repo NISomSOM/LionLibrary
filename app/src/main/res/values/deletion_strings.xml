@@ -21,4 +21,9 @@
     <string name="delete_unsafe">Cannot safely delete this item. Its folder may be shared, contain unscanned videos, span several folders, or be read-only. Rescan first or use your file manager.</string>
     <string name="delete_changed">The item or folder changed. Review it again before deleting.</string>
     <string name="delete_failed">Deletion could not be completed. Some files may already be removed. Rescan to refresh the library.</string>
+    <string name="delete_access_title">Allow changes to %1$s?</string>
+    <string name="delete_access_body">To delete from this library, select “%1$s” in the Android folder picker and allow access. LionLibrary will remember this permission. You’ll review the exact path before deleting anything.</string>
+    <string name="delete_access_choose">Choose folder</string>
+    <string name="delete_access_wrong">Choose the same “%1$s” folder you added in Settings.</string>
+    <string name="delete_access_denied">Couldn’t get write access. Check that the folder allows changes and try again.</string>
 </resources>

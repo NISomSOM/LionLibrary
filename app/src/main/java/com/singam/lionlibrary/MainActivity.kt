@@ -166,6 +166,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val revision by artworkRevision.collectAsStateWithLifecycle()
             val posterAnimation by posterTransitions.collectAsStateWithLifecycle()
+            val hiddenNavItems by
+                settingsRepository.hiddenNavItems.collectAsStateWithLifecycle(emptySet())
             val blurredDetails by detailsBlur.collectAsStateWithLifecycle()
             LionLibraryTheme(artworkRevision = revision) {
                 val navController = rememberNavController()
@@ -297,6 +299,7 @@ class MainActivity : ComponentActivity() {
                                                 Modifier.onSizeChanged {
                                                     floatingBarHeightPx = it.height
                                                 },
+                                            hiddenItems = hiddenNavItems,
                                             compact = navCompact,
                                         )
                                     }

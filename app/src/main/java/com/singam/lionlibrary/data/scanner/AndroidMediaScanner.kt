@@ -463,7 +463,13 @@ class AndroidMediaScanner(
         apiKey: String,
         index: ScanIndex,
     ): Flow<FileResult> = flow {
-        val matched = matcher.show(parsed.title, apiKey)
+        val requiredEpisodes =
+            parsed.seasons
+                .filterKeys { it > 0 }
+                .mapValues { (_, episodes) ->
+                    episodes.maxOf { it.episodeEndNumber ?: it.episodeNumber }
+                }
+        val matched = matcher.show(parsed.title, apiKey, requiredEpisodes)
         val firstResult = matched?.candidate
         val confidence = matched?.confidence ?: 0f
 

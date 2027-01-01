@@ -12,6 +12,13 @@ data class TrackPreference(
     val subtitle: SavedTrack? = null,
     /** True when the viewer turned subtitles off; wins over [subtitle]. */
     val subtitlesOff: Boolean = false,
+    // Only episodic playback stores presentation and sync options.
+    val aspectMode: String? = null,
+    val subtitleScale: Float = 1f,
+    val subtitlePosition: Float = 0f,
+    val subtitleLanguageFilter: String? = null,
+    val subtitleDelayMs: Long = 0,
+    val audioDelayMs: Long = 0,
 )
 
 @Serializable

@@ -45,6 +45,7 @@ data class SettingsState(
     val forceExternalPlayer: Boolean = false,
     val onlineSkipTimes: Boolean = true,
     val posterTransitions: Boolean = true,
+    val navDraft: Set<String>? = null,
     val detailsBlur: Boolean = true,
     val maxPlayerBrightness: Boolean = false,
     val showChapters: Boolean = true,
@@ -86,6 +87,14 @@ sealed interface SettingsAction {
     data class OnOnlineSkipTimesToggle(val enabled: Boolean) : SettingsAction
 
     data class OnPosterTransitionsToggle(val enabled: Boolean) : SettingsAction
+
+    data object OpenNavigation : SettingsAction
+
+    data object DismissNavigation : SettingsAction
+
+    data object SaveNavigation : SettingsAction
+
+    data class ToggleNavigation(val key: String) : SettingsAction
 
     data class OnDetailsBlurToggle(val enabled: Boolean) : SettingsAction
 
@@ -193,6 +202,25 @@ class SettingsViewModel(
                 toggleForceExternalPlayer(action.enabled)
             is SettingsAction.OnOnlineSkipTimesToggle -> toggleOnlineSkipTimes(action.enabled)
             is SettingsAction.OnPosterTransitionsToggle -> togglePosterTransitions(action.enabled)
+            SettingsAction.OpenNavigation ->
+                launchSetting {
+                    val hidden = settingsRepository.hiddenNavItems.first()
+                    _state.update { it.copy(navDraft = hidden) }
+                }
+            SettingsAction.DismissNavigation -> _state.update { it.copy(navDraft = null) }
+            is SettingsAction.ToggleNavigation ->
+                _state.update { state ->
+                    val draft = state.navDraft ?: return@update state
+                    state.copy(
+                        navDraft =
+                            if (action.key in draft) draft - action.key else draft + action.key
+                    )
+                }
+            SettingsAction.SaveNavigation ->
+                _state.value.navDraft?.let { draft ->
+                    _state.update { it.copy(navDraft = null) }
+                    launchSetting { settingsRepository.setHiddenNavItems(draft) }
+                }
             is SettingsAction.OnDetailsBlurToggle -> toggleDetailsBlur(action.enabled)
             is SettingsAction.OnMaxPlayerBrightnessToggle ->
                 launchSetting {

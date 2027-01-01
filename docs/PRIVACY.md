@@ -66,6 +66,9 @@ download to a read-only library folder, Android asks you to grant write access t
 same folder. Downloads are saved beside the video.
 You can switch to these files offline.
 
+Per-title track choices and per-show subtitle, timing and frame settings stay on this device.
+They are excluded from Android backup and device transfer.
+
 Room stores titles, local URIs, metadata, watchlist and progress on this device.
 Android backup includes that database and portable playback preferences. It excludes
 custom TMDB credentials, folder preferences/grants and downloaded artwork. After restore,

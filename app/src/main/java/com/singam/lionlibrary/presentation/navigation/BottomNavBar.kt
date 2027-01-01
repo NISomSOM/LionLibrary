@@ -44,19 +44,25 @@ import com.singam.lionlibrary.ui.theme.TABLET_NAV_SCALE
 import com.singam.lionlibrary.ui.theme.TabletScale
 import kotlin.math.roundToInt
 
-private data class BottomNavItem(
+internal data class BottomNavItem(
+    val key: String?,
     val route: Any?,
     @param:StringRes val label: Int,
     val icon: ImageVector,
 )
 
-private val bottomNavItems =
+internal val bottomNavItems =
     listOf(
-        BottomNavItem(HomeRoute, R.string.home, Icons.Outlined.Home),
-        BottomNavItem(WatchlistRoute, R.string.watchlist, Icons.Outlined.BookmarkBorder),
-        BottomNavItem(LibraryRoute(), R.string.library, Icons.Outlined.VideoLibrary),
-        BottomNavItem(null, R.string.downloader, Icons.Outlined.Download),
-        BottomNavItem(SettingsRoute, R.string.settings, Icons.Outlined.Settings),
+        BottomNavItem("home", HomeRoute, R.string.home, Icons.Outlined.Home),
+        BottomNavItem(
+            "watchlist",
+            WatchlistRoute,
+            R.string.watchlist,
+            Icons.Outlined.BookmarkBorder,
+        ),
+        BottomNavItem("library", LibraryRoute(), R.string.library, Icons.Outlined.VideoLibrary),
+        BottomNavItem("downloader", null, R.string.downloader, Icons.Outlined.Download),
+        BottomNavItem(null, SettingsRoute, R.string.settings, Icons.Outlined.Settings),
     )
 
 internal fun NavHostController.openTopLevel(route: Any) {
@@ -89,6 +95,7 @@ fun BottomNavBar(
     onOpenDownloader: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    hiddenItems: Set<String> = emptySet(),
 ) {
     val entry by navController.currentBackStackEntryAsState()
     val selectedIndex = bottomNavItems.indexOfFirst { item ->
@@ -103,6 +110,7 @@ fun BottomNavBar(
             },
             modifier,
             compact,
+            hiddenItems,
         )
     }
 }
@@ -113,7 +121,9 @@ internal fun BottomNavBarContent(
     onDestinationClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    hiddenItems: Set<String> = emptySet(),
 ) {
+    val indices = bottomNavItems.indices.filter { bottomNavItems[it].key !in hiddenItems }
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(
         modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(8.dp),
@@ -121,19 +131,25 @@ internal fun BottomNavBarContent(
     ) {
         // Use the two-row layout sooner on narrow phones so every label fits.
         if (fontScale > 1.4f || maxWidth < 300.dp * fontScale) {
-            // Keep Downloader and Settings on the wider second row.
+            // Balance four destinations across two rows and avoid empty rows.
             // Shrinking text or hiding labels would defeat the user's accessibility setting.
-            FloatingBarSurface(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
+            val columns = if (indices.size == 4) 2 else minOf(3, indices.size)
+            val accessibleWidth =
+                (600.dp * barWidthFraction(indices.size))
+                    .coerceAtLeast(84.dp * fontScale * columns)
+                    .coerceAtMost(600.dp)
+            FloatingBarSurface(Modifier.widthIn(max = accessibleWidth).fillMaxWidth()) {
                 Column {
-                    LargeTextDestinationBar(listOf(0, 1, 2), selectedIndex, onDestinationClick)
-                    LargeTextDestinationBar(listOf(3, 4), selectedIndex, onDestinationClick)
+                    indices.chunked(columns).forEach { row ->
+                        LargeTextDestinationBar(row, selectedIndex, onDestinationClick)
+                    }
                 }
             }
         } else {
             // Reserve the expanded inset. Animating the surface inside it keeps every
             // intermediate height out of the grid and shelf content padding.
             Box(Modifier.height(BarHeight), contentAlignment = Alignment.BottomCenter) {
-                CollapsingDestinationBar(selectedIndex, onDestinationClick, compact)
+                CollapsingDestinationBar(indices, selectedIndex, onDestinationClick, compact)
             }
         }
     }
@@ -152,6 +168,7 @@ private fun FloatingBarSurface(modifier: Modifier = Modifier, content: @Composab
 
 @Composable
 private fun CollapsingDestinationBar(
+    indices: List<Int>,
     selectedIndex: Int,
     onDestinationClick: (Int) -> Unit,
     compact: Boolean,
@@ -168,7 +185,15 @@ private fun CollapsingDestinationBar(
     FloatingBarSurface(
         Modifier.layout { measurable, constraints ->
             val progress = collapse.value
-            val width = lerp(BarWidth, CompactBarWidth, progress).roundToPx()
+            // Scale from the width that actually fits the window, with room for each label.
+            val available = constraints.maxWidth.toDp()
+            val fraction = barWidthFraction(indices.size)
+            val expanded =
+                (minOf(BarWidth, available) * fraction)
+                    .coerceAtLeast(72.dp * indices.size)
+                    .coerceAtMost(available)
+            val collapsed = minOf(CompactBarWidth, available) * fraction
+            val width = lerp(expanded, collapsed, progress).roundToPx()
             val height = lerp(BarHeight, CompactBarHeight, progress).roundToPx()
             val placeable =
                 measurable.measure(
@@ -178,7 +203,8 @@ private fun CollapsingDestinationBar(
         }
     ) {
         Row(Modifier.fillMaxSize().selectableGroup()) {
-            bottomNavItems.forEachIndexed { index, item ->
+            indices.forEach { index ->
+                val item = bottomNavItems[index]
                 CollapsingDestination(
                     item = item,
                     selected = selectedIndex == index,
@@ -320,12 +346,21 @@ private fun LargeTextDestinationBar(
     }
 }
 
+private fun barWidthFraction(count: Int): Float =
+    if (count == 3) 0.8f else count.toFloat() / bottomNavItems.size
+
 private val BarWidth = 448.dp
 private val CompactBarWidth = 320.dp
 private val BarHeight = 64.dp
 private val CompactBarHeight = 52.dp
 private val IndicatorWidth = 56.dp
 private val IndicatorHeight = 32.dp
+
+@Preview(name = "Three shortcuts")
+@Composable
+private fun ThreeShortcutPreview() {
+    LionLibraryTheme { BottomNavBarContent(2, {}, hiddenItems = setOf("watchlist", "downloader")) }
+}
 
 @Preview(name = "Home selected")
 @Composable

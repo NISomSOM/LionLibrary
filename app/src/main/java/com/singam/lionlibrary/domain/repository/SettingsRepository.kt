@@ -68,6 +68,11 @@ interface SettingsRepository {
 
     suspend fun setDetailsBlur(enabled: Boolean) {}
 
+    val hiddenNavItems: Flow<Set<String>>
+        get() = flowOf(emptySet())
+
+    suspend fun setHiddenNavItems(items: Set<String>) {}
+
     val maxPlayerBrightness: Flow<Boolean>
         get() = flowOf(false)
 

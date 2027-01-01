@@ -13,6 +13,57 @@ class TmdbMatcherTest {
     // Live break vectors: year bonus caps a same-year fuzzy sequel at the exact-title
     // score; optional alias transport failure must not lose a confident direct match.
     @Test
+    fun `dotted release selects the only same-name show containing the episode`() = runTest {
+        val folder = "Modern.Family.S05.Season.5.COMPLETE.1080p.WEB-DL.DD5.1.H.264-HWD"
+        val base = "Modern.Family.S05E18.1080p.WEB-DL.DD5.1.H.264-HWD"
+        fun entry(name: String, dir: Boolean = false) = FolderEntry(name, dir, !dir, name, name)
+        val scanner =
+            FolderClassifier<String>(FileNameParser()) { parent ->
+                if (parent.name == "Shows") listOf(entry(folder, true))
+                else listOf(entry("$base.mkv"), entry("$base.srt"))
+            }
+        val show = scanner.scanShows(entry("Shows", true)).single() as ScannedCandidate.Show
+        val ep = show.seasons.getValue(5).single()
+        assertThat(show.title).isEqualTo("Modern Family")
+        assertThat(ep.episodeNumber).isEqualTo(18)
+        assertThat(ep.subtitleUri).isEqualTo("$base.srt")
+        val ids = listOf(102126, 134175, 1421)
+        fun matcher(other: Int?) =
+            TmdbMatcher(
+                MatchApiFake(
+                    shows = ids.map { TvShowDto(it, show.title) },
+                    details =
+                        ids.associateWith { id ->
+                            TvDetailsDto(
+                                id,
+                                show.title,
+                                numberOfSeasons =
+                                    when (id) {
+                                        1421 -> 11
+                                        102126 -> 2
+                                        else -> 5
+                                    },
+                                seasons =
+                                    listOf(
+                                        SeasonSummaryDto(
+                                            id,
+                                            5,
+                                            episodeCount = if (id == 1421) 24 else other,
+                                        )
+                                    ),
+                            )
+                        },
+                )
+            )
+        val required = mapOf(5 to ep.episodeNumber)
+        assertThat(matcher(17).show(show.title, "fixture", required)?.candidate?.id).isEqualTo(1421)
+        assertThat(matcher(18).show(show.title, "fixture", required)).isNull()
+        assertThat(matcher(null).show(show.title, "fixture", required)).isNull()
+        assertThat(matcher(17).show(show.title, "fixture")).isNull()
+        assertThat(matcher(17).show(show.title, "fixture", mapOf(5 to 25))).isNull()
+    }
+
+    @Test
     fun `exact movie title beats fuzzy same year title after bonus saturation`() = runTest {
         val api =
             MatchApiFake(
@@ -91,6 +142,7 @@ class TmdbMatcherTest {
 }
 
 private class MatchApiFake(
+    val details: Map<Int, TvDetailsDto> = emptyMap(),
     val movies: List<MovieDto> = emptyList(),
     val shows: List<TvShowDto> = emptyList(),
     val movieAliases: Map<Int, List<String>> = emptyMap(),
@@ -130,7 +182,7 @@ private class MatchApiFake(
 
     override suspend fun getMovieDetails(id: Int, key: String) = error("unused")
 
-    override suspend fun getTvDetails(id: Int, key: String) = error("unused")
+    override suspend fun getTvDetails(id: Int, key: String) = details.getValue(id)
 
     override suspend fun getSeasonDetails(id: Int, season: Int, key: String) = error("unused")
 

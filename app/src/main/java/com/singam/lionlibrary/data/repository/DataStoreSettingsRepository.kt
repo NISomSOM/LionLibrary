@@ -59,6 +59,11 @@ class DataStoreSettingsRepository(private val preferencesManager: PreferencesMan
     override suspend fun setPosterTransitions(enabled: Boolean) =
         preferencesManager.setPosterTransitions(enabled)
 
+    override val hiddenNavItems = preferencesManager.hiddenNavItems
+
+    override suspend fun setHiddenNavItems(items: Set<String>) =
+        preferencesManager.setHiddenNavItems(items)
+
     override val detailsBlur: Flow<Boolean> = preferencesManager.detailsBlur
 
     override suspend fun setDetailsBlur(enabled: Boolean) =

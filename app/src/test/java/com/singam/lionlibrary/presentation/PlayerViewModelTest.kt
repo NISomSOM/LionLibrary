@@ -280,6 +280,8 @@ class PlayerViewModelTest {
         vm.onAction(PlayerAction.DownloadSubtitle(source.results.first()))
         runCurrent()
         assertEquals(source.downloaded.single().uri, engine.sidecar?.toString())
+        assertEquals(false, preferences.saved[1L]?.subtitlesOff)
+        assertEquals(true, preferences.saved[1L]?.subtitle?.isExternal)
         assertEquals("sidecar", engine.selectedSubtitle)
         assertEquals(650L, engine.position)
         assertEquals(1.5f, engine.speed)
@@ -321,6 +323,98 @@ class PlayerViewModelTest {
         runCurrent()
         assertNull(vm.state.value.subtitleFiles.writeFolder)
         assertEquals(1, source.downloaded.size)
+    }
+
+    @Test
+    fun showChoicesSurviveEpisodeChangeAndReopeningOnVlc() = playerTest {
+        val first = start()
+        first.discoverTracks()
+        runCurrent()
+        vm.onAction(PlayerAction.SelectAudio("japanese"))
+        vm.onAction(PlayerAction.OnSubtitleLanguageFilter("en"))
+        vm.onAction(PlayerAction.OnSubtitleScaleChange(0.2f))
+        vm.onAction(PlayerAction.OnSubtitlePositionChange(3f))
+        vm.onAction(PlayerAction.OnAudioDelayChange(120))
+        vm.onAction(PlayerAction.OnSubtitleDelayChange(-240))
+        vm.onAction(PlayerAction.OnAspectCycle)
+        vm.onAction(PlayerAction.SelectSubtitle("signs"))
+        vm.onAction(PlayerAction.OnPlayNext)
+        runCurrent()
+        assertEquals(12L, vm.state.value.episodeId)
+        fun verify(engine: EngineFake) {
+            engine.discoverTracks()
+            runCurrent()
+            assertEquals("japanese", engine.selectedAudio)
+            assertEquals("signs", engine.selectedSubtitle)
+            assertEquals("en", vm.state.value.subtitleLanguageFilter)
+            assertEquals(1.2f, engine.lastScale)
+            assertEquals(3f, engine.lastSubtitlePosition)
+            assertEquals(120L, engine.audioOffset)
+            assertEquals(-240L, engine.textOffset)
+            assertEquals(AspectMode.FILL, engine.lastAspect)
+            assertEquals(AspectMode.FILL, vm.state.value.aspectMode)
+        }
+        verify(factory.engines.last())
+        vm.viewModelScope.cancel()
+        val encoded = kotlinx.serialization.json.Json.encodeToString(preferences.saved.getValue(1L))
+        preferences.saved[1L] =
+            kotlinx.serialization.json.Json.decodeFromString<TrackPreference>(encoded)
+        verify(start(settings = FakeSettingsRepository().apply { setForceLibVlc(true) }))
+        vm.onAction(PlayerAction.SelectSubtitle(null))
+        vm.onAction(PlayerAction.OnAspectCycle)
+        vm.onAction(PlayerAction.OnAudioDelayReset)
+        vm.onAction(PlayerAction.OnSubtitleDelayReset)
+        vm.viewModelScope.cancel()
+        val reopened = start()
+        reopened.discoverTracks()
+        runCurrent()
+        assertNull(reopened.selectedSubtitle)
+        assertEquals(AspectMode.ZOOM, reopened.lastAspect)
+        assertEquals(0L, reopened.audioOffset)
+        assertEquals(0L, reopened.textOffset)
+        assertEquals(1.2f, reopened.lastScale)
+        vm.onAction(PlayerAction.OnAspectCycle)
+        runCurrent()
+        assertEquals(AspectMode.FIT.name, preferences.saved[1L]?.aspectMode)
+    }
+
+    @Test
+    fun unrelatedShowAndLegacyTrackRecordKeepDefaults() = playerTest {
+        preferences.saved[1L] =
+            kotlinx.serialization.json.Json.decodeFromString<TrackPreference>(
+                """{"subtitlesOff":true}"""
+            )
+        val one = start()
+        assertEquals(1f, one.lastScale)
+        vm.onAction(PlayerAction.OnAspectCycle)
+        vm.onAction(PlayerAction.OnSubtitleScaleChange(0.4f))
+        vm.onAction(PlayerAction.OnAudioDelayChange(500))
+        vm.viewModelScope.cancel()
+        repository.showId = 2
+        val two = start()
+        two.discoverTracks()
+        runCurrent()
+        assertEquals(AspectMode.FIT, two.lastAspect)
+        assertEquals(1f, two.lastScale)
+        assertEquals(0L, two.audioOffset)
+        assertEquals("full", two.selectedSubtitle)
+        assertEquals(true, preferences.saved[1L]?.subtitlesOff)
+        assertNull(preferences.saved[2L])
+    }
+
+    @Test
+    fun closingDuringARapidAdjustmentKeepsTheFinalValue() = playerTest {
+        start()
+        val gate = CompletableDeferred<Unit>()
+        preferences.writeGate = gate
+        vm.onAction(PlayerAction.OnSubtitlePositionChange(1f))
+        vm.onAction(PlayerAction.OnSubtitlePositionChange(0.5f))
+        vm.onAction(PlayerAction.OnAspectCycle)
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(1.5f, preferences.saved.getValue(1L).subtitlePosition)
+        assertEquals(AspectMode.FILL.name, preferences.saved.getValue(1L).aspectMode)
     }
 
     @Test
@@ -833,9 +927,11 @@ private class PlaybackFake : PlaybackRepository {
     val hdr = CompletableDeferred<Boolean>()
     val saved = mutableListOf<PlaybackSnapshot>()
 
+    var showId = 1L
+
     private fun first() =
         PlaybackTarget(
-            1,
+            showId,
             11,
             type,
             "Show",
@@ -920,6 +1016,17 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
 
     var speed = 1f
     var speedChanges = 0
+    var lastScale = 0f
+    var lastAspect: AspectMode? = null
+
+    override fun setSubtitleScale(scale: Float) {
+        lastScale = scale
+    }
+
+    override fun setAspectMode(mode: AspectMode) {
+        lastAspect = mode
+    }
+
     var lastSubtitlePosition = 0f
     var selectedAudio: String? = null
     var selectedSubtitle: String? = null
@@ -960,6 +1067,8 @@ private class EngineFake(override val engineType: EngineType) : LionPlayerEngine
         if (!delaySeek) position = positionMs
     }
 
+    override val supportsSubtitleDelay = true
+    override val supportsSubtitleScale = true
     override val supportsSubtitlePosition = true
 
     override fun setSubtitlePosition(steps: Float) {
@@ -1044,11 +1153,13 @@ internal class SubtitleRepositoryFake(initialKey: String = "fixture-key") :
 }
 
 private class TrackPreferencesFake : TrackPreferenceRepository {
+    var writeGate: CompletableDeferred<Unit>? = null
     val saved = mutableMapOf<Long, TrackPreference>()
 
     override suspend fun get(mediaId: Long) = saved[mediaId]
 
     override suspend fun save(mediaId: Long, preference: TrackPreference) {
+        writeGate?.await()
         saved[mediaId] = preference
     }
 }

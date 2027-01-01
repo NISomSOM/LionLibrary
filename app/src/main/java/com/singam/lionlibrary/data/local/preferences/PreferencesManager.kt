@@ -158,6 +158,12 @@ class PreferencesManager(context: Context) {
         portable.edit { prefs -> prefs[PreferencesKeys.POSTER_TRANSITIONS] = enabled }
     }
 
+    val hiddenNavItems = portableData.map { it[PreferencesKeys.HIDDEN_NAV_ITEMS].orEmpty() }
+
+    suspend fun setHiddenNavItems(items: Set<String>) {
+        portable.edit { it[PreferencesKeys.HIDDEN_NAV_ITEMS] = items }
+    }
+
     /** Blurred artwork behind Details; on by default. Off: solid black. */
     val detailsBlur: Flow<Boolean> = portableData.map { prefs ->
         prefs[PreferencesKeys.DETAILS_BLUR] ?: true

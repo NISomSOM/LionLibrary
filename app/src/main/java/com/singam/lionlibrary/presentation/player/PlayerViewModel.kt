@@ -287,6 +287,7 @@ class PlayerViewModel(
     private var pendingSeekMs: Long? = null
     private var seekIssuedAt = 0L
     private var confirmedPositionMs = 0L
+    private val preferenceWrites = Mutex()
     private val trackDefaults = PlayerTrackDefaults()
     private var trackRevision = -1L
     private var recovered = false
@@ -397,7 +398,9 @@ class PlayerViewModel(
             // These reads are independent. Resolve all of them before the single setMedia call.
             val (preferred, progress) =
                 coroutineScope {
-                    val tracks = async { trackPreferences.get(next.mediaId) }
+                    val tracks = async {
+                        preferenceWrites.withLock { trackPreferences.get(next.mediaId) }
+                    }
                     val history = async {
                         if (vlcResumeMs == null) repository.progress(next) else null
                     }
@@ -411,6 +414,7 @@ class PlayerViewModel(
                     trackDefaults.reset(tracks.await())
                     preferred to history.await()
                 }
+            val show = trackDefaults.preference.takeIf { next.episodeId != 0L }
             val languageType = next.languageType()
             val subtitleStyle =
                 if (languageType == MediaType.ANIME) SubtitleStyle.ANIME
@@ -419,10 +423,28 @@ class PlayerViewModel(
             engine = selected
             val previous = state.value
             selected.setPlaybackSpeed(previous.playbackSpeed)
-            selected.setAspectMode(previous.aspectMode)
-            selected.setSubtitleScale(previous.subtitleScale)
+            val movie = next.episodeId == 0L
+            val aspect =
+                if (movie) previous.aspectMode
+                else
+                    AspectMode.entries.firstOrNull { it.name == show?.aspectMode } ?: AspectMode.FIT
+            val scale =
+                if (movie) previous.subtitleScale
+                else (show?.subtitleScale ?: 1f).coerceIn(MIN_SUBTITLE_SCALE, MAX_SUBTITLE_SCALE)
+            val audioDelay =
+                (show?.audioDelayMs ?: 0L).coerceIn(-MAX_AUDIO_DELAY_MS, MAX_AUDIO_DELAY_MS)
+            val subtitleDelay =
+                (show?.subtitleDelayMs ?: 0L).coerceIn(
+                    -MAX_SUBTITLE_DELAY_MS,
+                    MAX_SUBTITLE_DELAY_MS,
+                )
+            selected.setAspectMode(aspect)
+            selected.setSubtitleScale(scale)
             val subtitlePosition =
-                SubtitleLayout.constrainPosition(preferred, previous.subtitlePosition)
+                if (movie) SubtitleLayout.constrainPosition(preferred, previous.subtitlePosition)
+                else
+                    show?.subtitlePosition?.coerceAtMost(SubtitleLayout.MAX_POSITION.toFloat())
+                        ?: 0f
             selected.setSubtitlePosition(subtitlePosition)
             selected.setPreferredAudioLanguage(trackDefaults.preferredAudioLanguage(languageType))
             mutableState.value =
@@ -442,8 +464,11 @@ class PlayerViewModel(
                     overview = next.overview,
                     isLocked = previous.isLocked,
                     playbackSpeed = previous.playbackSpeed,
-                    aspectMode = previous.aspectMode,
-                    subtitleScale = previous.subtitleScale,
+                    aspectMode = aspect,
+                    subtitleScale = scale,
+                    subtitleLanguageFilter = show?.subtitleLanguageFilter,
+                    audioDelayMs = audioDelay,
+                    subtitleDelayMs = subtitleDelay,
                     subtitlePosition = subtitlePosition,
                     subtitleFiles = PlayerSubtitleFiles(selectedUri = next.subtitlePath),
                     showChapters = previous.showChapters,
@@ -472,6 +497,8 @@ class PlayerViewModel(
             confirmedPositionMs = resumeMs
             mutablePosition.value = resumeMs
             selected.setMedia(path.toUri(), next.subtitlePath?.toUri(), resumeMs)
+            selected.setAudioDelay(audioDelay)
+            if (selected.supportsSubtitleDelay) selected.setSubtitleDelay(subtitleDelay)
             observe(selected)
             ticker = viewModelScope.launch {
                 var ticks = 0
@@ -847,7 +874,15 @@ class PlayerViewModel(
 
     private fun applyDefaults() {
         val selected = engine ?: return
-        trackDefaults.apply(selected, target?.languageType() ?: mediaType)
+        trackDefaults.apply(selected, target?.languageType() ?: mediaType) { external ->
+            rememberShow {
+                copy(
+                    subtitle = SavedTrackMatcher.toSaved(external),
+                    subtitlesOff = false,
+                    subtitleLanguageFilter = null,
+                )
+            }
+        }
     }
 
     /** Language rules for the file: anime (including anime films) prefers Japanese audio. */
@@ -1008,6 +1043,7 @@ class PlayerViewModel(
                             (state.value.aspectMode.ordinal + 1) % AspectMode.entries.size]
                 engine?.setAspectMode(next)
                 mutableState.update { it.copy(aspectMode = next) }
+                rememberShow { copy(aspectMode = next.name) }
             }
             is PlayerAction.OnAudioDelayChange ->
                 setAudioDelay(state.value.audioDelayMs + action.deltaMs)
@@ -1020,6 +1056,7 @@ class PlayerViewModel(
                 val bounded = scale.coerceIn(MIN_SUBTITLE_SCALE, MAX_SUBTITLE_SCALE)
                 engine?.setSubtitleScale(bounded)
                 mutableState.update { it.copy(subtitleScale = bounded) }
+                rememberShow { copy(subtitleScale = bounded) }
             }
             is PlayerAction.OnSubtitlePositionChange -> {
                 val current = state.value
@@ -1035,13 +1072,16 @@ class PlayerViewModel(
                 if (position != current.subtitlePosition) {
                     engine?.setSubtitlePosition(position)
                     mutableState.update { it.copy(subtitlePosition = position) }
+                    rememberShow { copy(subtitlePosition = position) }
                 }
             }
             is PlayerAction.OnEpisodesSeasonSelect ->
                 mutableState.update { it.copy(episodesSeason = action.season) }
             is PlayerAction.OnEpisodeSelect -> selectEpisode(action.episodeId)
-            is PlayerAction.OnSubtitleLanguageFilter ->
+            is PlayerAction.OnSubtitleLanguageFilter -> {
                 mutableState.update { it.copy(subtitleLanguageFilter = action.language) }
+                rememberShow { copy(subtitleLanguageFilter = action.language) }
+            }
             PlayerAction.OnSkipSegment -> skipSegment()
             PlayerAction.OnPictureTapped -> {
                 if (state.value.skipCountdown?.isRunning == true) {
@@ -1081,9 +1121,23 @@ class PlayerViewModel(
     }
 
     /** Saves the viewer's track choice for the whole movie or show. */
+    private fun rememberShow(change: TrackPreference.() -> TrackPreference) {
+        if (target?.episodeId == 0L || engine == null) return
+        rememberTracks(trackDefaults.update(change))
+    }
+
     private fun rememberTracks(updated: TrackPreference) {
         val mediaId = target?.mediaId ?: return
-        viewModelScope.launch { trackPreferences.save(mediaId, updated) }
+        // Finish an explicit choice even if the player is closed immediately. A drag can
+        // queue many intermediate positions, so only write the newest pending snapshot.
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                preferenceWrites.withLock {
+                    if (trackDefaults.preference === updated)
+                        trackPreferences.save(mediaId, updated)
+                }
+            }
+        }
     }
 
     private fun openPanel(panel: PlayerPanel) {
@@ -1222,12 +1276,14 @@ class PlayerViewModel(
         val bounded = delayMs.coerceIn(-MAX_AUDIO_DELAY_MS, MAX_AUDIO_DELAY_MS)
         engine?.setAudioDelay(bounded)
         mutableState.update { it.copy(audioDelayMs = bounded) }
+        rememberShow { copy(audioDelayMs = bounded) }
     }
 
     private fun setSubtitleDelay(delayMs: Long) {
         val bounded = delayMs.coerceIn(-MAX_SUBTITLE_DELAY_MS, MAX_SUBTITLE_DELAY_MS)
         engine?.setSubtitleDelay(bounded)
         mutableState.update { it.copy(subtitleDelayMs = bounded) }
+        rememberShow { copy(subtitleDelayMs = bounded) }
     }
 
     private fun confirmedPosition(selected: LionPlayerEngine): Long {

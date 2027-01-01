@@ -57,6 +57,29 @@ class SettingsViewModelTest {
         SettingsViewModel(repository, history, metadata, scans, folders, subtitles)
 
     @Test
+    fun `navigation edits stay private until saved and can be restored`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            try {
+                vm.onAction(SettingsAction.OpenNavigation)
+                vm.onAction(SettingsAction.ToggleNavigation("watchlist"))
+                vm.onAction(SettingsAction.DismissNavigation)
+                assertThat(settings.hiddenNavItems.value).isEmpty()
+                vm.onAction(SettingsAction.OpenNavigation)
+                vm.onAction(SettingsAction.ToggleNavigation("downloader"))
+                vm.onAction(SettingsAction.SaveNavigation)
+                assertThat(settings.hiddenNavItems.value).isEqualTo(setOf("downloader"))
+                vm.onAction(SettingsAction.OpenNavigation)
+                assertThat(vm.state.value.navDraft).isEqualTo(setOf("downloader"))
+                vm.onAction(SettingsAction.ToggleNavigation("downloader"))
+                vm.onAction(SettingsAction.SaveNavigation)
+                assertThat(settings.hiddenNavItems.value).isEmpty()
+            } finally {
+                vm.viewModelScope.cancel()
+            }
+        }
+
+    @Test
     fun `subtitle key can be saved and removed in settings and changes are observed`() =
         runTest(dispatcher) {
             val vm = viewModel()

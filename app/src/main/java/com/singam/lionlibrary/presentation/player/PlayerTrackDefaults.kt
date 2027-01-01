@@ -35,7 +35,11 @@ internal class PlayerTrackDefaults {
         requestExternal = true
     }
 
-    fun apply(engine: LionPlayerEngine, languageType: MediaType) {
+    fun apply(
+        engine: LionPlayerEngine,
+        languageType: MediaType,
+        onExternalChosen: (EngineTrackInfo) -> Unit = {},
+    ) {
         val saved = preference
         if (audioApplied && subtitleApplied) return
         val audioTracks = if (audioApplied) emptyList() else engine.getAudioTracks()
@@ -46,7 +50,12 @@ internal class PlayerTrackDefaults {
                 ?.let { select(engine, it, audio = true) }
         val subtitleTracks = if (subtitleApplied) emptyList() else engine.getSubtitleTracks()
         if (!subtitleApplied && requestExternal)
-            subtitleTracks.firstOrNull { it.isExternal }?.let { select(engine, it, audio = false) }
+            subtitleTracks
+                .firstOrNull { it.isExternal }
+                ?.let {
+                    select(engine, it, audio = false)
+                    onExternalChosen(it)
+                }
         if (
             !subtitleApplied &&
                 !requestExternal &&
@@ -102,7 +111,7 @@ internal class PlayerTrackDefaults {
         }
     }
 
-    private fun update(change: TrackPreference.() -> TrackPreference): TrackPreference =
+    fun update(change: TrackPreference.() -> TrackPreference): TrackPreference =
         (preference ?: TrackPreference()).change().also { preference = it }
 
     private fun select(engine: LionPlayerEngine, track: EngineTrackInfo, audio: Boolean) {

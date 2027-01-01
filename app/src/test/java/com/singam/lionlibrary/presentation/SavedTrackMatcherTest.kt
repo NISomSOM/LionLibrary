@@ -19,6 +19,13 @@ class SavedTrackMatcherTest {
     ) = EngineTrackInfo(id, label, isSelected = false, language = language, isExternal = isExternal)
 
     @Test
+    fun `a reused label in another language does not override the saved language`() {
+        val saved = SavedTrack("en", "Main")
+        val tracks = listOf(track("1", "Main", "ja"), track("2", "Dialogue", "eng"))
+        assertThat(SavedTrackMatcher.find(tracks, saved)?.id).isEqualTo("2")
+    }
+
+    @Test
     fun `exact language and label wins over a same-language sibling`() {
         val tracks =
             listOf(

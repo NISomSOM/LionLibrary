@@ -15,7 +15,9 @@ object SavedTrackMatcher {
         val label = saved.label.trim().lowercase()
         fun EngineTrackInfo.sameLanguage() =
             language != null && this.language.normalized() == language
-        fun EngineTrackInfo.sameLabel() = this.label.trim().lowercase() == label
+        fun EngineTrackInfo.sameLabel() =
+            this.label.trim().lowercase() == label &&
+                (language == null || this.language.normalized() == null || sameLanguage())
         val sameSource = tracks.filter { it.isExternal == saved.isExternal }
         return sameSource.firstOrNull { it.sameLanguage() && it.sameLabel() }
             ?: tracks.firstOrNull { it.sameLanguage() && it.sameLabel() }

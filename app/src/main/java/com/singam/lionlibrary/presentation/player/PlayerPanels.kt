@@ -59,7 +59,8 @@ internal fun SubtitlePanel(
     onSubtitleFiles: (() -> Unit)? = null,
 ) {
     val languages = PlayerFormatting.subtitleLanguages(tracks)
-    val visible = PlayerFormatting.filterSubtitles(tracks, languageFilter)
+    val activeFilter = languageFilter?.takeIf { code -> languages.any { it.language == code } }
+    val visible = PlayerFormatting.filterSubtitles(tracks, activeFilter)
     PanelSurface(modifier) {
         PanelHeader(stringResource(R.string.ui_subtitles), onDismiss)
         // One scrolling list so a short landscape screen never squeezes the tracks out.
@@ -81,7 +82,7 @@ internal fun SubtitlePanel(
                             LanguageChip(
                                 name = stringResource(R.string.ui_all),
                                 count = tracks.size,
-                                isSelected = languageFilter == null,
+                                isSelected = activeFilter == null,
                                 onClick = { onLanguageFilter(null) },
                             )
                         }
@@ -91,7 +92,7 @@ internal fun SubtitlePanel(
                                     PlayerFormatting.languageName(group.language)
                                         ?: stringResource(R.string.ui_unknown_language),
                                 count = group.count,
-                                isSelected = languageFilter == group.language,
+                                isSelected = activeFilter == group.language,
                                 onClick = { onLanguageFilter(group.language) },
                             )
                         }

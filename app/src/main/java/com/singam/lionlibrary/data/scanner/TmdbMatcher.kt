@@ -57,7 +57,11 @@ class TmdbMatcher(private val api: TmdbApiService) {
         return selectConfidentMatch(candidates, Constants.MATCH_CONFIDENCE_THRESHOLD)
     }
 
-    suspend fun show(title: String, key: String): MatchScore<TvShowDto>? {
+    suspend fun show(
+        title: String,
+        key: String,
+        requiredEpisodes: Map<Int, Int> = emptyMap(),
+    ): MatchScore<TvShowDto>? {
         val scores = retry {
             api.searchTv(key, title)
         }
@@ -82,7 +86,28 @@ class TmdbMatcher(private val api: TmdbApiService) {
                 )
             item.copy(confidence = confidence, titleSimilarity = confidence)
         }
-        return selectConfidentMatch(candidates, Constants.MATCH_CONFIDENCE_THRESHOLD)
+        selectConfidentMatch(candidates, Constants.MATCH_CONFIDENCE_THRESHOLD)?.let {
+            return it
+        }
+
+        // Season evidence can resolve a tie, never promote a weak title or an unchecked runner-up.
+        if (requiredEpisodes.isEmpty()) return null
+        val best = candidates.maxOfOrNull { it.confidence } ?: return null
+        if (best < Constants.MATCH_CONFIDENCE_THRESHOLD) return null
+        val tied = candidates.filter { it.confidence == best }
+        if (tied.size < 2 || scores.any { it.confidence >= best && it !in shortlist }) return null
+        val compatible = tied.filter { match ->
+            val details = retry { api.getTvDetails(match.candidate.id, key) }
+            val seasonCount = details.numberOfSeasons ?: return null
+            if (requiredEpisodes.keys.any { it > seasonCount }) return@filter false
+            val seasons = details.seasons ?: return null
+            requiredEpisodes.all { (number, lastEpisode) ->
+                val count =
+                    seasons.singleOrNull { it.seasonNumber == number }?.episodeCount ?: return null
+                count >= lastEpisode
+            }
+        }
+        return compatible.singleOrNull()
     }
 
     private fun score(

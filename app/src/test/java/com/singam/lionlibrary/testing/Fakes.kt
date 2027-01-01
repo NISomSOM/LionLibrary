@@ -249,6 +249,10 @@ class FakeSettingsRepository : SettingsRepository {
     override val forceExternalPlayer = MutableStateFlow(false)
     override val onlineSkipTimes = MutableStateFlow(true)
     override val posterTransitions = MutableStateFlow(true)
+    override val hiddenNavItems = MutableStateFlow(emptySet<String>())
+
+    override suspend fun setHiddenNavItems(items: Set<String>) = write(hiddenNavItems, items)
+
     override val detailsBlur = MutableStateFlow(true)
     override val maxPlayerBrightness = MutableStateFlow(false)
     override val showChapters = MutableStateFlow(true)

@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -53,6 +55,7 @@ import com.singam.lionlibrary.presentation.components.PageHeading
 import com.singam.lionlibrary.presentation.components.SubtitleKeyForm
 import com.singam.lionlibrary.presentation.components.repeatOnHold
 import com.singam.lionlibrary.presentation.navigation.LocalFloatingNavigationInset
+import com.singam.lionlibrary.presentation.navigation.bottomNavItems
 import com.singam.lionlibrary.ui.theme.LionLayout
 import com.singam.lionlibrary.ui.theme.LionLibraryTheme
 import java.text.DateFormat
@@ -396,6 +399,26 @@ fun SettingsScreen(
                     state.detailsBlur,
                     { onAction(SettingsAction.OnDetailsBlurToggle(it)) },
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                Surface(
+                    onClick = { onAction(SettingsAction.OpenNavigation) },
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.navigation_items),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                        )
+                    }
+                }
             }
             SettingsSection(stringResource(R.string.api_key)) {
                 // Keep edits in memory. Loading, saving and removing a key can replace the field.
@@ -507,6 +530,48 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+    state.navDraft?.let { hidden ->
+        val dismiss = { onAction(SettingsAction.DismissNavigation) }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(R.string.navigation_items)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.navigation_help))
+                    bottomNavItems.forEach { item ->
+                        val key = item.key
+                        val checked = key == null || key !in hidden
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .toggleable(
+                                    value = checked,
+                                    enabled = key != null,
+                                    role = Role.Checkbox,
+                                    onValueChange = {
+                                        if (key != null)
+                                            onAction(SettingsAction.ToggleNavigation(key))
+                                    },
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked, onCheckedChange = null, enabled = key != null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(stringResource(item.label))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onAction(SettingsAction.SaveNavigation) }) {
+                    Text(stringResource(R.string.navigation_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
     if (state.showClearHistoryDialog)
         AlertDialog(

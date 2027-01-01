@@ -20,4 +20,7 @@
         <item quantity="one">%1$d local file</item>
         <item quantity="other">%1$d local files</item>
     </plurals>
+    <string name="navigation_items">Navigation bar items</string>
+    <string name="navigation_help">Choose which shortcuts to show. Settings always stays visible.</string>
+    <string name="navigation_save">Save</string>
 </resources>
